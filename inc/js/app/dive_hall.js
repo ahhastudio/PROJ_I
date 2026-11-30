@@ -38,7 +38,8 @@ const DIVEHALL = (() => {
   const RAR = r => D.RARITY[r || 0];
   // ── 파견 판 ──
   let sel = null, pick = { fl: 1, ids: [] }, estNow = null;
-  function open() { sel = null; paint(true); fill(); }
+  // fl: 그 층을 미리 고른 채 빈 칸 하나를 연다 (길드 층 목록의 파견 단추)
+  function open(fl) { sel = null; const i = fl ? H.list(S()).findIndex(d => !d) : -1; if (i >= 0) { sel = i; pick = { fl, ids: [] }; } paint(true); fill(); if (sel != null) restimate(); }
   function paint(force) {
     const box = $('dv-disp'); if (!box && !force) return; const s = S(), now = Date.now(), L = H.list(s), el = box || panel('dv-disp');
     const used = L.filter(Boolean).length, out = D.away(s);
@@ -84,7 +85,7 @@ const DIVEHALL = (() => {
     return true; }
   // ── 층 클리어 3택 1 ──
   function clearWin() { const s = S(), P = s.clearPick; if (!P) return false; const el = panel('dv-clr');
-    const one = (o, i) => { if (o.k === 'up') { const t = D.TREE.find(x => x.id === o.id), st = D.step(s, o.id); return `<button class="hl-c" data-c="${i}"><b>${esc(H.facOf(o.id)?.n || '')}</b><small>${esc(t.n)}</small><span>${esc(t.val(st))} → ${esc(t.val(st + 1))}</span><em>${UI.px('coin')} 0</em></button>`; }
+    const one = (o, i) => { if (o.k === 'gear') return `<button class="hl-c" data-c="${i}"><b class="r${o.r}">${esc(RAR(o.r))}</b><small>${esc(o.e.n)}</small></button>`;
       if (o.k === 'gold') return `<button class="hl-c" data-c="${i}"><b>${UI.px('coin')} +${o.n}</b><small>금화</small></button>`;
       return `<button class="hl-c" data-c="${i}"><b>XP +${Math.round(o.p * 100)}%</b><small>명단</small></button>`; };
     el.innerHTML = `<header><h2>${UI.px('crown')} ${P.fl}층</h2></header><div class="hl-cs">${P.opts.map(one).join('')}</div>`;
@@ -96,10 +97,15 @@ const DIVEHALL = (() => {
     if (!ctx || document.body.dataset.dive !== 'guild') return; const s = S(), now = Date.now();
     const due = H.due(s, now); if (due.length && !$('dv-disp')) { for (const i of due) H.reveal(s, i, now); save(); }
     const box = $('dv-disp'); if (box) H.list(s).forEach((d, i) => { const q = box.querySelector(`[data-t="${i}"]`); if (!q || !d) return; if (H.view(s, i, now).done) { if (!q.closest('.done')) paint(); } else if (d.res || now < d.t1) q.textContent = mmss(H.left(d, now)); });
+    const g = $('dv-guild'); if (g) g.querySelectorAll('[data-dt]').forEach(q => { const i = +q.dataset.dt, d = H.list(s)[i], b = q.querySelector('b'); if (!d || !b) return; if (H.view(s, i, now).done) { q.classList.add('done'); b.innerHTML = UI.px('chest'); } else if (d.res || now < d.t1) b.textContent = mmss(H.left(d, now)); });
     const tab = document.querySelector('.dv-gtabs [data-tab="disp"] small'); if (tab) tab.textContent = tabTxt(s);
     if (!blocking() && !box) { if (s.clearPick) clearWin(); else if ((s.dispRep || []).length) cards(); }
   }
+  // 길드 층 목록의 층 칸: 그 층에 나가 있는 파견 (얼굴 · 남은 시간 — tick이 센다)
+  const floorTag = (s, f, now = Date.now()) => H.list(s).map((d, i) => { if (!d || d.fl !== f) return ''; const done = H.view(s, i, now).done;
+    return `<span class="fl-dp${done ? ' done' : ''}" data-dt="${i}">${d.ids.map(h => `<canvas data-hf="${h}" width="26" height="30"></canvas>`).join('')}<b>${done ? UI.px('chest') : !d.res && now >= d.t1 ? '…' : mmss(H.left(d, now))}</b></span>`; }).join('');
+  const floorFaces = box => faces(box, h => S().roster[h]?.m || H.list(S()).find(d => d?.ids.includes(h))?.job?.roster?.[h]?.m);
   const tabTxt = s => `${H.list(s).filter(Boolean).length}/${H.slots(s)}`;
   function bind(o) { ctx = o; fill(); setInterval(tick, 1000); }
-  return { bind, open, tick, tabTxt, est, run, fill, cards, clearWin, mode: () => (wk ? 'worker' : wkBad ? 'local' : '') };
+  return { bind, open, tick, tabTxt, floorTag, floorFaces, est, run, fill, cards, clearWin, mode: () => (wk ? 'worker' : wkBad ? 'local' : '') };
 })();

@@ -28,12 +28,14 @@ const save = (heroes = [['dragoon', 3], ['cleric', 3]], deep = 3) => { const s =
   t('옛 저장: 횃불 단계 · 횃불 수는 버리고 · 배속 단계는 금화로 돌려주고 · 야영 물자 · 가방 칸 단계는 이어진다', o.up.torch == null && o.bag.torch == null && o.up.spd == null && o.gold === 10 + 30 + 400 && o.up.camp === 1 && o.up.bag === 2 && o.bag.camp === 3, JSON.stringify([o.up, o.bag, o.gold]));
   const o2 = D.load(D.dump(o)); t('두 번 읽어도 두 번 돌려주지 않는다', o2.gold === o.gold); }
 // ── 층 클리어 3택 1 ──
-{ const s = save(); s.gold = 0; const P = H.clearOffer(s, 2, B.ctx.Math.random);
-  t('셋: 시설 무료 단계 둘 + 명단 경험치 (+ 금화)', P.opts.length === 3 && P.opts.filter(o => o.k === 'up').length === 2 && P.opts.some(o => o.k === 'xp') && s.clearPick === P);
-  const i = P.opts.findIndex(o => o.k === 'up'), id = P.opts[i].id, st0 = D.step(s, id); H.clearTake(s, i);
-  t('무료 단계: 금화 없이 한 단계 · 고르면 사라진다', D.step(s, id) === st0 + 1 && s.gold === 0 && s.clearPick == null);
-  const s2 = save(); s2.up = Object.fromEntries(D.TREE.map(x => [x.id, x.cost.length])); const P2 = H.clearOffer(s2, 5);
-  t('다 올렸으면 경험치 · 금화', P2.opts.length === 2 && P2.opts.every(o => o.k !== 'up'));
+{ const s = save(), bodies = s => Object.values(s.roster).map(h => ({ merc: h.m })); s.gold = 0; const P = H.clearOffer(s, 2, B.ctx.Math.random, f0(), bodies(s));
+  t('셋: 명단 경험치 · 금화 · 장비 — 시설 단계는 없다', P.opts.length === 3 && P.opts.map(o => o.k).sort().join() === 'gear,gold,xp' && s.clearPick === P, JSON.stringify(P.opts.map(o => o.k)));
+  const ge = P.opts.find(o => o.k === 'gear'); t('장비 = 우두머리 보상 급 (등급 2 이상)', ge.r >= Math.min(4, D.TUNE.PICK.UP.boss), ge.r);
+  const n0 = (s.stash || []).length, up0 = JSON.stringify(s.up); H.clearTake(s, P.opts.indexOf(ge));
+  t('장비를 고르면 창고로 · 고르면 사라진다 · 시설은 그대로', (s.stash || []).length === n0 + 1 && s.stash.some(e => e.n === ge.e.n) && s.clearPick == null && JSON.stringify(s.up) === up0);
+  let noUp = true; for (let k = 0; k < 20; k++) if (H.clearOffer(save(), 1 + (k % 9), B.ctx.Math.random, f0(), bodies(s)).opts.some(o => o.k === 'up')) noUp = false; t('스무 번 내도 시설 단계는 없다', noUp);
+  const s2 = save(); const P2 = H.clearOffer(s2, 5);
+  t('세계가 없으면 경험치 · 금화', P2.opts.length === 2 && P2.opts.every(o => o.k === 'xp' || o.k === 'gold'));
   const g = P2.opts.find(o => o.k === 'gold'); H.clearTake(s2, P2.opts.indexOf(g)); t('금화를 고르면 들어온다', s2.gold === g.n && g.n > 0);
   const s3 = save([['dragoon', 3], ['cleric', 3]]), xs = Object.values(s3.roster).map(h => h.m.xp || 0); H.clearOffer(s3, 3); H.clearTake(s3, s3.clearPick.opts.findIndex(o => o.k === 'xp'));
   t('경험치를 고르면 명단 전원이 오른다', Object.values(s3.roster).every((h, j) => (h.m.xp || 0) > xs[j] || h.m.lv > 3)); }

@@ -1339,3 +1339,23 @@ body.dv-pc #dv-dep .pk-bar { height:4px; bottom:4px; left:10px; width:calc(100% 
 #dv-dres .hl-rs canvas { grid-area:f; } #dv-dres .hl-rs b { grid-area:n; } #dv-dres .hl-rs small { grid-area:s; color:var(--dim); font-size:11px; } #dv-dres .hl-rs em { grid-area:e; font-style:normal; display:inline-flex; align-items:center; gap:4px; }
 #dv-dres .hl-rs li.dead { border-color:rgba(255,110,90,.5); } #dv-dres .hl-rs li.dead canvas { filter:grayscale(1); opacity:.7; }
 #dv-dres h2.dv-bad { color:#ff7a6a; }
+/* 출정 = 층 목록 (2026-11-30): 위에서 아래로 내려가는 층 칸 · 구역마다 돌 결(--zt — js/app/dive_ui.js zoneTex) · 갈 수 있는 층은 밝게 · 그 아래는 잠김 */
+#dv-guild.flv { overflow:hidden; }
+#dv-guild .fl-top { flex:0 0 auto; display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:4px auto; } #dv-guild .fl-top .dv-gparty { flex:1 1 300px; } .fl-tr { display:flex; gap:6px; flex:1 1 240px; } .fl-tr > button { flex:1 1 auto; min-height:36px; font-size:12px; }
+.fl-list { flex:1 1 auto; min-height:0; overflow-y:auto; margin:0 auto; padding:2px 2px 24px; display:flex; flex-direction:column; gap:3px; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+.fl-z, .fl-c { background-color:#1a130d; background-image:linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.45)), var(--zt); background-size:auto, 64px 32px; image-rendering:pixelated; border:2px solid #000; box-shadow:inset 0 0 0 1px rgba(255,235,190,.08); }
+.fl-z { display:flex; align-items:baseline; gap:8px; margin-top:6px; padding:3px 10px; border-color:#2a1d12; background-image:linear-gradient(90deg, rgba(0,0,0,.15), rgba(0,0,0,.6)), var(--zt); } .fl-z b { color:#f0d9a8; font-size:13px; letter-spacing:1px; text-shadow:1px 1px 0 #000; } .fl-z small { color:var(--dim); font-size:11px; } .fl-z.unk b { color:#7d6a52; }
+.fl-c { position:relative; display:flex; align-items:center; gap:8px; min-height:50px; padding:4px 8px 4px 0; color:var(--ink); }
+.fl-c .fl-n { flex:0 0 52px; align-self:stretch; display:flex; align-items:center; justify-content:center; font-size:22px; color:#f3e4c3; text-shadow:2px 2px 0 #000; background:rgba(0,0,0,.45); border-right:2px solid #000; }
+.fl-c .fl-i { display:flex; align-items:center; gap:6px; flex:0 0 auto; font-size:12px; } .fl-c .fl-i small { font-size:11px; color:#d8c6a0; } .fl-c .fl-i .px-crown { filter:drop-shadow(1px 1px 0 #000); }
+.fl-c .fl-cur { font-style:normal; color:#ffd56a; font-size:13px; }
+.fl-c .fl-ds { flex:1 1 auto; display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; min-width:0; }
+.fl-dp { display:inline-flex; align-items:center; gap:2px; padding:1px 5px 1px 2px; background:rgba(0,0,0,.6); border:1px solid #8a6c3a; cursor:pointer; } .fl-dp canvas { width:22px; height:25px; image-rendering:pixelated; } .fl-dp b { font-size:11px; color:#f0d9a8; margin-left:2px; } .fl-dp.done { border-color:#e8b84a; box-shadow:0 0 6px #e8b84a; }
+.fl-c > button { flex:0 0 auto; min-height:36px; padding:2px 8px; font-size:12px; } .fl-c .fl-mb { min-width:40px; } .fl-c .fl-db .dv-mi { margin-right:3px; }
+.fl-c.on { cursor:pointer; border-color:#6a5030; } .fl-c.on:hover { box-shadow:inset 0 0 0 1px rgba(255,235,190,.3); } .fl-c.on .fl-n { color:#ffe7a8; }
+.fl-c.on:not(.clr) { border-color:#c9a24a; box-shadow:0 0 8px rgba(232,184,74,.45), inset 0 0 0 1px rgba(255,235,190,.15); }
+.fl-c.cur { border-color:#e8b84a; } .fl-c.cur .fl-n { background:linear-gradient(#cba25d, #8c672f); color:#1d130a; text-shadow:none; }
+.fl-c.off { cursor:default; }
+.fl-c.lk { filter:grayscale(.6) brightness(.6); } .fl-c.lk .fl-n { color:#8a7a62; }
+@media (max-height: 480px) and (min-aspect-ratio: 4/3) { #dv-guild .fl-top { margin:2px 0; } #dv-guild .fl-top .dv-gparty { flex:1 1 55%; } .fl-tr { flex:1 1 35%; } .fl-c { min-height:40px; } .fl-c .fl-n { flex-basis:42px; font-size:18px; } .fl-c > button { min-height:32px; } .fl-z { margin-top:3px; padding:1px 8px; } }
+@media (max-width: 480px) { .fl-c { gap:5px; } .fl-c .fl-n { flex-basis:40px; font-size:18px; } .fl-c > button { padding:2px 6px; } }

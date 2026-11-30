@@ -65,7 +65,7 @@ const DIVEUI = (() => {
     const deadN = Object.fromEntries(deadC.map(c => [c, S.roster[c]?.m?.name || '?'])); // 영구 사망: 보고서를 만든 뒤 명단에서 지운다 (D.bury)
     const loot = st.loot || [], lootG = lose ? 0 : D.lootGold(st), gemN = loot.filter(e => e.gem).reduce((a, e) => a + (e.cnt || 1), 0);
     const stashSold = D.settleRun(S, st, G.S.w.fantasy, lose, fell.ms); // 가방 → 창고 · 전멸이면 가방 → 그 방 바닥 · 죽은 영웅의 장비(전멸이면 전원) → 쓰러진 방 바닥 (bank 전에)
-    const f = G.S.w.fantasy, xp = D.bank(S, f), ups = Object.entries(S.roster).filter(([c, h]) => h.m.lv > (run.lv0[c] || 0)).map(([c, h]) => [h.m.name, run.lv0[c], h.m.lv]), won = st.done === 'win', cleared = won ? st.floor : 0, /* 한 판 = 한 층: 우두머리를 잡았으면 그 층을 깼다 · 못 잡았으면 깬 층 없음 */ earned = st.gold - (st.gold0 ?? 0) + lootG + stashSold, deep0 = S.deep, g = D.finish(S, cleared, earned, min, run.start, xp); if (cleared > deep0) G.Hall.clearOffer(S, cleared); /* 처음 깬 층: 길드에 남는 것 셋 중 하나 (js/game/hall.js) */ S.seen = Date.now(); put(S);
+    const f = G.S.w.fantasy, xp = D.bank(S, f), ups = Object.entries(S.roster).filter(([c, h]) => h.m.lv > (run.lv0[c] || 0)).map(([c, h]) => [h.m.name, run.lv0[c], h.m.lv]), won = st.done === 'win', cleared = won ? st.floor : 0, /* 한 판 = 한 층: 우두머리를 잡았으면 그 층을 깼다 · 못 잡았으면 깬 층 없음 */ earned = st.gold - (st.gold0 ?? 0) + lootG + stashSold, deep0 = S.deep, g = D.finish(S, cleared, earned, min, run.start, xp); if (cleared > deep0) G.Hall.clearOffer(S, cleared, Math.random, f, R.party.filter(p => p.merc && !p.dead)); /* 처음 깬 층: 길드에 남는 것 셋 중 하나 (js/game/hall.js) */ S.seen = Date.now(); put(S);
     document.body.dataset.dive = won ? 'won' : 'result'; document.body.dataset.diveMin = min;
     const items = D.LOOT.filter(e => e.r >= 1).map(e => ({ ...e }));
     const res = { maps, items, skills: run.skills.slice(), won, how: won ? (st.floor >= D.LAST ? '붉은 고룡을 쓰러뜨렸다' : '승리') : st.done === 'lose' ? '전멸' : '귀환', start: run.start, floor: st.floor, g, earned: Math.max(0, earned), bonus: D.bonusTo(cleared, run.start), min, ups, best: cleared > deep0, lootN: loot.filter(e => !e.gem).length, gemN, lootG, lost: lose && loot.length > 0,  deadN: deadC.length };
@@ -123,8 +123,8 @@ const DIVEUI = (() => {
   function inn(box) {
     const team = D.team(S), open = D.heroes(S), dc = D.dexCount(S), mini = window.name === MINI; if (!open.includes(inC)) inC = team[0] || open[0];
     box.innerHTML = `<header><h2>원정대 길드</h2><div class="dv-res"><span class="chip c-gold${S.gold < 0 ? ' neg' : ''}">${UI.px('coin')} ${S.gold}</span><span class="chip">최고 ${S.deep}층</span>${S.lastRep ? '<button class="chip dv-repb">보고서</button>' : ''}<button class="chip" data-view>${viewTop() ? '탑뷰' : '쿼터뷰'}</button>${mini ? '' : `<button class="chip" data-tab="mini">${mi('map')}작은 창</button>`}${fsBtn()}</div></header>` + lastLine()
-      + `<div class="in-main"><div class="in-scene"><canvas></canvas><nav class="dv-gtabs"><button data-tab="roster"><span>명단</span></button><button data-tab="recruit"><span>${S.board?.list?.length ? '<i class="dv-dot"></i>' : ''}모집 <small>${open.length}/${D.ROSTER_CAP}</small></span></button><button data-tab="tree"><span>시설 <small>${D.TREE.reduce((a, t) => a + D.step(S, t.id), 0)}/${D.TREE.reduce((a, t) => a + t.cost.length, 0)}</small></span></button><button data-tab="disp"><span>${(S.dispRep || []).length || G.Hall.due(S, Date.now()).length ? '<i class="dv-dot"></i>' : ''}파견 <small>${DIVEHALL.tabTxt(S)}</small></span></button><button data-tab="dex"><span>도감 <small>${dc.got}/${dc.all}</small></span></button><button data-tab="stash"><span>창고 <small>${(S.stash || []).length}/${D.stashCap(S)}</small></span></button><button data-tab="go" class="in-go"${team.length ? '' : ' disabled'}><span>지도</span></button></nav><div class="in-who"></div></div><aside class="in-info">${DIVEINN.info(S, inC)}</aside></div>`
-      + `<div class="in-bot">${DIVEINN.party(S, 'sel')}<button class="dv-go in-go"${team.length ? '' : ' disabled'}>${mi('map')}지도</button></div><p class="dv-dim dv-msg" hidden></p>`;
+      + `<div class="in-main"><div class="in-scene"><canvas></canvas><nav class="dv-gtabs"><button data-tab="roster"><span>명단</span></button><button data-tab="recruit"><span>${S.board?.list?.length ? '<i class="dv-dot"></i>' : ''}모집 <small>${open.length}/${D.ROSTER_CAP}</small></span></button><button data-tab="tree"><span>시설 <small>${D.TREE.reduce((a, t) => a + D.step(S, t.id), 0)}/${D.TREE.reduce((a, t) => a + t.cost.length, 0)}</small></span></button><button data-tab="disp"><span>${(S.dispRep || []).length || G.Hall.due(S, Date.now()).length ? '<i class="dv-dot"></i>' : ''}파견 <small>${DIVEHALL.tabTxt(S)}</small></span></button><button data-tab="dex"><span>도감 <small>${dc.got}/${dc.all}</small></span></button><button data-tab="stash"><span>창고 <small>${(S.stash || []).length}/${D.stashCap(S)}</small></span></button><button data-tab="go" class="in-go"${team.length ? '' : ' disabled'}><span>출정</span></button></nav><div class="in-who"></div></div><aside class="in-info">${DIVEINN.info(S, inC)}</aside></div>`
+      + `<div class="in-bot">${DIVEINN.party(S, 'sel')}<button class="dv-go in-go"${team.length ? '' : ' disabled'}>${mi('battle')}출정</button></div><p class="dv-dim dv-msg" hidden></p>`;
     DIVEINN.scene(box.querySelector('.in-scene'), S, inC); DIVEINN.faces(box, S); document.body.dataset.inn = open.length;
     box.onpointerdown = () => stopCd(box);
     box.onclick = ev => {
@@ -136,7 +136,7 @@ const DIVEUI = (() => {
       if (ds.add || ds.out) { D.toggle(S, ds.add || ds.out); put(S); return guild(); }
       if (ds.view != null) { try { localStorage.setItem('inc.view', viewTop() ? 'iso' : 'top'); } catch (e) { /* 기억 못 해도 */ } location.href = location.pathname + KEEPQ; return; } // 시점 (탑뷰 시험) — 다시 열어 그림을 바꾼다
       if (ds.hero) return hero(ds.hero);
-      if (b.classList.contains('in-go')) return goStep('map');
+      if (b.classList.contains('in-go')) return goStep('floors');
       if (b.classList.contains('dv-repb')) return repWin(S.lastRep);
       if (ds.tab === 'roster') return book();
       if (ds.tab === 'tree') return sheet('tree');
@@ -149,17 +149,18 @@ const DIVEUI = (() => {
   }
   const viewTop = () => { try { return localStorage.getItem('inc.view') === 'top'; } catch (e) { return false; } };
   const stopCd = box => { if (cd && !cd.stop) { cd.stop = true; const el = box.querySelector('.dv-cnt'); if (el) el.textContent = cntTxt(); } }; // 길드를 누르면 자동 재출발이 멈춘다
-  let step = 'inn', inC = null; // 길드의 두 단계: 'inn' = 선술집 장면(파티 구성) → 'map' = 지도(경로 · 짐 · 출발) · inC: 장면에서 보고 있는 영웅
+  let step = 'inn', inC = null; // 길드의 단계: 'inn' = 선술집 장면(파티 구성) → 'floors' = 출정(층 목록 — 누르면 출발) → 'map' = 그 층 지도(경로 · 짐 · 출발 — 층 칸의 지도 단추) · inC: 장면에서 보고 있는 영웅
   const goStep = s => { step = s; guild(); const box = $('dv-guild'); box.classList.remove('fade'); void box.offsetWidth; box.classList.add('fade'); };
   function guild() {
     document.body.dataset.dive = 'guild';
-    const box = panel('dv-guild'); box.classList.toggle('inn', step === 'inn'); box.classList.toggle('mapv', step === 'map');
+    const box = panel('dv-guild'); box.classList.toggle('inn', step === 'inn'); box.classList.toggle('mapv', step === 'map'); box.classList.toggle('flv', step === 'floors');
     if (step === 'inn') return inn(box);
+    if (step === 'floors') return floors(box);
     const team = D.team(S), sf = D.startFloor(S);
     const fl = mapFl || sf, fls = [...new Set(D.starts(S).concat(Object.keys(S.maps).map(Number), [sf]))].sort((a, b) => a - b); // 출발할 수 있는 층 (1 ~ 깬 층 + 1)
     const last = lastLine();
     const tab = f => { const ex = D.explored(S, f), st = D.starts(S).includes(f); const eo = D.evOpen(S, f); return `<button data-fl="${f}" class="${f === fl ? 'on' : ''}${st ? ' st' : ''}">${f}층${ex ? ` <small>${ex[0]}/${ex[1]}</small>` : ''}${eo ? ` <small class="dv-bad">사건 ${eo}</small>` : ''}</button>`; };
-    box.innerHTML = `<header><h2><button class="chip dv-back">‹ 길드</button> 지도</h2><div class="dv-res"><span class="chip c-gold${S.gold < 0 ? ' neg' : ''}">${UI.px('coin')} ${S.gold}</span><span class="chip">최고 ${S.deep}층</span>${fsBtn()}</div></header>`
+    box.innerHTML = `<header><h2><button class="chip dv-back">‹ 출정</button> 지도</h2><div class="dv-res"><span class="chip c-gold${S.gold < 0 ? ' neg' : ''}">${UI.px('coin')} ${S.gold}</span><span class="chip">최고 ${S.deep}층</span>${fsBtn()}</div></header>`
       + last
       + `<div class="dv-gmain"><div class="dv-gmap"><div class="dv-fls"><button data-fl="0" class="dv-autof${S.start ? '' : ' on'}">자동 ${sf}층</button>${fls.map(tab).join('')}</div>`
       + `<div class="dv-mapw"><svg id="dvmap" xmlns="http://www.w3.org/2000/svg"></svg></div></div>`
@@ -176,12 +177,55 @@ const DIVEUI = (() => {
       { const li = ev.target.closest('[data-evr]'); if (li) { const f0 = mapFl || D.startFloor(S), V0 = D.view(S, f0); return evPop(V0, V0.map.nodes[+li.dataset.evr], f0); } }
       const b = ev.target.closest('button'); if (!b || b.disabled) return;
       if (b.dataset.fl != null) { const f = +b.dataset.fl; if (!f) { S.start = 0; mapFl = null; } else { mapFl = f; if (D.starts(S).includes(f)) S.start = f; } put(S); guild(); return; } // 출발 층 = 지도에서 고른 층 (출발할 수 있는 층이면) · 「자동」은 그대로
-      if (b.classList.contains('dv-back')) return goStep('inn');
+      if (b.classList.contains('dv-back')) return goStep('floors');
       if (b.classList.contains('dv-bagb')) { if (cd) cd.stop = true; return bagPanel(); }
       if (b.dataset.cls) { inC = b.dataset.cls; return goStep('inn'); } // 초상: 길드로 돌아가 그 영웅
       if (b.classList.contains('dv-auto')) { S.autoOn = !S.autoOn; put(S); guild(); return; }
       if (b.classList.contains('dv-gch') && pixM && pixV) { const L = pixM.gates(); if (!L.length) return; const g = L[gchI++ % L.length]; pixM.show(g); return gatePop(pixV, g.q); } // 못 연 관문을 차례로
       if (b.classList.contains('dv-start')) depart();
+    };
+  }
+  // ── 출정 (2026-11-30 사용자: 「파티원 구성후 지도 누르는 대신 출정버튼 … 층을 먼저 그래픽으로 … 활성화되어있는 층이랑 그 밑에는 아직 개척하지못한층들 쭉」 · 「클리어한 층에 자동으로 영웅 보내는 버튼」)
+  //    위에서 아래로 내려가는 층 칸 (구역마다 돌 결 — zoneTex). 갈 수 있는 층(G.Dive.starts) = 밝음 · 누르면 그 층으로 출발 · 출발 층(startFloor) ▶
+  //    깬 층 = 왕관 · 파견 단추(그 층을 고른 파견 판) · 나가 있는 파견은 얼굴 · 남은 시간 / 갈 수 있는 층마다 작은 지도 단추(길드 지도) / 그 아래 = 잠김 (깊을수록 흐리게 · 못 가 본 구역은 이름 ???)
+  const ZT = { goblin: ['#3b2f22', '#1a120b', '#4d3d2b', '#4a5a2c'], crypt: ['#303237', '#131418', '#41444b', '#6a6650'], temple: ['#3c2325', '#180c0e', '#502e30', '#8a6424'], hold: ['#2d3641', '#10151a', '#3d4956', '#6a7684'], lair: ['#2c1a15', '#0c0604', '#40241b', '#c0501e'] };
+  const zTex = {};
+  function zoneTex(id) { if (zTex[id]) return zTex[id]; const [b, m, h, a] = ZT[id] || ZT.goblin, c = document.createElement('canvas'); c.width = 32; c.height = 16; const x = c.getContext('2d'), R = (col, X, Y, w, hh) => { x.fillStyle = col; x.fillRect(X, Y, w, hh); };
+    R(b, 0, 0, 32, 16); R(m, 0, 7, 32, 1); R(m, 0, 15, 32, 1); R(m, 15, 0, 1, 7); R(m, 31, 0, 1, 7); R(m, 7, 8, 1, 7); R(m, 23, 8, 1, 7); R(h, 0, 0, 15, 1); R(h, 16, 0, 15, 1); R(h, 0, 8, 7, 1); R(h, 8, 8, 15, 1); R(h, 24, 8, 8, 1);
+    let r = [...id].reduce((q, ch) => q * 31 + ch.charCodeAt(0), 7) >>> 0; const rnd = () => ((r = (r * 1103515245 + 12345) >>> 0) >>> 8) / 16777216;
+    for (let i = 0; i < 10; i++) R(i < 4 ? a : i < 7 ? h : m, Math.floor(rnd() * 32), Math.floor(rnd() * 16), 1, 1);
+    return (zTex[id] = c.toDataURL()); }
+  function floors(box) {
+    const team = D.team(S), sf = D.startFloor(S), act = new Set(D.starts(S)), top = Math.max(...act), deep = S.deep || 0; let rows = '', z0 = null;
+    for (let f = 1; f <= D.LAST; f++) { const z = RUN.zone(f), on = act.has(f), clr = f <= deep, zk = z.floors[0] <= top, tex = `--zt:url(${zoneTex(z.id)})`;
+      if (z !== z0) { z0 = z; rows += `<div class="fl-z${zk ? '' : ' unk'}" style="${tex}${zk ? '' : `;opacity:${Math.max(0.3, 0.8 - 0.06 * (f - top))}`}"><b>${zk ? esc(z.n) : '???'}</b><small>${z.floors[0]}–${z.floors[1]}층</small></div>`; }
+      const ex = D.explored(S, f), eo = D.evOpen(S, f);
+      rows += `<div class="fl-c ${on ? 'on' : 'lk'}${clr ? ' clr' : ''}${on && f === sf ? ' cur' : ''}${on && !team.length ? ' off' : ''}"${on ? ` data-go="${f}"` : ''} style="${tex}${on ? '' : `;opacity:${Math.max(0.18, 0.7 - 0.07 * (f - top - 1))}`}">`
+        + `<b class="fl-n">${f}</b><span class="fl-i">${clr ? UI.px('crown') : on ? UI.px('door') : UI.px('lock')}${on && f === sf ? '<i class="fl-cur">▶</i>' : ''}${ex ? `<small>${UI.px('eye')} ${ex[0]}/${ex[1]}</small>` : ''}${eo ? `<small class="dv-bad">${UI.px('warn')} ${eo}</small>` : ''}</span>`
+        + `<span class="fl-ds">${clr ? DIVEHALL.floorTag(S, f) : ''}</span>`
+        + (on ? `<button class="fl-mb" data-fm="${f}" aria-label="지도">${mi('map')}</button>` : '') + (clr ? `<button class="fl-db" data-fd="${f}">${mi('mercenary')}파견</button>` : '') + `</div>`; }
+    box.innerHTML = `<header><h2><button class="chip dv-back">‹ 길드</button> 출정</h2><div class="dv-res"><span class="chip c-gold${S.gold < 0 ? ' neg' : ''}">${UI.px('coin')} ${S.gold}</span><span class="chip">최고 ${deep}층</span>${fsBtn()}</div></header>`
+      + lastLine()
+      + `<div class="fl-top"><div class="dv-gparty">${DIVEINN.party(S, 'cls')}</div><div class="fl-tr">${bagLine(team)}<button class="dv-auto${S.autoOn ? ' on' : ''}">자동 재출발</button></div></div>`
+      + `<div class="fl-list">${rows}</div>`;
+    DIVEINN.faces(box, S); DIVEHALL.floorFaces(box);
+    box.querySelector('.fl-c.cur')?.scrollIntoView({ block: 'center' });
+    box.onpointerdown = () => stopCd(box);
+    box.onclick = ev => {
+      const lr = ev.target.closest('.dv-last'); if (lr) { lr.classList.toggle('open'); return; }
+      const t = ev.target, fm = t.closest('[data-fm]'), fd = t.closest('[data-fd]'), dp = t.closest('[data-dt]'), c = t.closest('[data-go]');
+      if (fm) { const f = +fm.dataset.fm; mapFl = f; S.start = f; put(S); return goStep('map'); } // 그 층 지도 (출발 층도 그 층으로 — 지도의 출발 단추)
+      if (fd) return DIVEHALL.open(+fd.dataset.fd);
+      if (dp) return DIVEHALL.open();
+      const b = t.closest('button');
+      if (b && !b.disabled) {
+        if (b.classList.contains('dv-back')) return goStep('inn');
+        if (b.classList.contains('dv-bagb')) { if (cd) cd.stop = true; return bagPanel(); }
+        if (b.dataset.cls) { inC = b.dataset.cls; return goStep('inn'); }
+        if (b.classList.contains('dv-auto')) { S.autoOn = !S.autoOn; put(S); guild(); return; }
+        return;
+      }
+      if (c && team.length) { S.start = +c.dataset.go; mapFl = null; depart(); } // 그 층으로 출발 (출발 층으로 남는다 — 자동 재출발도 그 층)
     };
   }
   // ── 파티 가방 (2026-11-23 · 화면 말은 「가방」 2026-11-29): 길드의 「가방 5/9」 줄 → 가방 챙기기 창 (칸 줄 · 물자 −/+ · 값 · 남는 칸 · 경로 끝 · 가득 차면 복귀 · 사망 시 멈춤 · 계획 횃불) ──

@@ -1,6 +1,6 @@
 'use strict';
 // 길드에 남는 것 · 파견 (2026-11-30, 화면 없이 — 화면은 js/app/dive_hall.js, 워커 진입은 js/app/hall_worker.js)
-// - 층 클리어 3택 1: 처음 깬 층의 우두머리를 잡으면 길드에 영구히 남는 것 셋 중 하나 (시설 한 단계 무료 둘까지 + 명단 경험치 · 금화). s.clearPick에 걸려 고를 때까지 남는다
+// - 층 클리어 3택 1: 처음 깬 층의 우두머리를 잡으면 길드에 영구히 남는 것 셋 중 하나 (명단 경험치 · 금화 · 장비 하나 — 우두머리 보상 급, 창고로). s.clearPick에 걸려 고를 때까지 남는다
 // - 파견 (2026-11-30 사용자: 「저레벨 영웅들은 자동으로 클리어한 낮은층에 원정보내는거」 · 「실제로 돌아가는 시뮬레이션은 돌려야할거같은데 … 사망하는 영웅도 있고 … 성공확률같은거도 계산해서 보여주고」)
 //   칸(파견소 시설)마다 영웅 1~3명 + 깬 층 하나. 보내는 순간 새 씨앗으로 한 번 돌려 결과를 정하고(파견 기록에 씨앗 · 영웅 사본을 남긴다 — 결과가 오기 전에 창을 닫아도 같은 씨앗으로 다시 돌리면 같은 결과),
 //   실제 시간(층 × TUNE.MIN분)이 지나야 결과를 공개 · 적용한다 (경험치 · 금화 · 장비 → 창고 · 사망 = 영구 사망 bury · 장비는 쓰러진 방 바닥).
@@ -11,20 +11,20 @@
 G.Hall = (() => {
   const D = G.Dive;
   // 출발값 (맞추지 않음 — 밸런스는 마지막에): MIN 파견 시간(층마다 분) · N 확률 계산 판 수 상한 · MS 확률 계산 시간 상한 · MAXT 한 전투 상한(초) · CAMP_HURT 야영 기준 · BONUS 성공하면 깬 층 보너스의 비율
-  //   PICK: 층 클리어 3택 1 — FREE 시설 무료 단계 후보 수 · XP 명단 전원 그 레벨 필요 경험치의 비율 · GOLD 깬 층 보너스의 배수
-  const TUNE = { MIN: 2, N: 12, MS: 8000, MAXT: 300, CAMP_HURT: 0.5, BONUS: 0.5, MAX_IDS: 3, PICK: { FREE: 2, XP: 0.5, GOLD: 2 } };
+  //   PICK: 층 클리어 3택 1 — XP 명단 전원 그 레벨 필요 경험치의 비율 · GOLD 깬 층 보너스의 배수
+  const TUNE = { MIN: 2, N: 12, MS: 8000, MAXT: 300, CAMP_HURT: 0.5, BONUS: 0.5, MAX_IDS: 3, PICK: { XP: 0.5, GOLD: 2 } };
 
   // ── 층 클리어 3택 1 ──
-  const facOf = id => D.BRANCH.find(b => b.id === D.TREE.find(t => t.id === id)?.br);
-  function clearOffer(s, fl, rng = Math.random) {
-    const open = D.TREE.filter(t => D.step(s, t.id) < t.cost.length).map(t => [rng(), t.id]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, TUNE.PICK.FREE);
-    const opts = open.map(id => ({ k: 'up', id })).concat([{ k: 'xp', p: TUNE.PICK.XP }, { k: 'gold', n: Math.round(D.bonus(fl) * TUNE.PICK.GOLD) }]).slice(0, 3);
+  // f · party = 세계 · 엔진 몸들 (장비를 굴릴 때 — 파티가 쓸 것 · 이미 가진 것은 거른다). 없거나 쓸 것이 없으면 장비 자리는 빠진다
+  function clearOffer(s, fl, rng = Math.random, f = null, party = null) {
+    const opts = [{ k: 'xp', p: TUNE.PICK.XP }, { k: 'gold', n: Math.round(D.bonus(fl) * TUNE.PICK.GOLD) }];
+    const d = f && party ? D.lootGear(f, party, fl, D.lootTier(fl, 'boss', false, 0, rng), rng) : null; if (d) { const e = D.gearEntry(f, d, fl); opts.push({ k: 'gear', e, r: e.r || 0 }); }
     s.clearPick = { fl, opts }; return s.clearPick;
   }
   function clearTake(s, i) {
     const P = s.clearPick, o = P?.opts?.[i]; if (!o) return false;
-    if (o.k === 'up') { const t = D.TREE.find(x => x.id === o.id); if (!t || D.step(s, o.id) >= t.cost.length) return false; s.up[o.id] = D.step(s, o.id) + 1; }
-    else if (o.k === 'gold') s.gold += o.n;
+    if (o.k === 'gold') s.gold += o.n;
+    else if (o.k === 'gear') s.gold += D.stashPut(s, o.e); // 창고 (차면 판다)
     else if (o.k === 'xp') for (const h of Object.values(s.roster || {})) if (h?.m) D.gain(h.m, G.Guild.needOf(h.m) * o.p * D.pace(h.m.lv));
     s.clearPick = null; return o;
   }
@@ -130,5 +130,5 @@ G.Hall = (() => {
   // 확률: 결과 여럿 → { n, ok: 성공 %, dead: { 영웅: 사망 % } }
   function tally(rs, ids) { const n = rs.length, pc = k => (n ? Math.round(100 * k / n) : 0); return { n, ok: pc(rs.filter(r => r.ok).length), dead: Object.fromEntries(ids.map(h => [h, pc(rs.filter(r => r.heroes[h]?.dead).length)])) }; }
   const est = (J, n = TUNE.N, seed0 = 1) => tally(Array.from({ length: n }, (_, i) => sim(J, seed0 + i)), J.ids);
-  return { TUNE, clearOffer, clearTake, facOf, slots, list, ms, can, job, send, setRes, left, due, view, reveal, route, arena, gen, runner, sim, tally, est, rngOf };
+  return { TUNE, clearOffer, clearTake, slots, list, ms, can, job, send, setRes, left, due, view, reveal, route, arena, gen, runner, sim, tally, est, rngOf };
 })();
