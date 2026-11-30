@@ -1,10 +1,14 @@
 // pix3d 시험: 실제 1층 방(RUN.gen.make · G.Floor.exits)을 Quaternius 조립식 던전으로 세우고 픽셀화 필터를 건다.
 // ?px=0 필터 끔 · ?res=3 픽셀 크기 · ?seed= 지도 씨앗 · ?dith=1 약한 Bayer 디더링 · ?t0= 시작 시각(초)
+// ?pal=lum(명도 계단 · 색조 유지, 기본) | rgb(채널 계단) | 24(예전 고정 24색) | off · ?lv= 계단 수 · ?warm= 갈색 세기(0~1)
 import * as THREE from 'three';
 import { GLTFLoader } from './lib/loaders/GLTFLoader.js';
 
 const Q = new URLSearchParams(location.search);
 const PX = Q.get('px') !== '0', RES = Math.max(1, +Q.get('res') || 3), SEED0 = +Q.get('seed') || 1, DITH = Q.get('dith') === '1';
+const CREASE = Q.has('cr') ? +Q.get('cr') : 0.32;
+const PALM = { '24': 0, rgb: 1, lum: 2, off: 3 }[Q.get('pal') || 'lum'] ?? 2, LV = +Q.get('lv') || (PALM === 1 ? 24 : 20), WARMK = Q.has('warm') ? +Q.get('warm') : 0.8;
+const FLICK = Q.get('flick') !== '0', BANDS = Q.has('band') ? +Q.get('band') : 5, AMB = Q.has('amb') ? +Q.get('amb') : 1, TI = Q.has('ti') ? +Q.get('ti') : 1;
 const CELL = 2; // 지도 1칸(= 타일 3) = 조각 하나 2 단위
 
 // ── 1층 방: 원정과 같은 작은 방 규칙으로 층을 만들고, 잠긴 출구가 뒷벽(북 · 서 — 카메라에서 보이는 쪽)에 있는 전투 방을 고른다
@@ -41,10 +45,9 @@ renderer.setPixelRatio(1);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x120c0a);
-// 빛: 따뜻한 반구광(은은한 바탕) + 방향광 하나(그림자) + 뒷벽 횃불 몇 개. 들고 다니는 등불 · 깜빡임은 없앰 (빛 자국 · 자글거림)
-scene.add(new THREE.HemisphereLight(0xfff0dc, 0x3a2414, 1.2));
-const sun = new THREE.DirectionalLight(0xfff2e2, 1.3); sun.position.set(5, 14, 9); sun.castShadow = true;
-sun.shadow.mapSize.set(512, 512); Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 40 }); sun.shadow.bias = -0.001; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2;
+// 빛: 어두운 지하 — 낮은 반구광 · 아주 약한 방향광(그림자 없음, 면 구분만) + 벽 횃불이 주 광원(아래 횃불 쪽)
+scene.add(new THREE.HemisphereLight(0xffd8b0, 0x2a1a10, 0.32 * AMB));
+const sun = new THREE.DirectionalLight(0xffe4c8, 0.22 * AMB); sun.position.set(5, 14, 9);
 scene.add(sun, sun.target);
 
 const loader = new GLTFLoader(), load = f => new Promise((ok, no) => loader.load('assets/q3d/' + f, ok, undefined, no));
@@ -81,16 +84,30 @@ const corner = (x, y, ox, oz) => W(x, y).add(new THREE.Vector3(ox, 0, oz));
 if (inRoom(X0, Y0)) { piece('Barrel', corner(X0, Y0, -0.45, -0.4), 0, 0.5); piece('Barrel2', corner(X0, Y0, 0.15, -0.55), 1, 0.5); piece('Cobweb', corner(X0, Y0, -0.75, -0.75).setY(1.1), 0, 0.6); }
 if (inRoom(X1, Y0)) { piece('Chest', corner(X1, Y0, 0.1, -0.55).setY(0.27), 0, 0.5); piece('Bag_Standing', corner(X1, Y0, 0.55, -0.4), 0, 0.8); }
 if (inRoom(X0, Y1)) { piece('Skull', corner(X0, Y1, 0.2, 0.3), 0.6, 0.6); piece('Crate', corner(X0, Y1, -0.4, 0.4), 0.3, 0.45); }
-// 횃불: 북쪽(뒷) 벽에서 문이 없는 칸 둘 — 넓고 약하게 떨어지는 따뜻한 빛 (둥근 자국이 덜 지게)
-for (const x of [X0 + 1, X1 - 1].filter((v, i, a) => a.indexOf(v) === i)) {
-  if (!inRoom(x, Y0) || doorAt(x, Y0, 'n')) continue;
-  const p = W(x, Y0).add(new THREE.Vector3(0, 1.25, -CELL / 2 + 0.3)); piece('Torch', p, Math.PI, 0.9).traverse(m => { if (m.isMesh) m.userData.torch = true; });
-  const L = new THREE.PointLight(0xff9440, 12, 0, 1); L.position.copy(p).add(new THREE.Vector3(0, 2.2, 2.6)); scene.add(L);
-}
+// 횃불: 뒷벽(북) · 옆벽(서)에서 문 없는 칸에 벽 길이대로 고르게 — 불꽃 바로 앞 PointLight(거리 감쇠), 가운데 북쪽 하나는 그림자
+const TORCH = [], spread = (a, n) => [...new Set(Array.from({ length: n }, (_, k) => a[Math.round((k + 0.5) * a.length / n - 0.5)]))];
+const slotsN = []; for (let x = X0; x <= X1; x++) if (inRoom(x, Y0) && !inRoom(x, Y0 - 1) && !doorAt(x, Y0, 'n')) slotsN.push(x);
+const slotsW = []; for (let y = Y0 + 1; y <= Y1; y++) if (inRoom(X0, y) && !inRoom(X0 - 1, y) && !doorAt(X0, y, 'w')) slotsW.push(y);
+const torchAt = (cell, nrm, rotY, shadow) => {
+  const p = W(...cell).add(new THREE.Vector3(-nrm.x * (CELL / 2 - 0.3), 0.85, -nrm.z * (CELL / 2 - 0.3)));
+  const o = piece('Torch', p, rotY, 0.9); o.traverse(m => { if (m.isMesh) { m.userData.torch = true; m.castShadow = false; } });
+  const bb = new THREE.Box3().setFromObject(o), top = new THREE.Vector3(); bb.getCenter(top); top.y = bb.max.y;
+  const L = new THREE.PointLight(0xffa04a, 10 * TI, 7, 2); L.position.copy(top).addScaledVector(nrm, 0.5); L.position.y -= 0.1;
+  if (shadow) { L.castShadow = true; L.shadow.mapSize.set(128, 128); L.shadow.camera.near = 0.1; L.shadow.camera.far = 7; L.shadow.bias = -0.004; L.shadow.normalBias = 0.04; }
+  scene.add(L); TORCH.push({ L, base: L.intensity });
+};
+const nN = Math.max(2, Math.min(3, Math.round((X1 - X0 + 1) / 2.4))), nW = Math.max(1, Math.min(2, Math.round((Y1 - Y0 + 1) / 2.6)));
+const pickN = spread(slotsN, nN), pickW = spread(slotsW, nW), midN = pickN[Math.floor(pickN.length / 2)];
+for (const x of pickN) torchAt([x, Y0], new THREE.Vector3(0, 0, 1), Math.PI, x === midN);
+for (const y of pickW) torchAt([X0, y], new THREE.Vector3(1, 0, 0), -Math.PI / 2, false);
+// 은은한 깜빡임: 0.25초마다 한 번만 ±4% (프레임마다 띠 경계가 흔들리지 않게)
+const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function flicker(t) { const st = Math.floor(t * 4); TORCH.forEach((q, i) => { q.L.intensity = q.base * (1 + (FLICK ? 0.04 * (hash(st * 7 + i * 13) * 2 - 1) : 0)); }); }
 
 // ── 캐릭터 둘 + 몬스터 하나
 function actor(gltf, h) {
   const o = gltf.scene; o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; m.userData.char = true; } });
+  o.traverse(m => { if (m.isMesh) m.layers.set(1); });
   const mix = new THREE.AnimationMixer(o), A = {}; for (const c of gltf.animations) A[c.name] = mix.clipAction(c);
   A.Idle?.play(); mix.update(0); o.updateMatrixWorld(true); let top = 0; const v = new THREE.Vector3();
   o.traverse(b => { if (b.isBone) top = Math.max(top, b.getWorldPosition(v).y); }); A.Idle?.stop();
@@ -118,6 +135,7 @@ function stage(t) {
 let VIEW_H = 10;
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
 const camDir = new THREE.Vector3(1, 1.15, 1.25).normalize(), CAM_D = 30;
+cam.layers.enable(1);
 cam.position.copy(camDir).multiplyScalar(CAM_D); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
 
 // ── 고정 팔레트 (24색): 던전 갈색 · 돌 회색 · 횃불 · 피부 · 초록 · 남색 · 보라(주문) · 빨강 · 숫자색
@@ -134,12 +152,13 @@ const palU = PAL.map(h => { const n = parseInt(h.slice(1), 16); return new THREE
 
 // ── 픽셀화: 낮은 해상도 타깃(색 + 깊이, 노멀) → 외곽선 → 이펙트 층 합치기 → 팔레트 → 최근접 확대
 let lw = 1, lh = 1, rtC = null, rtN = null, fxF = null, fxTexC = null, fxTexL = null;
-const normMat = new THREE.MeshNormalMaterial();
+const normMat = new THREE.MeshNormalMaterial(), blackMat = new THREE.MeshBasicMaterial({ color: 0 });
+let rtH = null;
 const post = new THREE.ShaderMaterial({
-  uniforms: { tC: { value: null }, tN: { value: null }, tD: { value: null }, tFC: { value: null }, tFL: { value: null }, res: { value: new THREE.Vector2() }, far: { value: cam.far - cam.near }, pal: { value: palU }, dith: { value: DITH ? 1 : 0 } },
+  uniforms: { tC: { value: null }, tN: { value: null }, tD: { value: null }, tFC: { value: null }, tFL: { value: null }, tH: { value: null }, sub: { value: RES }, crease: { value: CREASE }, res: { value: new THREE.Vector2() }, far: { value: cam.far - cam.near }, pal: { value: palU }, dith: { value: DITH ? 1 : 0 }, palm: { value: PALM }, lv: { value: LV } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `
-    uniform sampler2D tC, tN, tD, tFC, tFL; uniform vec2 res; uniform float far, dith; uniform vec3 pal[${PAL.length}]; varying vec2 vUv;
+    uniform sampler2D tC, tN, tD, tFC, tFL, tH; uniform float sub, crease; uniform vec2 res; uniform float far, dith, palm, lv; uniform vec3 pal[${PAL.length}]; varying vec2 vUv;
     float D(vec2 p){ return texture2D(tD, (p + .5) / res).r * far; }
     vec3 N(vec2 p){ return texture2D(tN, (p + .5) / res).rgb * 2. - 1.; }
     float bayer(vec2 p){ vec2 q = mod(p, 4.); int i = int(q.x) + int(q.y) * 4;
@@ -158,6 +177,19 @@ const post = new THREE.ShaderMaterial({
         float nd = 1. - dot(n, nn), up = dot(nn - n, vec3(-.3, .7, .3));
         if (dd > -.05 && nd > .55 && up > 0.) ne = 1.;
       }
+      // 줄눈 · 벽돌 경계: 고해상도 노멀(방만, 캐릭터는 0)에서 이 픽셀 칸(sub×sub) 안에 꺾인 면이 섞였으면 어둡게 — 1px 줄이 끊기지 않게
+      if (crease > 0.) {
+        vec2 hr = res * sub; vec3 hc = texture2D(tH, (p * sub + sub * .5) / hr).rgb;
+        if (dot(hc, hc) > .01) {
+          vec3 nc = hc * 2. - 1.; float mx = 0.;
+          for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+            if (float(i) >= sub || float(j) >= sub) continue;
+            vec3 h = texture2D(tH, (p * sub + vec2(float(i), float(j)) + .5) / hr).rgb;
+            if (dot(h, h) > .01) mx = max(mx, 1. - dot(h * 2. - 1., nc));
+          }
+          if (mx > .03) c *= 1. - crease;
+        }
+      }
       if (d < far * .999) {
         if (de > .6) c *= .45;            // 실루엣: 앞 물체 쪽 1px 어둡게
         else if (ne > 0.) c *= 1.18;      // 접힘: 밝은 1px
@@ -168,10 +200,20 @@ const post = new THREE.ShaderMaterial({
       if (fc.a > .45) c = fc.rgb;               // 옅은 이펙트 픽셀은 버린다 (팔레트에서 단단한 회색 원판이 되던 것)
       if (max(fl.r, max(fl.g, fl.b)) > .3) c += fl * .62; // 옅은 빛도 버린다 (갈색 바닥이 회색 원판으로 바뀌던 것)
       if (dith > .5 && d < far * .999) c += bayer(p) * .035;
-      // 가장 가까운 팔레트 색 (붉은 평균 가중)
-      vec3 best = pal[0]; float bd = 1e9;
-      for (int k = 0; k < ${PAL.length}; k++) { vec3 q = pal[k], e = c - q; float rm = (c.r + q.r) * .5; float dist = (2. + rm) * e.r * e.r + 4. * e.g * e.g + (3. - rm) * e.b * e.b; if (dist < bd) { bd = dist; best = q; } }
-      gl_FragColor = vec4(best, 1.);
+      c = clamp(c, 0., 1.);
+      if (palm < .5) { // 고정 24색: 가장 가까운 색 (붉은 평균 가중)
+        vec3 best = pal[0]; float bd = 1e9;
+        for (int k = 0; k < ${PAL.length}; k++) { vec3 q = pal[k], e = c - q; float rm = (c.r + q.r) * .5; float dist = (2. + rm) * e.r * e.r + 4. * e.g * e.g + (3. - rm) * e.b * e.b; if (dist < bd) { bd = dist; best = q; } }
+        c = best;
+      } else if (palm < 1.5) { // 채널마다 lv 계단
+        c = floor(c * (lv - 1.) + .5) / (lv - 1.);
+      } else if (palm < 2.5) { // 명도(Y)만 lv 계단, 색차(Co · Cg)는 그 절반 계단 — 색조는 살리고 면은 평평하게
+        float Y = dot(c, vec3(.25, .5, .25)), Co = (c.r - c.b) * .5, Cg = (-c.r + 2. * c.g - c.b) * .25;
+        Y = floor(Y * (lv - 1.) + .5) / (lv - 1.);
+        float cl = lv * 2.; Co = floor(Co * cl + .5) / cl; Cg = floor(Cg * cl + .5) / cl;
+        c = clamp(vec3(Y + Co - Cg, Y + Cg, Y - Co - Cg), 0., 1.);
+      }
+      gl_FragColor = vec4(c, 1.);
     }`,
   depthTest: false, depthWrite: false,
 });
@@ -179,7 +221,7 @@ const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post), postScene = ne
 
 // 재질: 캐릭터는 4단 툰 + 약한 자체 밝기, 방은 부드러운 램버트(툰 계단이 횃불 둘레에 고리를 만들던 것). 텍스처는 밉맵(바닥 무늬 모아레)
 const toonG = new THREE.DataTexture(new Uint8Array([95, 150, 210, 255]), 4, 1, THREE.RedFormat); toonG.minFilter = toonG.magFilter = THREE.NearestFilter; toonG.needsUpdate = true;
-const conv = new Map(), WARM = new THREE.Color(1, 0.74, 0.5); // 방 조각을 따뜻한 갈색 쪽으로 (게임 톤 · 횃불 빛이 같은 갈색 줄 안에서 밝아지게)
+const conv = new Map(), WARM = new THREE.Color(1, 1, 1).lerp(new THREE.Color(1, 0.74, 0.5), WARMK); // 방 조각을 따뜻한 갈색 쪽으로 (게임 톤 · 횃불 빛이 같은 갈색 줄 안에서 밝아지게)
 scene.traverse(m => {
   if (!m.isMesh) return;
   const ch = !!m.userData.char;
@@ -189,8 +231,15 @@ scene.traverse(m => {
       if (s.map) { s.map.minFilter = THREE.LinearMipmapLinearFilter; s.map.magFilter = PX ? THREE.NearestFilter : THREE.LinearFilter; s.map.generateMipmaps = true; s.map.anisotropy = 1; s.map.needsUpdate = true; }
       const base = { color: s.color, map: s.map, transparent: s.transparent, alphaTest: s.alphaTest, side: s.side };
       const t = ch ? (PX ? new THREE.MeshToonMaterial({ ...base, gradientMap: toonG }) : s.clone()) : new THREE.MeshLambertMaterial({ ...base, color: s.color.clone().multiply(WARM), emissive: s.emissive, emissiveMap: s.emissiveMap });
-      if (ch) { t.emissive = s.color.clone().multiplyScalar(0.5); t.emissiveMap = s.map || null; }
-      if (m.userData.torch) { t.emissive = new THREE.Color(0xff8a30); t.emissiveIntensity = 0.9; } // 횃불 조각: 스스로 빛나게
+      if (ch) { t.emissive = s.color.clone().multiplyScalar(0.6); t.emissiveMap = s.map || null; }
+      else if (PX && BANDS > 0 && !m.userData.torch) t.onBeforeCompile = sh => { // 받은 빛(알베도로 나눈 조도)만 감마 공간에서 BANDS 단계로 끊는다 — 횃불 둘레가 도트 띠로
+        sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        { vec3 dc = max(diffuseColor.rgb, vec3(1e-3)), irr = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / dc;
+          float L = max(irr.r, max(irr.g, irr.b));
+          if (L > 1e-4) { float q = floor(pow(L, 1. / 2.2) * ${BANDS.toFixed(1)} + .5) / ${BANDS.toFixed(1)}; q = max(q, .5 / ${BANDS.toFixed(1)}); irr *= pow(q, 2.2) / L;
+            reflectedLight.directDiffuse = irr * dc; reflectedLight.indirectDiffuse = vec3(0.); } }`);
+      };
+      if (m.userData.torch) { t.emissive = new THREE.Color(0xffb050); t.emissiveIntensity = 1.3; } // 횃불 조각: 스스로 빛나게
       conv.set(key, t);
     }
     return conv.get(key);
@@ -214,14 +263,15 @@ function resize() {
   const asp = w / h; VIEW_H = Math.min(14, Math.max(7, (X1 - X0 + Y1 - Y0 + 2) * CELL * 1.05 / asp)); Object.assign(cam, { left: -VIEW_H * asp / 2, right: VIEW_H * asp / 2, top: VIEW_H / 2, bottom: -VIEW_H / 2 }); cam.updateProjectionMatrix();
   if (!PX) return;
   lw = Math.ceil(w / RES); lh = Math.ceil(h / RES);
-  rtC?.dispose(); rtN?.dispose(); fxTexC?.dispose(); fxTexL?.dispose();
-  rtC = new THREE.WebGLRenderTarget(lw, lh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(lw, lh) });
+  rtC?.dispose(); rtN?.dispose(); rtH?.dispose();
+  rtH = new THREE.WebGLRenderTarget(lw * RES, lh * RES, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); fxTexC?.dispose(); fxTexL?.dispose();
+  rtC = new THREE.WebGLRenderTarget(lw, lh, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(lw, lh) });
   rtC.depthTexture.minFilter = rtC.depthTexture.magFilter = THREE.NearestFilter;
   rtN = new THREE.WebGLRenderTarget(lw, lh, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   fxF = G.PFX.createFrame(lw, lh, 0, 0);
   const tex = buf => { const t = new THREE.DataTexture(new Uint8Array(buf.buffer), lw, lh, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
   fxTexC = tex(fxF.color); fxTexL = tex(fxF.light);
-  const U = post.uniforms; U.tC.value = rtC.texture; U.tN.value = rtN.texture; U.tD.value = rtC.depthTexture; U.tFC.value = fxTexC; U.tFL.value = fxTexL; U.res.value.set(lw, lh);
+  const U = post.uniforms; U.tC.value = rtC.texture; U.tN.value = rtN.texture; U.tD.value = rtC.depthTexture; U.tFC.value = fxTexC; U.tFL.value = fxTexL; U.tH.value = rtH.texture; U.res.value.set(lw, lh);
 }
 addEventListener('resize', resize); resize();
 
@@ -299,13 +349,16 @@ function frame() {
   const now = performance.now(), dt = Math.min(0.05, clock.getDelta()); T += dt;
   const tLoop = T % PERIOD;
   if (tLoop < dt) { swings = 0; } // 한 바퀴 다시
-  stage(tLoop); for (const a of ACT) a.mix.update(dt);
+  stage(tLoop); for (const a of ACT) a.mix.update(dt); flicker(T);
   for (const a of ACT) applyFlash(a, dt);
   if (PX) {
     events(tLoop); drawFx(dt);
     renderer.setRenderTarget(rtC); renderer.render(scene, cam);
     scene.overrideMaterial = normMat; const bg = scene.background; scene.background = null; renderer.setClearColor(0x8080ff, 1);
-    renderer.setRenderTarget(rtN); renderer.render(scene, cam); scene.overrideMaterial = null; scene.background = bg;
+    renderer.setRenderTarget(rtN); renderer.render(scene, cam);
+    if (CREASE > 0) { renderer.setClearColor(0, 1); renderer.setRenderTarget(rtH); cam.layers.set(0); renderer.render(scene, cam); // 방 노멀 (고해상도)
+      renderer.autoClear = false; scene.overrideMaterial = blackMat; cam.layers.set(1); renderer.render(scene, cam); renderer.autoClear = true; cam.layers.set(0); cam.layers.enable(1); } // 캐릭터는 0으로 덮기
+    scene.overrideMaterial = null; scene.background = bg;
     renderer.setRenderTarget(null); renderer.render(postScene, postCam);
   } else renderer.render(scene, cam);
   const c1 = performance.now() - now, iv = now - last; last = now;
@@ -313,6 +366,7 @@ function frame() {
   acc += iv; nF++; if (acc > 500) { fpsEl.textContent = `${Math.round(nF * 1000 / acc)} · ${(acc / nF).toFixed(1)}ms · ${lw}×${lh}`; acc = 0; nF = 0; }
   requestAnimationFrame(frame);
 }
+window.__torch = TORCH.map(q => q.L.position.toArray().map(v => +v.toFixed(2)));
 window.__room = { seed: R.seed, id: R.n.id, w: R.b.w, h: R.b.h, kind: R.b.kind, doors };
 window.__clips = Object.fromEntries(ACT.map((a, i) => [i, Object.fromEntries(Object.entries(a.A).map(([k, v]) => [k, +v.getClip().duration.toFixed(2)]))]));
 requestAnimationFrame(frame);
