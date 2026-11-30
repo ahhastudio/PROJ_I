@@ -971,16 +971,16 @@ canvas.sil { filter:brightness(.32); }
 .sk-cast.key { border-color:#9fe79f; color:#e0ffd8; }
 /* 다음 방 고르기 (2026-11-26, FTL처럼): 층 지도 + 목록 */
 /* 문 표지 (2026-11-27): 윗칸 = 얻는 것 · 아랫줄 = 필요한 것 (해골 · 문의 장애물). 못 넘는 문은 회색 */
-.dv-door { position:absolute; left:0; top:0; z-index:6; pointer-events:auto; cursor:pointer; display:flex; flex-direction:column; align-items:center; font-family:"Galmuri11",sans-serif; filter:drop-shadow(0 2px 0 rgba(0,0,0,.55)); --c:#c9a45a; animation:dvdoor 1.4s ease-in-out infinite; }
-.dv-door .ds-card { min-width:46px; background:#1c120c; border:2px solid #0e0806; box-shadow:inset 0 0 0 1px var(--c); }
-.dv-door .ds-get { display:flex; align-items:center; justify-content:center; gap:3px; height:32px; padding:0 8px; background:radial-gradient(ellipse at 50% 60%, #5a3f1e, #2a1a0e 75%); color:#ffd45a; font:700 18px "Galmuri11",sans-serif; }
-.dv-door .ds-get img { width:30px; height:26px; } .dv-door .ds-get .px { width:20px; height:20px; vertical-align:0; }
-.dv-door .ds-need { display:flex; align-items:center; justify-content:center; gap:5px; height:20px; padding:0 6px; background:#120b07; box-shadow:inset 0 1px 0 var(--c); color:#e9603f; font-weight:700; font-size:11px; white-space:nowrap; }
-.dv-door .ds-need .px { width:11px; height:11px; vertical-align:0; } .dv-door .ds-need span { display:flex; align-items:center; gap:2px; }
-.dv-door .ds-sk { gap:1px !important; } .dv-door .ds-ok { color:#7fd77f; } .dv-door .ds-no { color:#ff8a6a; } .dv-door .ds-shut { color:#8f8472; }
+.dv-door { position:absolute; left:0; top:0; z-index:6; pointer-events:auto; cursor:pointer; display:flex; flex-direction:column; align-items:center; font-family:"Galmuri11",sans-serif; filter:drop-shadow(2px 2px 0 rgba(0,0,0,.6)); --c:#c9a45a; animation:dvdoor 1.4s steps(2) infinite; } /* 2px 단으로 들썩 (픽셀 그림이 흐려지지 않게) */
+.dv-door .ds-card { min-width:46px; background:#1c120c; border:2px solid #0e0806; box-shadow:inset 0 0 0 2px var(--c); padding:2px; } /* 픽셀 판: 각진 검은 테 + 2px 색 테 · 그림자는 단단하게 */
+.dv-door .ds-get { display:flex; align-items:center; justify-content:center; gap:3px; height:32px; padding:0 8px; background:#3a2614; box-shadow:inset 0 2px 0 #5a3c1e, inset 0 -2px 0 #24160b; color:#ffd45a; font:700 18px "Galmuri11",sans-serif; }
+.dv-door .ds-get .px { width:18px; height:18px; vertical-align:0; } .spr { image-rendering:pixelated; image-rendering:crisp-edges; vertical-align:middle; display:inline-block; } /* 픽셀 그림 (pxspr.js) · 마스크 아이콘 9px × 2 */
+.dv-door .ds-need { display:flex; align-items:center; justify-content:center; gap:5px; height:22px; padding:0 6px; background:#120b07; box-shadow:inset 0 1px 0 var(--c); color:#e9603f; font-weight:700; font-size:11px; white-space:nowrap; }
+.dv-door .ds-need .px { width:18px; height:18px; vertical-align:0; } .dv-door .ds-need span { display:flex; align-items:center; gap:2px; }
+.dv-door .ds-sk { gap:0 !important; } .dv-door .ds-sk .spr + .spr { margin-left:-4px; } .dv-door .ds-ok { color:#7fd77f; } .dv-door .ds-no { color:#ff8a6a; } .dv-door .ds-shut { color:#8f8472; }
 .dv-door .ds-ok canvas { width:26px; height:30px; margin:-12px -3px 0 -2px; image-rendering:pixelated; }
-.dv-door .ds-tip { width:0; height:0; border:6px solid transparent; border-top:7px solid #0e0806; position:relative; } .dv-door .ds-tip::after { content:''; position:absolute; left:-4px; top:-7px; border:4px solid transparent; border-top:5px solid var(--c); }
-.dv-door.boss { --c:#e03a4a; } .dv-door.boss .ds-card { box-shadow:inset 0 0 0 1px var(--c), 0 0 10px rgba(224,58,74,.65); }
+.dv-door .ds-tip { width:12px; height:6px; background:#0e0806; position:relative; clip-path:polygon(0 0,12px 0,12px 2px,10px 2px,10px 4px,8px 4px,8px 6px,4px 6px,4px 4px,2px 4px,2px 2px,0 2px); } .dv-door .ds-tip::after { content:''; position:absolute; left:2px; top:0; width:8px; height:4px; background:var(--c); clip-path:polygon(0 0,8px 0,8px 2px,6px 2px,6px 4px,2px 4px,2px 2px,0 2px); } /* 계단 모양 꼬리 (2px 단) */
+.dv-door.boss { --c:#e03a4a; } .dv-door.boss .ds-card { box-shadow:inset 0 0 0 2px var(--c), 0 0 0 2px #0e0806, 0 0 0 4px rgba(224,58,74,.45); }
 /* 전투 승리 보상 셋 (2026-11-30 — dive_ui loot3): 적이 쓰러진 자리 바닥에. 장비는 등급색 테두리 · 우두머리 · 막힌 방은 금테 */
 #dv-l3 { position:absolute; inset:0; pointer-events:none; z-index:21; } /* 승리 띠(20) 위 — 띠가 보상을 가리지 않게 */
 #dv-l3 .l3-c { position:absolute; left:0; top:0; pointer-events:auto; --c:#c9a45a; filter:drop-shadow(0 3px 0 rgba(0,0,0,.6)); animation:l3in .35s ease-out; transition:opacity .25s; }
@@ -999,8 +999,8 @@ canvas.sil { filter:brightness(.32); }
 #dv-boon { position:absolute; z-index:8; display:flex; align-items:center; gap:4px; padding:3px 8px 3px 5px; background:#1c120c; border:2px solid #0e0806; box-shadow:inset 0 0 0 1px #8a7a5a; color:#e8d8b8; font-family:"Galmuri11",sans-serif; pointer-events:none; opacity:.8; }
 #dv-boon.on { box-shadow:inset 0 0 0 1px #ffcf4a, 0 0 8px rgba(255,207,74,.5); opacity:1; } #dv-boon .px { width:16px; height:16px; } #dv-boon b { font-size:13px; color:#ffd45a; } #dv-boon small { font-size:10px; color:#bfae8e; }
 @media (max-height:420px) { #dv-l3 .l3-i { width:62px; min-height:62px; padding:4px 3px; } #dv-l3 .l3-i .px { width:20px; height:20px; } #dv-l3 .l3-i .dv-ico { width:26px; height:26px; } #dv-l3 .l3-card { width:170px; } }
-.dv-door.shut { --c:#6a5f50; cursor:default; animation:none; } .dv-door.shut .ds-get { background:#221a14; } .dv-door.shut .ds-get img, .dv-door.shut .ds-get .px { filter:grayscale(1) brightness(.55); }
-.dv-door.seen { --c:#7a6c58; animation:none; opacity:.8; } .dv-door.seen .ds-card { min-width:0; } .dv-door.seen .ds-get { height:22px; padding:0 6px; background:#2a221a; color:#b8aa8c; } .dv-door.seen .ds-get .px { width:12px; height:12px; }
+.dv-door.shut { --c:#6a5f50; cursor:default; animation:none; } .dv-door.shut .ds-get { background:#221a14; } .dv-door.shut .ds-get img, .dv-door.shut .ds-get .px { filter:grayscale(1) brightness(.55); } .dv-door.shut .ds-get { box-shadow:none; }
+.dv-door.seen { --c:#7a6c58; animation:none; opacity:.8; } .dv-door.seen .ds-card { min-width:0; } .dv-door.seen .ds-get { height:20px; padding:0 6px; background:#2a221a; box-shadow:none; color:#b8aa8c; }
 .dv-door:not(.shut):active { filter:brightness(1.3); }
 .dv-door .dv-ar { position:absolute; left:50%; top:26px; width:0; height:0; pointer-events:none; } .dv-door .dv-ar::after { content:''; position:absolute; left:24px; top:-6px; border:6px solid transparent; border-left:9px solid #ffd45a; }
 .dv-door.far { opacity:.92; }
@@ -1057,7 +1057,7 @@ canvas.sil { filter:brightness(.32); }
 #dv-inv .iv-act { display:flex; gap:6px; } #dv-inv .iv-act button { flex:1; padding:6px; background:#3a1c16; border:1px solid #a8302a; border-radius:4px; color:#ffb0a0; cursor:pointer; font-family:inherit; }
 #dv-inv .iv-act button:disabled { opacity:.45; }
 @media (max-width:700px) { #dv-inv .iv-body { grid-template-columns:180px 1fr 190px; } }
-.dv-door .ds-bag { margin-left:2px; color:#ffd45a; } .dv-door .ds-bag .px { width:14px; height:14px; }
+.dv-door .ds-bag { margin-left:2px; align-self:flex-end; margin-bottom:3px; }
 /* 원정 중 지도: 어두운 돌 빛 (2026-11-27) — 판 테두리는 다른 HUD 판(인벤토리 · 문 표지)과 같은 검은 선 + 안쪽 갈색 */
 body.dive #pmapbox { background:#0e0a08 !important; border:2px solid #0a0604 !important; box-shadow:inset 0 0 0 1px #6a4a2a, 0 4px 14px rgba(0,0,0,.6) !important; border-radius:4px !important; }
 body.dive #pmapbox.big { background:#0e0a08 !important; } body.dive #pmapbox .dvpm-t { color:#f3e4c3; }
@@ -1347,7 +1347,7 @@ body.dv-pc #dv-dep .pk-bar { height:4px; bottom:4px; left:10px; width:calc(100% 
 .fl-z { display:flex; align-items:baseline; gap:8px; margin-top:6px; padding:3px 10px; border-color:#2a1d12; background-image:linear-gradient(90deg, rgba(0,0,0,.15), rgba(0,0,0,.6)), var(--zt); } .fl-z b { color:#f0d9a8; font-size:13px; letter-spacing:1px; text-shadow:1px 1px 0 #000; } .fl-z small { color:var(--dim); font-size:11px; } .fl-z.unk b { color:#7d6a52; }
 .fl-c { position:relative; display:flex; align-items:center; gap:8px; min-height:50px; padding:4px 8px 4px 0; color:var(--ink); }
 .fl-c .fl-n { flex:0 0 52px; align-self:stretch; display:flex; align-items:center; justify-content:center; font-size:22px; color:#f3e4c3; text-shadow:2px 2px 0 #000; background:rgba(0,0,0,.45); border-right:2px solid #000; }
-.fl-c .fl-i { display:flex; align-items:center; gap:6px; flex:0 0 auto; font-size:12px; } .fl-c .fl-i small { font-size:11px; color:#d8c6a0; } .fl-c .fl-i .px-crown { filter:drop-shadow(1px 1px 0 #000); }
+.fl-c .fl-i { display:flex; align-items:center; gap:6px; flex:0 0 auto; font-size:12px; } .fl-c .fl-i small { font-size:11px; color:#d8c6a0; } .fl-c .fl-i > .px { width:18px; height:18px; } .fl-c .fl-i small .px { width:9px; height:9px; vertical-align:0; } /* 정수 배율 (9px 마스크) · 왕관은 픽셀 그림 */
 .fl-c .fl-cur { font-style:normal; color:#ffd56a; font-size:13px; }
 .fl-c .fl-ds { flex:1 1 auto; display:flex; flex-wrap:wrap; gap:4px; justify-content:flex-end; min-width:0; }
 .fl-dp { display:inline-flex; align-items:center; gap:2px; padding:1px 5px 1px 2px; background:rgba(0,0,0,.6); border:1px solid #8a6c3a; cursor:pointer; } .fl-dp canvas { width:22px; height:25px; image-rendering:pixelated; } .fl-dp b { font-size:11px; color:#f0d9a8; margin-left:2px; } .fl-dp.done { border-color:#e8b84a; box-shadow:0 0 6px #e8b84a; }
@@ -1359,3 +1359,10 @@ body.dv-pc #dv-dep .pk-bar { height:4px; bottom:4px; left:10px; width:calc(100% 
 .fl-c.lk { filter:grayscale(.6) brightness(.6); } .fl-c.lk .fl-n { color:#8a7a62; }
 @media (max-height: 480px) and (min-aspect-ratio: 4/3) { #dv-guild .fl-top { margin:2px 0; } #dv-guild .fl-top .dv-gparty { flex:1 1 55%; } .fl-tr { flex:1 1 35%; } .fl-c { min-height:40px; } .fl-c .fl-n { flex-basis:42px; font-size:18px; } .fl-c > button { min-height:32px; } .fl-z { margin-top:3px; padding:1px 8px; } }
 @media (max-width: 480px) { .fl-c { gap:5px; } .fl-c .fl-n { flex-basis:40px; font-size:18px; } .fl-c > button { padding:2px 6px; } }
+/* 튜토리얼 짚기 (js/app/tut_ui.js): 짚은 곳만 밝게 · 나머지 살짝 어둡게 · 각진 금 테두리 두 단계 깜빡 · 픽셀 손가락이 톡톡 · 「건너뛰기」 */
+#tu-dim { position:fixed; inset:0; z-index:66; pointer-events:none; overflow:hidden; } #tu-dim[hidden] { display:none; }
+#tu-ring { position:fixed; box-sizing:border-box; border:3px solid #ffd45a; box-shadow:0 0 0 3px #1a0e08, 0 0 0 9999px rgba(10,6,3,.5); }
+#tu-ring.k { border-color:#fff3b8; }
+#tu-hand { position:fixed; image-rendering:pixelated; filter:drop-shadow(3px 3px 0 rgba(0,0,0,.55)); animation:tutap .7s steps(1) infinite; }
+@keyframes tutap { 0% { transform:translate(3px,12px); } 50% { transform:translate(0,3px); } }
+#tu-skip { position:fixed; left:50%; transform:translateX(-50%); top:calc(6px + var(--safe-t, 0px)); z-index:67; min-height:0; padding:5px 10px; font:700 12px "Galmuri11",sans-serif; color:#f0dcae; background:#1c120c; border:2px solid #0e0806; box-shadow:inset 0 0 0 1px #8a7050; cursor:pointer; opacity:.85; }

@@ -35,6 +35,9 @@ const DIVEMAP = (() => {
   const QUILL = ['..........11', '.........121', '........1221', '.......1221.', '......1221..', '.....1221...', '....1221....', '...1221.....', '..1221......', '.1121.......', '.11.........', '1...........'];
   const GEM = ['..1111..', '.133331.', '13333331', '.133331.', '..1331..', '...11...'];
   const TENT = ['....3....', '...333...', '..33133..', '.3311133.', '331111133', '.........'];
+  // 방 종류 그림 (2026-11-30): 문 표지와 같은 픽셀 그림 (js/app/pxspr.js — 외곽선 · 두 배) · 출발 방은 잉크 그대로
+  const TSPR = { fight: ['swords'], elite: ['skull'], boss: ['crown'], treasure: ['chest', 'wood'], event: ['bang'], camp: ['tent'], shop: ['sack'] };
+  const icon = (x, type, cx, cy) => { const t = TSPR[type]; if (!t) { if (ICON[type]) bitmap(x, ICON[type], Math.round(cx - 8), Math.round(cy - 8), 2); return; } const [w, h] = ROOMPX.size(t[0]); ROOMPX.draw(x, t[0], Math.round(cx - w), Math.round(cy - h), 2, t[1]); };
   const shown = n => n.visited || n.seenMap || n.info >= 2, shownAll = shown;
   let rnd = 1; const R = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
   function bitmap(x, rows, X, Y, s = 1, col = { 1: PAL.ink, 2: PAL.rust, 3: PAL.gold }) { for (let j = 0; j < rows.length; j++) for (let i = 0; i < rows[j].length; i++) { const k = rows[j][i]; if (k !== '.') { x.fillStyle = col[k]; x.fillRect(X + i * s, Y + j * s, s, s); } } }
@@ -115,9 +118,9 @@ const DIVEMAP = (() => {
         o.gates.push({ q, x: px - 12, y: py - 12, w: Math.max(24, gx - px + 14), h: 24 }); } // 누르는 범위는 아이콘보다 넓게 (24px)
       // 방: 아이콘 · 이름(위) · 적 구성(가운데 아래) · 보상(아래) · 텐트 · 사건 표시 · 순서 번호
       for (const n of N) { if (!shown(n) || (st.hide && st.hide.has(n.id))) continue; const r = L.room[n.id], [rx, ry] = [(r.x - x0) * c, (r.y - y0) * c], rw = r.w * c, rh = r.h * c, cx = rx + rw / 2, mw = rw - 6;
-        if (o.fogBox[n.id]) { const [fx, fy] = o.fogBox[n.id]; if (n.seenMap && ICON[n.type]) bitmap(x, ICON[n.type], Math.round((fx - x0 + 1.5) * c - 8), Math.round((fy - y0 + 1.5) * c - 8), 2); else text(x, '?', (fx - x0 + 1.5) * c, (fy - y0 + 1.5) * c + 5, PAL.ink, { size: 12, bold: true, plate: false }); continue; } // 종류만 본 방 (원정: 이웃 방) — 아이콘
+        if (o.fogBox[n.id]) { const [fx, fy] = o.fogBox[n.id]; if (n.seenMap && ICON[n.type]) icon(x, n.type, (fx - x0 + 1.5) * c, (fy - y0 + 1.5) * c); else { const [w, h] = ROOMPX.size('ask'); ROOMPX.draw(x, 'ask', Math.round((fx - x0 + 1.5) * c - w), Math.round((fy - y0 + 1.5) * c - h), 2); } continue; } // 종류만 본 방 (원정: 이웃 방) — 아이콘
         if (n.name) text(x, n.name, cx, ry + 13, PAL.ink, { size: 12, maxW: mw });
-        const low = rh < 64, ic = ICON[n.type]; if (ic && n.visited && (!low || !(n.hostile && n.g))) bitmap(x, ic, Math.round(cx - 8), Math.round(ry + rh / 2 - 12), 2); // 낮은 방(3칸): 아이콘 없이 글씨만 (겹치지 않게)
+        const low = rh < 64, ic = ICON[n.type]; if (ic && n.visited && (!low || !(n.hostile && n.g))) icon(x, n.type, cx, ry + rh / 2 - 4); // 낮은 방(3칸): 아이콘 없이 글씨만 (겹치지 않게)
         if (n.hostile && n.g) { const u = G.Dive.foesOf(V, n); text(x, `${u[0][0]} ×${u.reduce((a, q) => a + q[1], 0)}`, cx, ry + rh / 2 + (low ? 5 : 16), n.visited ? PAL.ink : PAL.pen, { size: 11, maxW: mw }); }
         const ev = n.type === 'event' ? G.Dive.evOf(st.S, fl, n.id) : null, rw0 = G.Dive.reward(n, fl), by = ry + rh - 4;
         if (rw0.gem) bitmap(x, GEM, Math.round(rx + 4), Math.round(ry + rh - 22), 1, { 1: PAL.ink, 3: '#5fc7d9' }); // 보석이 나오는 방
@@ -126,7 +129,7 @@ const DIVEMAP = (() => {
         else if (rw0.heal) text(x, `회복 ${rw0.heal}%`, cx, by, PAL.ink, { size: 10 });
         if (ev) { x.fillStyle = ev.st === 'done' ? '#2f8a3e' : PAL.rust; x.fillRect(rx + rw - 14, ry + 3, 11, 11); text(x, ev.st === 'done' ? '✓' : '!', rx + rw - 8, ry + 13, PAL.paper, { size: 10, bold: true, plate: false }); }
         if ((st.S?.miss?.[fl] || []).includes(n.id)) bitmap(x, GATE.lock, Math.round(rx + rw - 12), Math.round(ry + 4), 1, { 1: PAL.rust, 3: PAL.paper }); // 못 연 방 (다시 올 이유)
-        if (st.S && G.Dive.dropsAt(st.S, fl, n.id).length) { const bx = Math.round(cx + (ic && n.visited ? 11 : -8)), by0 = Math.round(ry + rh / 2 - 12); x.fillStyle = PAL.paper; x.fillRect(bx - 1, by0 - 1, 18, 18); x.fillStyle = PAL.rust; x.fillRect(bx - 1, by0 - 1, 18, 1); x.fillRect(bx - 1, by0 + 16, 18, 1); x.fillRect(bx - 1, by0 - 1, 1, 18); x.fillRect(bx + 16, by0 - 1, 1, 18); bitmap(x, ICON.treasure, bx, by0, 2, { 1: PAL.rust, 3: '#e8b83c' }); } // 장비가 떨어진 방 (쓰러진 자리 · 전멸한 자리 — 들어서면 줍는다)
+        if (st.S && G.Dive.dropsAt(st.S, fl, n.id).length) { const bx = Math.round(cx + (ic && n.visited ? 11 : -8)), by0 = Math.round(ry + rh / 2 - 12);  ROOMPX.draw(x, 'chest', bx - 3, by0 - 2, 2, 'gold'); } // 장비가 떨어진 방 (쓰러진 자리 · 전멸한 자리 — 들어서면 줍는다)
         if ((st.camp || []).includes(n.id)) bitmap(x, TENT, Math.round(rx + rw - 13), Math.round(ry + rh - 22), 1);
         if (n.dark) { const q = { kind: 'dark', room: n.id }, gx0 = rx + 3, gy0 = Math.round(ry + rh / 2 - 6); x.fillStyle = PAL.ink; x.fillRect(gx0, gy0, 12, 12); bitmap(x, GATE.dark, gx0 + 2, gy0 + 2, 1, { 1: PAL.paper, 2: PAL.paper, 3: PAL.paper }); // 어두운 방: 달 · 풀 수 있는 직업 (관문처럼 눌러서 자세히)
           const info = st.gateInfo ? st.gateInfo(q) : []; let gx = gx0 + 14; const val = info.map(i => i.val).filter(Boolean)[0]; if (val) gx += text(x, val, gx + 1, gy0 + 10, PAL.ink, { align: 'left', size: 10 }) + 4; else for (const nm of [...new Set(info.flatMap(i => i.who).filter(w => w !== '누구나'))].slice(0, 3)) gx += clsMark(x, nm, gx, gy0);
@@ -142,10 +145,9 @@ const DIVEMAP = (() => {
     if (st.here != null) { const r = L.room[st.here], rx = (r.x - x0) * c, ry = (r.y - y0) * c, rw = r.w * c, rh = r.h * c, hx = rx + rw / 2, hy = ry + rh / 2, HC = '#ff4a32'; // 2026-11-28 사용자: 크게 본 지도에서 지금 위치가 잘 안 보인다 — 방 테두리 + 핀
       const box = (d, t, col) => { x.fillStyle = col; x.fillRect(rx - d, ry - d, rw + d * 2, t); x.fillRect(rx - d, ry + rh + d - t, rw + d * 2, t); x.fillRect(rx - d, ry - d, t, rh + d * 2); x.fillRect(rx + rw + d - t, ry - d, t, rh + d * 2); };
       if (o.mini) { box(2, 2, HC); x.fillStyle = PAL.ink; x.fillRect(hx - 4, hy - 4, 9, 9); x.fillStyle = HC; x.fillRect(hx - 3, hy - 3, 7, 7); }
-      else { box(5, 5, '#140c08'); box(4, 3, HC); const R0 = Math.max(9, Math.min(16, c * 0.9)), py = hy - R0 * 0.6; x.fillStyle = '#140c08'; x.beginPath(); x.arc(hx, py, R0 + 2, Math.PI * 0.85, Math.PI * 2.15); x.lineTo(hx, py + R0 * 1.9 + 2); x.closePath(); x.fill();
-        x.fillStyle = HC; x.beginPath(); x.arc(hx, py, R0, Math.PI * 0.85, Math.PI * 2.15); x.lineTo(hx, py + R0 * 1.9 - 1); x.closePath(); x.fill(); x.fillStyle = '#fff6e0'; x.beginPath(); x.arc(hx, py, R0 * 0.42, 0, Math.PI * 2); x.fill(); } }
+      else { box(5, 5, '#140c08'); box(4, 3, HC); const k = c >= 20 ? 3 : 2, [w, h] = ROOMPX.size('pin'); ROOMPX.draw(x, 'pin', Math.round(hx - w * k / 2), Math.round(hy - h * k + 4), k); } } // 핀: 픽셀 그림 (정수 배율)
     if (st.flash > 0) for (const id of st.fresh || []) { const r = L.room[id]; x.globalAlpha = st.flash * 0.55; x.fillStyle = '#fff6c8'; x.fillRect((r.x - x0) * c, (r.y - y0) * c, r.w * c, r.h * c); x.globalAlpha = 1; } // 새로 밝힌 방: 잠깐 밝게
-    if (st.nope) { const r = L.room[st.nope.id], [px, py] = P([r.x + r.w / 2 - 0.5, r.y + r.h / 2 - 0.5]); text(x, '?', px + st.nope.dx, py + 6, PAL.rust, { size: 24, bold: true }); }
+    if (st.nope) { const r = L.room[st.nope.id], [px, py] = P([r.x + r.w / 2 - 0.5, r.y + r.h / 2 - 0.5]); { const [w, h] = ROOMPX.size('ask'); ROOMPX.draw(x, 'ask', Math.round(px + st.nope.dx - w * 1.5), Math.round(py - h * 1.5), 3); } }
   }
   // ── 원정 뒤 지도 그리기 (2026-11-24): 깃펜이 이번 판에 걸어온 순서대로 발자국 선을 긋고, 새로 들어간 방에 닿으면 테두리 → 바닥 → 아이콘, 그 방에서 본 새 방은 흐리게(본 방 그림 그대로).
   //   이미 알던 방 사이는 빠르게. 길이는 A.dur(초, 방이 많으면 방마다 짧게). 누르면 건너뛴다. 끝나면 A.done()

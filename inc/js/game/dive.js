@@ -670,7 +670,7 @@ G.Dive = (() => {
   // 세계 하나 (원정 한 판): 새 상태 · 명단에서 파티(첫 사람이 앞장). map = 탐사 층의 쿼터뷰 지도 (CRAWL.start) — boot.js TestFloor.world('crawl')와 같은 순서 (그쪽은 앞장의 레벨을 시작 레벨로 되돌린다)
   function world(s, map, rng = Math.random) {
     hook(); G.newState(); if (G.Res.cdOn != null) { G.Res.cdOn = true; G.Res.clock = 0; } // 원정: 쿨타임 하나 (판마다 시계를 새로)
-    const f = G.S.w.fantasy; ensure(s, f, rng); liveIds = team(s); const ms = liveIds.map(c => revive(f, s, c, rng));
+    const f = G.S.w.fantasy; ensure(s, f, rng); liveIds = team(s); const ms = liveIds.length ? liveIds.map(c => revive(f, s, c, rng)) : [member(f, CLS[0], START_LV, rng)]; // 영웅이 없는 새 저장 (튜토리얼 — 모집 전): 엔진이 설 자리만 채우는 사람 (명단에는 없다)
     f.leader = { ...ms[0], lead: true }; G.Guild.leader(f);
     f.leaderNew = false; f.autoTr = f.autoParty = false; f.askMeet = false;
     const rest = ms.slice(1); f.mercs.push(...rest); f.lineup = rest.map(m => m.uid);
@@ -879,7 +879,7 @@ G.Dive = (() => {
     if (!W || !flat.length) return { us, k: 1 };
     const boss = type === 'boss' ? flat.shift() : null, cost = RUN.zone(floor)?.cost || {}, weak = flat.slice().sort((a, b) => monXp(a) - monXp(b))[0] || (boss && Object.keys(cost).sort((a, b) => cost[a] - cost[b])[0]);
     const n0 = flat.length, want = size < 2 ? n0 + (type === 'fight' ? 1 : 0) : boss ? Math.max(n0, Math.round((size - 1) * W.boss)) : type === 'elite' ? Math.max(n0, Math.round(n0 * W.elite)) : Math.max(n0 + 1, Math.round(n0 * W.fight)); // 혼자면 보통 방에만 하나 더 · 보통 방은 적어도 하나 더 (구역 표의 1층 무리는 한 마리다)
-    const all = (boss ? [boss] : []).concat(flat, Array(want - n0).fill(weak));
+    const all = (boss ? [boss] : []).concat(flat, Array(TUNE.EASY ? 0 : want - n0).fill(weak)); // TUNE.EASY: 첫 원정 (G.Tuto) — 표의 무리만
     return { us: tally(all), k: Math.min(1, (n0 + (boss ? 1 : 0)) / all.length * W.pay) };
   }
   // ── 전투 전 배치 (2026-11-27): 방에 들어서면 입구 쪽 배치 구역(입구 벽에서 DEP.D타일)에 앞줄 · 뒷줄로 선다. 적은 안쪽.

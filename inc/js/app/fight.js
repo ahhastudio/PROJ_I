@@ -3,7 +3,7 @@
 // 쓰는 쪽(탐사 crawl.js · 시험 장면 · 원정)은 start(rt, opts)로 넘기고, 끝나면 opts.done(win, F)를 받는다. 옛 화면(index.html)과 원정(dive.html)이 같은 길로 싸운다.
 const FIGHT = (() => {
   const { $, esc } = UI;
-  let R = null, F = null;
+  let R = null, F = null, hold = false;
   const dieFace = r => (r.special === 'death' ? UI.px('skull') : r.value) + (r.sym ? `<i class="sy s-${r.sym}">${G.Dice.SYM[r.sym].n}</i>` : '');
   // 운명판의 칸 하나 (탐험 판정 · 왼쪽 칸이 그린다): 치명타 범위 · 자연 1 · 하플링 행운으로 다시 굴린 칸을 표시한다 (d = null이면 굴러가는 칸)
   const dieHTML = (p, d, cls = '', attr = '') => (d ? `<b class="die k-${d.kind}${G.Dice.KINDS[d.kind].sym ? ` y-${d.sym || 'none'}` : ''} ${G.Dice.mark(p, d) || ''}${d.lucky ? ' lucky' : ''} ${cls}" ${attr} title="${esc(G.Dice.KINDS[d.kind].n)}${d.lucky ? ' · 하플링 행운으로 다시 굴림' : ''}">${dieFace(d)}</b>` : `<b class="die roll ${cls}" ${attr}>?</b>`);
@@ -149,7 +149,7 @@ const FIGHT = (() => {
       if ((F.over.wait -= dt) > 0) return true;
       end(F.over.win); return true;
     }
-    F.acc += dt * rtX(); let n = 0;
+    F.acc += hold ? 0 : dt * rtX(); let n = 0; // hold: 튜토리얼이 짚는 동안 멈춤 (tut_ui.js — 명령은 받는다)
     while (R.bt && F.acc >= TICK() - 1e-9 && n++ < 80) {
       for (const e of all()) { e._px = e.x; e._py = e.y; }
       G.Battle.step(f, R, TICK()); F.acc -= TICK(); note();
@@ -192,5 +192,5 @@ const FIGHT = (() => {
     box.onclick = ev => { const b = ev.target.closest('button'); if (!b || b.disabled) return; if (b.classList.contains('go')) { take(sel.slice()); box.remove(); return; } const k = b.dataset.k, i = sel.indexOf(k); if (i >= 0) sel.splice(i, 1); else if (sel.length < 2) sel.push(k); draw(); };
     draw(); $('stage').append(box);
   }
-  return { start, frame, hud, dicePick, tap, hover, die: dieHTML, log: t => { if (F) F.log(t); }, get on() { return !!F; }, get rt() { return !!(F && F.rt); }, get quiet() { return !!(F && F.quiet); } };
+  return { start, frame, hud, dicePick, tap, hover, pause: v => { hold = !!v; }, die: dieHTML, log: t => { if (F) F.log(t); }, get on() { return !!F; }, get rt() { return !!(F && F.rt); }, get quiet() { return !!(F && F.quiet); } };
 })();

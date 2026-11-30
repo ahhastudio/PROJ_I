@@ -193,7 +193,7 @@ G.Battle = (() => {
   const doorRes = m => Math.min(DOOR.cap, DOOR.res + (m?.doorRes || 0)); // 영웅마다 바꿀 손잡이: m.doorRes (없으면 0)
   const doorSet = (e, on) => { e.door = !!on; const bf = e.bf = e.bf || {}; if (on) bf.door = { until: Infinity, hit: DOOR.hit, dmgP: DOOR.dmgP, aspd: DOOR.aspd, moveK: DOOR.moveK }; else delete bf.door; };
   const scarSet = (e, on) => { e.scar = !!on; const bf = e.bf = e.bf || {}; if (on) bf.scar = { until: Infinity, ...DOOR.scar }; else delete bf.scar; };
-  const dies = (m, k = 1, rng = RNG) => rng() < (1 - doorRes(m)) * k; // 데스블로에 죽나 (k = 크기)
+  const dies = (m, k = 1, rng = RNG) => !DOOR.safe && rng() < (1 - doorRes(m)) * k; // 데스블로에 죽나 (k = 크기) · DOOR.safe = 첫 원정 보호 (G.Tuto — 죽지 않고 문턱에 남는다)
   function mended(rt) { for (const p of rt.party) if (p.door && !p.dead && p.hp >= 1) { doorSet(p, false); scarSet(p, true); if (rt.bt) say({ k: 'door', id: p.bid, on: false }); } }
 
   // ── 판정 하나 ──

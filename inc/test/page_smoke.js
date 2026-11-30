@@ -40,8 +40,8 @@ const PAGES = {
   'index.html?scene=reward': d => [...game(d, 6), !/id="reward"/.test(d) && '보상 창이 없다'].filter(Boolean), // 보상 시험: 레벨업 · 3택1 · 기록 창 // 문 앞 준비 시험: 파티 셋 + 문 너머(안 보이는) 적 셋
   'index.html?art=dcss&party=dragoon': d => game(d, 1),
   'index.html?phone=1&party=dragoon': d => game(d, 1),
-  // 원정 모드: 길드(선술집 장면 · 아래 탭) · 뒤에 빈 방
-  'dive.html': d => [/data-err="/.test(d) && `JS 오류: ${(d.match(/data-err="([^"]*)"/) || [])[1]}`, /data-load-err="/.test(d) && `불러오기 오류: ${(d.match(/data-load-err="([^"]*)"/) || [])[1]}`, !/id="dv-guild"/.test(d) && '길드 창이 없다', !/class="in-scene"[^>]*><canvas/.test(d) && '길드 장면(선술집)이 없다', !/data-in="/.test(d) && '장면에 영웅이 없다', !/class="dv-gtabs"/.test(d) && '길드 아래 탭이 없다', !/data-floor="ready"/.test(d) && '방을 다 굽지 못했다'].filter(Boolean),
+  // 원정 모드: 길드(선술집 장면 · 아래 탭) · 뒤에 빈 방 (?tut=0 — 새 저장의 튜토리얼은 영웅 없이 시작한다)
+  'dive.html?tut=0': d => [/data-err="/.test(d) && `JS 오류: ${(d.match(/data-err="([^"]*)"/) || [])[1]}`, /data-load-err="/.test(d) && `불러오기 오류: ${(d.match(/data-load-err="([^"]*)"/) || [])[1]}`, !/id="dv-guild"/.test(d) && '길드 창이 없다', !/class="in-scene"[^>]*><canvas/.test(d) && '길드 장면(선술집)이 없다', !/data-in="/.test(d) && '장면에 영웅이 없다', !/class="dv-gtabs"/.test(d) && '길드 아래 탭이 없다', !/data-floor="ready"/.test(d) && '방을 다 굽지 못했다'].filter(Boolean),
   // 원정 실시간 전투 (2026-11-30 4단계 — G.Battle): 방 고르기를 묻지 않고(fork=0) 가상 시간 뒤 이긴 전투가 하나 이상 남고 오류가 없다
   'dive.html?save=max&go=1&floor=3&fork=0': d => [/data-err="/.test(d) && `JS 오류: ${(d.match(/data-err="([^"]*)"/) || [])[1]}`, /data-load-err="/.test(d) && `불러오기 오류: ${(d.match(/data-load-err="([^"]*)"/) || [])[1]}`, !/data-fights="\d+w"/.test(d) && `전투 결과가 없다 (data-fights=${(d.match(/data-fights="([^"]*)"/) || [])[1] ?? '없음'})`].filter(Boolean),
   'run.html': d => [

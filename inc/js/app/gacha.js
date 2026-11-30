@@ -6,7 +6,7 @@ const GACHA = (() => {
   const COL = { 1: '#e8e0d0', 2: '#e8e0d0', 3: '#5a9cff', 4: '#b06aff', 5: '#ffd45a' };
   const RGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const ease = u => 1 - (1 - Math.min(1, Math.max(0, u))) ** 3;
-  function play(list) {
+  function play(list, opt) { const SP = opt?.sp || 4; // SP: 갈라져 들어오는 성급 (튜토리얼 첫 공고는 3)
     return new Promise(done => {
       const el = document.createElement('div'); el.id = 'dv-gacha'; el.innerHTML = '<canvas></canvas><button class="gc-skip">▶▶</button>'; document.body.append(el);
       const cv = el.querySelector('canvas'), x = cv.getContext('2d'), dpr = Math.max(1, devicePixelRatio || 1);
@@ -18,7 +18,7 @@ const GACHA = (() => {
       // 자리: 앞줄 가운데부터 높은 성급, 나머지는 뒷줄 → 앞줄 남는 곳
       const front = [2, 1, 3, 0, 4].map(i => ({ x: Math.round(DX + (i - 2) * gap), y: fy })), back = [2, 1, 3, 0, 4].map(i => ({ x: Math.round(DX + (i - 2) * gap + gap / 2 * (i < 2 ? -0.3 : i > 2 ? 0.3 : 0)), y: by }));
       const ord = list.map((m, i) => ({ m, i, star: Math.min(5, m.star || 1) })).sort((a, b) => b.star - a.star);
-      const sp = ord.filter(a => a.star >= 4), nor = ord.filter(a => a.star < 4);
+      const sp = ord.filter(a => a.star >= SP), nor = ord.filter(a => a.star < SP);
       const slots = two ? front.slice(0, sp.length).concat(back, front.slice(sp.length)) : front;
       ord.forEach((a, j) => { const s = slots[j] || front[j % 5]; a.tx = s.x; a.ty = s.y; });
       // 시간표
@@ -70,7 +70,7 @@ const GACHA = (() => {
         x.restore(); a.top = py - (s0.foot - s0.top);
       }
       function posOf(a, t) { // 지금 자리 · 움직이는 중인지
-        if (a.star >= 4) { if (t < a.t0) return null; const u = Math.min(1, (t - a.t0) / (a.arr - a.t0)); return { x: a.sx + (a.tx - a.sx) * u, y: DB - 1 + (a.ty - DB + 1) * u, mv: u < 1, dir: a.tx >= a.sx ? 1 : -1 }; }
+        if (a.star >= SP) { if (t < a.t0) return null; const u = Math.min(1, (t - a.t0) / (a.arr - a.t0)); return { x: a.sx + (a.tx - a.sx) * u, y: DB - 1 + (a.ty - DB + 1) * u, mv: u < 1, dir: a.tx >= a.sx ? 1 : -1 }; }
         if (t < a.t0) return null; const d = Math.hypot(a.tx - DX, a.ty - DB), run = d / RUN_V;
         let u = (t - a.t0) / run;
         if (special && t > T_SPLIT) { // 멈칫(0.3초) 뒤 갈라져 제자리로
@@ -93,10 +93,10 @@ const GACHA = (() => {
         // 사람들 (y 순서)
         const Q = [];
         for (const a of ord) { const p = posOf(a, t); if (!p) continue; a.moving = p.mv;
-          if (!a.out && p) { a.out = true; puff(DX, DB, '#8a7a70', a.star >= 4 ? 10 : 4); }
-          if (a.star < 4 && p.mv && Math.random() < dt * 14) puff(p.x, p.y, '#6a5a52', 1);
-          const shown = t >= a.rev; if (shown && !a.shownOnce) { a.shownOnce = true; a.flashT = t; if (a.star >= 4 && !a.low) { shake = 0.3; a.stampT = t; puff(p.x, p.y - 10, COL[a.star], 22, 30); } else if (a.low) { shake = Math.max(shake, 0.12); puff(p.x, p.y - 10, COL[a.star], 12, 24); } else if (a.star >= 3) puff(p.x, p.y - 8, COL[3], 8, 20); }
-          Q.push({ y: p.y, f: () => draw(a, p.x, p.y, p.dir, t, shown ? 'on' : a.star >= 4 ? 'glow' : 'sil', COL[a.star]) }); }
+          if (!a.out && p) { a.out = true; puff(DX, DB, '#8a7a70', a.star >= SP ? 10 : 4); }
+          if (a.star < SP && p.mv && Math.random() < dt * 14) puff(p.x, p.y, '#6a5a52', 1);
+          const shown = t >= a.rev; if (shown && !a.shownOnce) { a.shownOnce = true; a.flashT = t; if (a.star >= SP && !a.low) { shake = 0.3; a.stampT = t; puff(p.x, p.y - 10, COL[a.star], 22, 30); } else if (a.low) { shake = Math.max(shake, 0.12); puff(p.x, p.y - 10, COL[a.star], 12, 24); } else if (a.star >= 3) puff(p.x, p.y - 8, COL[3], 8, 20); }
+          Q.push({ y: p.y, f: () => draw(a, p.x, p.y, p.dir, t, shown ? 'on' : a.star >= SP ? 'glow' : 'sil', COL[a.star]) }); }
         Q.sort((a, b) => a.y - b.y).forEach(q => q.f());
         // 별 (공개된 사람 머리 위)
         for (const a of ord) { if (!a.shownOnce || a.top == null) continue; const p = posOf(a, t); if (!p) continue; const u = ease((t - a.rev) / 0.25), c = COL[a.star], nS = a.star, w0 = nS * 5; x.globalAlpha = u; for (let i = 0; i < nS; i++) star(p.x - w0 / 2 + i * 5 + 2, a.top - 4 - (1 - u) * 6, c); x.globalAlpha = 1; }

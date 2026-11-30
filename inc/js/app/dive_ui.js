@@ -26,19 +26,22 @@ const DIVEUI = (() => {
     if (q.get('save') === 'new') S = D.fresh();
     D.TUNE.RT = true; // 원정 전투는 실시간 루프 (G.Battle — fight.js startRT): 양쪽 체력에 배율 K (영웅 · 몬스터를 세우기 전에)
     D.hook(); // 5~10층 구역 · 경험치 배율 · 레벨업 저절로 (층을 세우기 전에)
+    if (q.get('save') === 'max' || q.get('go') || q.get('tut') === '0') G.Tuto.skip(S); // 시험 경로 (?save=max · ?go=1 · ?tut=0): 튜토리얼은 다 본 것으로 (영웅이 없으면 첫 두 영웅)
     if (q.get('save') === 'max') { for (const t of D.TREE) S.up[t.id] = t.cost.length; S.deep = 9; S.spdX = 8; /* 시험 판은 ×4 (예전 「다 연 배속 중 가장 빠른 것」 그대로) */ G.newState(); S.roster = {}; S.start2 = null; S.party = ['dragoon', 'cleric', 'mage', 'paladin', 'rogue'].map(c => D.addHero(S, D.member(G.S.w.fantasy, c, +q.get('lv') || 14))); }
     if (q.get('save')) put(S);
     if (!G.S?.w) G.newState(); // 정산의 레벨업이 엔진 상태를 읽는다 (세계는 아래 D.world가 새로 세운다)
     D.ensure(S); put(S); // 새 저장: 첫 두 영웅 (1성)
     away = D.settle(S, Date.now()); put(S); // 자리를 비운 동안의 정산 (1분 미만이면 0 — 원정마다 화면을 다시 여는 사이)
     if (!(flag() || q.get('go'))) return D.world(S, TestFloor.build('fight'));
+    G.Tuto.begin(S); // 튜토리얼 첫 원정: 죽지 않는다 · 덧붙는 적 없음 (js/game/tut.js)
     run = { t0: performance.now(), over: false, start: +q.get('floor') || D.startFloor(S), blk: {}, ex0: Object.fromEntries(Object.keys(S.maps).map(f => [f, D.explored(S, +f)[0]])) }; // blk: 층마다 경로가 잠긴 문에 막힌 수 · ex0: 출발 때 층마다 들어가 본 방 수
     return D.world(S, CRAWL.start(D.floorSeed(S, run.start), D.teamCls(S), run.start)); // 층 지도는 (기준 씨앗, 층)으로 고정
   }
   function attach(r) {
     R = r; on = true; document.body.classList.add('dive'); if (typeof setZoom === 'function') setZoom(HUD.zoom(false), true); watch(); if (away?.gold) awayBox(away);
+    TUTUI.bind({ S: () => S, put: () => put(S), R: () => R, run: () => run, guild, rc: () => { if ($('dv-rc') && !$('dv-lic')) recruit(); } }); // 튜토리얼 짚기 (js/app/tut_ui.js)
     if (!run) { FXUI.attach(R); PMAP.hide(); DIVEHALL.bind({ get: () => S, put, guild }); return guild(); }
-    CRAWL.policy = { ...D.POL, horde: D.horde, routeWin, slots: (Z, ps) => D.depForm(S, ps, Z), deploy: depWin, wantRest: st => D.wantCamp(S, st), chest: k => chestShow(k), busy: () => !!$('dv-card') || !!$('dv-ev') || !!$('dv-fork') || !!$('dv-l3') || gateBusy(), loot3, event: (st, sc) => D.evDecide(S, st, sc), eventWin: (st, sc, pick) => evAuto(st, sc, pick), wait: () => 1500 / spd(), end: finish, note, lead: () => S.roster[D.lead(S)]?.m?.uid ?? null, man: { get: () => !!S.man, set: v => { S.man = !!v; put(S); } } }; // lead · man: 직접 조종 (fight.js startRT)
+    CRAWL.policy = { ...D.POL, horde: D.horde, routeWin, slots: (Z, ps) => D.depForm(S, ps, Z), deploy: depWin, wantRest: st => D.wantCamp(S, st), chest: k => chestShow(k), busy: () => !!$('dv-card') || !!$('dv-ev') || !!$('dv-fork') || !!$('dv-l3') || gateBusy(), loot3, event: (st, sc) => D.evDecide(S, st, sc), eventWin: (st, sc, pick) => evAuto(st, sc, pick), wait: () => 1500 / spd(), end: finish, note, lead: () => R.party.find(p => p.merc?.hid === D.lead(S))?.merc.uid ?? null, /* 판마다 uid를 새로 매긴다 (G.Dive.revive) — 명단의 옛 uid가 아니라 이번 판 몸의 uid */ man: { get: () => !!S.man, set: v => { S.man = !!v; put(S); } } }; // lead · man: 직접 조종 (fight.js startRT)
     PMAP.view = st => D.drawState(S, st); // 원정 중 지도 = 지도 기억 + 이번 판
     PMAP.render = (box, st, big) => { if (!box) return; box.querySelector('#pmap')?.style.setProperty('display', 'none'); let w = box.querySelector('.dvpmw'); if (!w) { w = document.createElement('div'); w.className = 'dvpmw'; box.append(w); const t = document.createElement('b'); t.className = 'dvpm-t'; box.append(t); }
       const V = D.drawState(S, st), ex = D.explored(S, st.floor); box.querySelector('.dvpm-t').textContent = `${RUN.zone(st.floor).n} · ${st.floor}층${ex ? ` · 탐사 ${ex[0]}/${ex[1]}` : ''}`; // 큰 지도 머리는 칸 밖(위)에 따로
@@ -65,6 +68,7 @@ const DIVEUI = (() => {
     const deadN = Object.fromEntries(deadC.map(c => [c, S.roster[c]?.m?.name || '?'])); // 영구 사망: 보고서를 만든 뒤 명단에서 지운다 (D.bury)
     const loot = st.loot || [], lootG = lose ? 0 : D.lootGold(st), gemN = loot.filter(e => e.gem).reduce((a, e) => a + (e.cnt || 1), 0);
     const stashSold = D.settleRun(S, st, G.S.w.fantasy, lose, fell.ms); // 가방 → 창고 · 전멸이면 가방 → 그 방 바닥 · 죽은 영웅의 장비(전멸이면 전원) → 쓰러진 방 바닥 (bank 전에)
+    G.Tuto.end(S); // 첫 원정 보호를 끄고 마친 원정 수 +1
     const f = G.S.w.fantasy, xp = D.bank(S, f), ups = Object.entries(S.roster).filter(([c, h]) => h.m.lv > (run.lv0[c] || 0)).map(([c, h]) => [h.m.name, run.lv0[c], h.m.lv]), won = st.done === 'win', cleared = won ? st.floor : 0, /* 한 판 = 한 층: 우두머리를 잡았으면 그 층을 깼다 · 못 잡았으면 깬 층 없음 */ earned = st.gold - (st.gold0 ?? 0) + lootG + stashSold, deep0 = S.deep, g = D.finish(S, cleared, earned, min, run.start, xp); if (cleared > deep0) G.Hall.clearOffer(S, cleared, Math.random, f, R.party.filter(p => p.merc && !p.dead)); /* 처음 깬 층: 길드에 남는 것 셋 중 하나 (js/game/hall.js) */ S.seen = Date.now(); put(S);
     document.body.dataset.dive = won ? 'won' : 'result'; document.body.dataset.diveMin = min;
     const items = D.LOOT.filter(e => e.r >= 1).map(e => ({ ...e }));
@@ -123,7 +127,7 @@ const DIVEUI = (() => {
   function inn(box) {
     const team = D.team(S), open = D.heroes(S), dc = D.dexCount(S), mini = window.name === MINI; if (!open.includes(inC)) inC = team[0] || open[0];
     box.innerHTML = `<header><h2>원정대 길드</h2><div class="dv-res"><span class="chip c-gold${S.gold < 0 ? ' neg' : ''}">${UI.px('coin')} ${S.gold}</span><span class="chip">최고 ${S.deep}층</span>${S.lastRep ? '<button class="chip dv-repb">보고서</button>' : ''}<button class="chip" data-view>${viewTop() ? '탑뷰' : '쿼터뷰'}</button>${mini ? '' : `<button class="chip" data-tab="mini">${mi('map')}작은 창</button>`}${fsBtn()}</div></header>` + lastLine()
-      + `<div class="in-main"><div class="in-scene"><canvas></canvas><nav class="dv-gtabs"><button data-tab="roster"><span>명단</span></button><button data-tab="recruit"><span>${S.board?.list?.length ? '<i class="dv-dot"></i>' : ''}모집 <small>${open.length}/${D.ROSTER_CAP}</small></span></button><button data-tab="tree"><span>시설 <small>${D.TREE.reduce((a, t) => a + D.step(S, t.id), 0)}/${D.TREE.reduce((a, t) => a + t.cost.length, 0)}</small></span></button><button data-tab="disp"><span>${(S.dispRep || []).length || G.Hall.due(S, Date.now()).length ? '<i class="dv-dot"></i>' : ''}파견 <small>${DIVEHALL.tabTxt(S)}</small></span></button><button data-tab="dex"><span>도감 <small>${dc.got}/${dc.all}</small></span></button><button data-tab="stash"><span>창고 <small>${(S.stash || []).length}/${D.stashCap(S)}</small></span></button><button data-tab="go" class="in-go"${team.length ? '' : ' disabled'}><span>출정</span></button></nav><div class="in-who"></div></div><aside class="in-info">${DIVEINN.info(S, inC)}</aside></div>`
+      + `<div class="in-main"><div class="in-scene"><canvas></canvas><nav class="dv-gtabs"><button data-tab="roster"><span>명단</span></button><button data-tab="recruit"><span>${S.board?.list?.length ? '<i class="dv-dot"></i>' : ''}모집 <small>${open.length}/${D.ROSTER_CAP}</small></span></button>${G.Tuto.open(S, 'fac') ? `<button data-tab="tree"><span>시설 <small>${D.TREE.reduce((a, t) => a + D.step(S, t.id), 0)}/${D.TREE.reduce((a, t) => a + t.cost.length, 0)}</small></span></button>` : ''}${G.Tuto.open(S, 'disp') ? `<button data-tab="disp"><span>${(S.dispRep || []).length || G.Hall.due(S, Date.now()).length ? '<i class="dv-dot"></i>' : ''}파견 <small>${DIVEHALL.tabTxt(S)}</small></span></button>` : ''}<button data-tab="dex"><span>도감 <small>${dc.got}/${dc.all}</small></span></button>${G.Tuto.open(S, 'stash') ? `<button data-tab="stash"><span>창고 <small>${(S.stash || []).length}/${D.stashCap(S)}</small></span></button>` : ''}<button data-tab="go" class="in-go"${team.length ? '' : ' disabled'}><span>출정</span></button></nav><div class="in-who"></div></div><aside class="in-info">${DIVEINN.info(S, inC)}</aside></div>`
       + `<div class="in-bot">${DIVEINN.party(S, 'sel')}<button class="dv-go in-go"${team.length ? '' : ' disabled'}>${mi('battle')}출정</button></div><p class="dv-dim dv-msg" hidden></p>`;
     DIVEINN.scene(box.querySelector('.in-scene'), S, inC); DIVEINN.faces(box, S); document.body.dataset.inn = open.length;
     box.onpointerdown = () => stopCd(box);
@@ -201,9 +205,9 @@ const DIVEUI = (() => {
       if (z !== z0) { z0 = z; rows += `<div class="fl-z${zk ? '' : ' unk'}" style="${tex}${zk ? '' : `;opacity:${Math.max(0.3, 0.8 - 0.06 * (f - top))}`}"><b>${zk ? esc(z.n) : '???'}</b><small>${z.floors[0]}–${z.floors[1]}층</small></div>`; }
       const ex = D.explored(S, f), eo = D.evOpen(S, f);
       rows += `<div class="fl-c ${on ? 'on' : 'lk'}${clr ? ' clr' : ''}${on && f === sf ? ' cur' : ''}${on && !team.length ? ' off' : ''}"${on ? ` data-go="${f}"` : ''} style="${tex}${on ? '' : `;opacity:${Math.max(0.18, 0.7 - 0.07 * (f - top - 1))}`}">`
-        + `<b class="fl-n">${f}</b><span class="fl-i">${clr ? UI.px('crown') : on ? UI.px('door') : UI.px('lock')}${on && f === sf ? '<i class="fl-cur">▶</i>' : ''}${ex ? `<small>${UI.px('eye')} ${ex[0]}/${ex[1]}</small>` : ''}${eo ? `<small class="dv-bad">${UI.px('warn')} ${eo}</small>` : ''}</span>`
+        + `<b class="fl-n">${f}</b><span class="fl-i">${clr ? ROOMPX.html('crown') : on ? ROOMPX.html('door') : UI.px('lock')}${on && f === sf ? '<i class="fl-cur">▶</i>' : ''}${ex ? `<small>${UI.px('eye')} ${ex[0]}/${ex[1]}</small>` : ''}${eo ? `<small class="dv-bad">${UI.px('warn')} ${eo}</small>` : ''}</span>`
         + `<span class="fl-ds">${clr ? DIVEHALL.floorTag(S, f) : ''}</span>`
-        + (on ? `<button class="fl-mb" data-fm="${f}" aria-label="지도">${mi('map')}</button>` : '') + (clr ? `<button class="fl-db" data-fd="${f}">${mi('mercenary')}파견</button>` : '') + `</div>`; }
+        + (on ? `<button class="fl-mb" data-fm="${f}" aria-label="지도">${mi('map')}</button>` : '') + (clr && G.Tuto.open(S, 'disp') ? `<button class="fl-db" data-fd="${f}">${mi('mercenary')}파견</button>` : '') + `</div>`; }
     box.innerHTML = `<header><h2><button class="chip dv-back">‹ 길드</button> 출정</h2><div class="dv-res"><span class="chip c-gold${S.gold < 0 ? ' neg' : ''}">${UI.px('coin')} ${S.gold}</span><span class="chip">최고 ${deep}층</span>${fsBtn()}</div></header>`
       + lastLine()
       + `<div class="fl-top"><div class="dv-gparty">${DIVEINN.party(S, 'cls')}</div><div class="fl-tr">${bagLine(team)}<button class="dv-auto${S.autoOn ? ' on' : ''}">자동 재출발</button></div></div>`
@@ -269,13 +273,13 @@ const DIVEUI = (() => {
   const stars = n => `<i class="dv-stars">${'★'.repeat(n || 1)}</i>`;
   function recruit() {
     const box = panel('dv-rc'), B = S.board, n = D.heroes(S).length;
-    const tiers = D.BOARD.map((b, i) => [false, true].map(big => { const c = D.postCost(i, big); return `<button class="rc-post" data-post="${i}" data-big="${big ? 1 : ''}"${S.gold < c ? ' disabled' : ''}><b>${esc(b.n)}</b><small>${big ? D.BIG_N : D.SMALL_N}명</small><span>${UI.px('coin')} ${c}</span></button>`; }).join('')).join('');
+    const tiers = D.BOARD.map((b, i) => [false, true].map(big => { const c = G.Tuto.free(S) ? 0 : D.postCost(i, big); /* 튜토리얼 첫 공고는 공짜 */ return `<button class="rc-post" data-post="${i}" data-big="${big ? 1 : ''}"${S.gold < c ? ' disabled' : ''}><b>${esc(b.n)}</b><small>${big ? D.BIG_N : D.SMALL_N}명</small><span>${UI.px('coin')} ${c}</span></button>`; }).join('')).join('');
     const row = (a, i) => { const m = a.m, why = D.canHire(S, i), st = Math.min(5, m.star || 1); return `<button class="rc-a s${st}${why === true ? '' : ' no'}" data-i="${i}"${rcFresh ? ` style="--d:${i * 0.13 + 0.15}s"` : ''}><canvas width="26" height="30"></canvas><b>${esc(m.name)}</b><small>${esc(clsN(m.cls))} · ${esc(G.Builds.byId(m.build)?.n || '')}</small>${stars(m.star)}<span class="dv-lv">Lv ${m.lv}</span><span>${UI.px('coin')} ${a.fee}</span></button>`; };
     box.innerHTML = `<header><h2>모집 <small>${n}/${D.ROSTER_CAP}</small></h2><div class="dv-res"><span class="chip c-gold">${UI.px('coin')} ${S.gold}</span><button class="chip dv-x">닫기</button></div></header>`
       + `<div class="rc-tiers">${tiers}</div>` + (B?.list?.length ? `<div class="dv-picks rc-list${rcFresh ? ' rv' : ''}">${B.list.map(row).join('')}</div>` : '');
     box.querySelectorAll('.rc-a canvas').forEach((cv, i) => { const draw = () => { if (box.isConnected && !UI.face(cv, B.list[i].m)) setTimeout(draw, 400); }; draw(); });
     box.onclick = ev => { const x = ev.target.closest('button'); if (!x || x.disabled) return; if (x.classList.contains('dv-x')) { box.remove(); guild(); return; }
-      if (x.dataset.post != null) { if (D.post(S, +x.dataset.post, !!x.dataset.big)) { put(S); GACHA.play(S.board.list.map(a0 => a0.m)).then(() => recruit()); } return; } // 모집 연출 (js/app/gacha.js)
+      if (x.dataset.post != null) { const tut = G.Tuto.free(S); if (D.post(S, +x.dataset.post, !!x.dataset.big)) { put(S); GACHA.play(S.board.list.map(a0 => a0.m), tut ? { sp: G.Tuto.STAR } : null).then(() => recruit()); } return; } // 튜토리얼 첫 공고: ★3도 갈라져 들어오는 연출 // 모집 연출 (js/app/gacha.js)
       if (x.dataset.i != null) { const a0 = B.list[+x.dataset.i]; if (a0) hero(null, { m: JSON.parse(JSON.stringify(a0.m)), tr: [], hire: +x.dataset.i, fee: a0.fee }); } }; // 지원자: 등록증을 먼저 (2026-11-28 사용자: 「바로 고용되게 하지 말고」)
     rcFresh = false;
   }
@@ -767,9 +771,9 @@ const DIVEUI = (() => {
   // 전투 중인 작은 방이 화면에 다 들어오는 배율 (벽 높이만큼 위아래 여유) — 넘치지 않으면 null
   // 위 막대 · 아래 파티 칸이 가리는 높이 (CSS px): 방은 그 사이에 담고(roomFit) 카메라도 그 가운데를 본다 (camCover — render/bake.js camFor)
   const cover = () => { const el = $('dv-bar'); return el ? [pcOn ? 0 : el.firstChild.offsetHeight || 0, (pcOn ? $('dv-dock')?.offsetHeight : el.lastChild.offsetHeight) || 0] : [0, 0]; }; // 넓은 화면: 아래 가림 = 상태창(#dv-dock)
-  function roomFit() { const st = CRAWL.st; if (!D.TUNE.FIT_ROOM || !st || !PXS) return null; const n = st.map.nodes[st.at]; if (!n) return null; const b = st.map._lay.room[st.at], K = G.Floor.K;
+  function roomFit() { const st = CRAWL.st; if (!D.TUNE.FIT_ROOM || !st || !ROOMPX) return null; const n = st.map.nodes[st.at]; if (!n) return null; const b = st.map._lay.room[st.at], K = G.Floor.K;
     const ps = [[b.x * K - 0.5, b.y * K - 0.5], [(b.x + b.w) * K - 0.5, b.y * K - 0.5], [b.x * K - 0.5, (b.y + b.h) * K - 0.5], [(b.x + b.w) * K - 0.5, (b.y + b.h) * K - 0.5]].map(([x, y]) => project(wx(x), wy(y), 0)), xs = ps.map(p => p.sx), ys = ps.map(p => p.sy);
-    const w = Math.max(...xs) - Math.min(...xs), hr = Math.max(...ys) - Math.min(...ys), h = hr + VH * 0.12; if (!(w > 0)) return null; const wide = VW > VH * 1.4, [ct, cb] = cover(), k = Math.min(VW * 0.96 * (D.TUNE.FIT_W || 1) / w, wide ? (VH - (ct + cb) * DPR / PXS) * (D.TUNE.FIT_H || 0.95) / Math.max(1, hr) : VH * 0.78 / h); /* 가로 화면: 방 바닥이 위 막대와 파티 칸 사이 높이의 FIT_H배에 들어오게 (2026-11-27 — 배치 구역이 파티 칸 밑에 깔리지 않게. 벽 윗부분은 위 막대 밑으로 들어가도 된다) */ /* FIT_W: 방 폭의 몇 배까지 화면에 담나 (1 = 전부 · 1.2 = 좌우 끝 20%는 잘려도) */ return PXS * k; } // 지금 배율 기준의 맞는 배율 (넘치지 않으면 지금보다 크다 — 부르는 쪽이 min)
+    const w = Math.max(...xs) - Math.min(...xs), hr = Math.max(...ys) - Math.min(...ys), h = hr + VH * 0.12; if (!(w > 0)) return null; const wide = VW > VH * 1.4, [ct, cb] = cover(), k = Math.min(VW * 0.96 * (D.TUNE.FIT_W || 1) / w, wide ? (VH - (ct + cb) * DPR / ROOMPX) * (D.TUNE.FIT_H || 0.95) / Math.max(1, hr) : VH * 0.78 / h); /* 가로 화면: 방 바닥이 위 막대와 파티 칸 사이 높이의 FIT_H배에 들어오게 (2026-11-27 — 배치 구역이 파티 칸 밑에 깔리지 않게. 벽 윗부분은 위 막대 밑으로 들어가도 된다) */ /* FIT_W: 방 폭의 몇 배까지 화면에 담나 (1 = 전부 · 1.2 = 좌우 끝 20%는 잘려도) */ return ROOMPX * k; } // 지금 배율 기준의 맞는 배율 (넘치지 않으면 지금보다 크다 — 부르는 쪽이 min)
   // 작은 방(TUNE.SMALL_ROOMS, 우두머리 방 빼고): 방 전체가 화면에 들어오니 싸우는 사람을 쫓지 않고 방 가운데에 선다
   const roomMid = () => { const st = CRAWL.st; if (!D.TUNE.FIT_ROOM || !st) return null; const n = st.map.nodes[st.at]; if (!n) return null; const b = st.map._lay.room[st.at], K = G.Floor.K; return [b.x * K + b.w * K / 2 - 0.5, b.y * K + b.h * K / 2 - 0.5]; };
   function camAt(r) {
@@ -788,8 +792,8 @@ const DIVEUI = (() => {
   const FIGHT_K = 0.75; let zc = 0;
   function fitZoom(dt = 0) {
     if (typeof setZoom !== 'function' || (typeof TOP !== 'undefined' && TOP.on)) return; const base = HUD.zoom(false), fz = roomFit(); let want = R.turn && !D.TUNE.FIT_ROOM ? base * FIGHT_K : base * (D.TUNE.FIT_ROOM ? D.TUNE.VIEW_K || 1 : 1); if (fz && fz < want) want = fz; want = Math.max(0.5, want * zk); // zk: 플레이어가 정한 배율 · 작은 방이 화면보다 넓으면 그만큼만 물러난다 (방 전체가 들어오게) // 작은 방(TUNE.SMALL_ROOMS)이면 전투에도 줌아웃 없이 — 우두머리 방(21타일)만 예전처럼 물러난다
-    if (!zc) zc = PXS || base; const d = want - zc; zc = Math.abs(d) < 0.02 ? want : zc + d * Math.min(1, dt * 8);
-    if (Math.abs(zc - PXS) > 0.01) setZoom(zc, true); if (!R.turn) camPt = null;
+    if (!zc) zc = ROOMPX || base; const d = want - zc; zc = Math.abs(d) < 0.02 ? want : zc + d * Math.min(1, dt * 8);
+    if (Math.abs(zc - ROOMPX) > 0.01) setZoom(zc, true); if (!R.turn) camPt = null;
   }
   // ── 확대 · 축소 (2026-11-26): 휠 · 두 손가락 · 단추. 크게 보면 카메라가 고른 영웅을 따라간다 ──
   const ZK = [0.5, 2.4]; let zk = 1;
@@ -831,13 +835,13 @@ const DIVEUI = (() => {
   //   플레이어가 고를 때까지 기다린다 (2026-11-27 사용자: 「자동선택은 일단 없애봐」). 자동 재출발 중 · ?fork=0이면 묻지 않는다 (G.Dive.POL.fork — 다쳤으면 먼저 야영)
   // 문 표지 (2026-11-27 사용자: 「얻을수있느것과 필요한것 두가지만」): 윗칸 = 얻는 것(상자 · 금화 · 왕관 …) · 아랫줄 = 필요한 것(해골 = 싸움의 세기 · 문의 장애물)
   //   장애물: 넘으면 초록 아이콘 + 넘는 영웅 얼굴 · 못 넘는 문(잠긴 문 · 봉인 · 무너진 길)은 회색이고 못 누른다 — 넘어 본 재주가 있으면 그 아이콘 (겪으면 기억) · 함정 · 어둠은 못 막으면 붉은 아이콘 + 결과
-  const SKULLS = { fight: 1, elite: 2, boss: 3 }, chestImg = k => `<img src="assets/ll/chest_${k}.png" alt="">`;
+  const SKULLS = { fight: 1, elite: 2, boss: 3 }, chestImg = k => ROOMPX.html('chest', 2, k); // 픽셀 그림 (js/app/pxspr.js — 정수 배율)
   function doorSign(st, n, pi) {
-    if (n.visited) return { cls: ' seen', html: `<div class="ds-get">${UI.px('down')}</div>` };
+    if (n.visited) return { cls: ' seen', html: `<div class="ds-get">${ROOMPX.html('down', 2, 'dim')}</div>` };
     const big = D.barred(n); // 막힌 방 (잠김 · 봉인 · 무너진 길 너머): 보상이 크다 — 상자는 금 상자(vault), 전투는 승리 보상 × BIG · 장비 등급 +1 (G.Dive.lootOffer)
-    const get = n.type === 'boss' ? UI.px('crown') + chestImg('gold') : n.type === 'elite' ? chestImg(big ? 'gold' : 'silver') : n.type === 'treasure' || n.chest ? chestImg(big ? 'gold' : 'wood') : n.type === 'fight' ? (big ? chestImg('silver') : UI.px('coin')) : n.type === 'shop' ? UI.px('coin') + UI.px('arrow') + UI.px('armor') : n.type === 'camp' ? UI.px('tent') : '?';
-    const bag = D.dropsAt(S, st.floor, n.id).length ? `<i class="ds-bag">${UI.px('chest')}</i>` : ''; // 떨어진 장비 (전에 쓰러진 자리)
-    const sk = SKULLS[n.type] ? `<span class="ds-sk">${UI.px('skull').repeat(SKULLS[n.type] + (n.tier === 'heavy' ? 1 : 0))}</span>` : '';
+    const get = n.type === 'boss' ? ROOMPX.html('crown') + chestImg('gold') : n.type === 'elite' ? chestImg(big ? 'gold' : 'silver') : n.type === 'treasure' || n.chest ? chestImg(big ? 'gold' : 'wood') : n.type === 'fight' ? (big ? chestImg('silver') : ROOMPX.html('coin')) : n.type === 'shop' ? ROOMPX.html('sack') : n.type === 'camp' ? ROOMPX.html('tent') : ROOMPX.html('ask');
+    const bag = D.dropsAt(S, st.floor, n.id).length ? `<i class="ds-bag">${ROOMPX.html('chest', 1)}</i>` : ''; // 떨어진 장비 (전에 쓰러진 자리)
+    const sk = SKULLS[n.type] ? `<span class="ds-sk">${ROOMPX.html('skull').repeat(SKULLS[n.type] + (n.tier === 'heavy' ? 1 : 0))}</span>` : '';
     const ob = !pi ? '' : pi.shut ? `<span class="ds-shut">${UI.px(pi.ic)}${D.known(S, pi.k).map(g => UI.px(D.KNACK[g].ic)).join('')}</span>`
       : pi.sk ? `<span class="ds-ok">${UI.px(pi.ic)}<canvas width="26" height="30"></canvas></span>`
         : pi.k === 'sleep' ? '<span class="ds-ok">선공</span>' : pi.ok ? `<span class="ds-ok">${UI.px(pi.ic)}</span>` : `<span class="ds-no">${UI.px(pi.ic)}${esc(pi.tag)}</span>`;
