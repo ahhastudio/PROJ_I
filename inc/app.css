@@ -951,6 +951,7 @@ canvas.sil { filter:brightness(.32); }
 .sk-cast.foe { border-color:#ff6a55; color:#ffd0c0; } .sk-cast img { width:18px; height:18px; image-rendering:pixelated; } .sk-cast b { display:block; line-height:13px; } .sk-cast small { display:block; font:600 10px "Galmuri11",sans-serif; color:#ffb86a; line-height:11px; }
 @keyframes skcast { 0% { opacity:0; scale:1.5; } 10% { opacity:1; scale:1; } 80% { opacity:1; } 100% { opacity:0; } }
 @property --skp { syntax:'<number>'; inherits:true; initial-value:0; }
+#dv-bar .dv-p .dv-cd em u { position:absolute; inset:-2px; z-index:1; display:grid; place-items:center; text-decoration:none; font:700 9px/1 "Galmuri11",sans-serif; color:#ffd98a; text-shadow:0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events:none; } /* 좁은 화면 쿨타임 남은 초 */
 #dv-bar .dv-p .dv-cd em::after { content:""; position:absolute; inset:0; background:conic-gradient(rgba(6,3,1,.78) calc(var(--skp) * 1turn), transparent 0); pointer-events:none; }
 #dv-bar [data-ck].back { animation:skback .5s ease-out; } @keyframes skback { 0% { box-shadow:0 0 0 2px #fff3c4, 0 0 12px #ffd45a; filter:brightness(1.8); } 100% { box-shadow:none; filter:none; } }
 #dv-bar .dv-p .dv-cd em { position:relative; width:13px; height:13px; background:#1d130a center/cover; image-rendering:pixelated; border:0; box-shadow:0 0 0 1px #1d130a; } #dv-bar .dv-p .dv-cd em.cd { background-color:#1d130a; }
@@ -981,7 +982,7 @@ canvas.sil { filter:brightness(.32); }
 .dv-door .ds-tip { width:0; height:0; border:6px solid transparent; border-top:7px solid #0e0806; position:relative; } .dv-door .ds-tip::after { content:''; position:absolute; left:-4px; top:-7px; border:4px solid transparent; border-top:5px solid var(--c); }
 .dv-door.boss { --c:#e03a4a; } .dv-door.boss .ds-card { box-shadow:inset 0 0 0 1px var(--c), 0 0 10px rgba(224,58,74,.65); }
 /* 전투 승리 보상 셋 (2026-11-30 — dive_ui loot3): 적이 쓰러진 자리 바닥에. 장비는 등급색 테두리 · 우두머리 · 막힌 방은 금테 */
-#dv-l3 { position:absolute; inset:0; pointer-events:none; z-index:7; }
+#dv-l3 { position:absolute; inset:0; pointer-events:none; z-index:21; } /* 승리 띠(20) 위 — 띠가 보상을 가리지 않게 */
 #dv-l3 .l3-c { position:absolute; left:0; top:0; pointer-events:auto; --c:#c9a45a; filter:drop-shadow(0 3px 0 rgba(0,0,0,.6)); animation:l3in .35s ease-out; transition:opacity .25s; }
 #dv-l3 .l3-c.r1 { --c:#6fd06a; } #dv-l3 .l3-c.r2 { --c:#62a8ff; } #dv-l3 .l3-c.r3 { --c:#c58cff; } #dv-l3 .l3-c.r4 { --c:#ffb347; }
 #dv-l3 .l3-i { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; width:76px; min-height:76px; padding:6px 4px 5px; background:radial-gradient(ellipse at 50% 35%, #4a3420, #1c120c 75%); border:2px solid #0e0806; box-shadow:inset 0 0 0 2px var(--c); color:#f0d9a8; font-family:"Galmuri11",sans-serif; cursor:pointer; animation:dvdoor 1.4s ease-in-out infinite; }
@@ -1298,6 +1299,8 @@ body.dv-pc #dv-dep .pk-bar { height:4px; bottom:4px; left:10px; width:calc(100% 
 #rtsvg path { fill:none; stroke-width:2; vector-effect:non-scaling-stroke; }
 #rtsvg .rt-to { stroke:#ffe08a; stroke-dasharray:4 3; } #rtsvg .rt-tg { stroke:#ff8a6a; stroke-width:2.5; } #rtsvg .rt-sk { stroke:#c8a8ff; stroke-width:2.5; }
 #rtsvg .rt-rng { stroke:rgba(255,230,160,.55); stroke-dasharray:6 5; } #rtsvg .rt-area { stroke:#ffcf5a; fill:rgba(255,190,70,.22); stroke-width:2.5; } #rtsvg .rt-area.far { stroke:#c86a50; fill:rgba(200,90,60,.16); }
+#rtsvg .rt-area.set { stroke:#fff1b8; fill:rgba(255,200,80,.32); stroke-width:3; } #rtsvg .rt-no { stroke:#ff4a3a; stroke-width:3; fill:rgba(255,60,40,.25); }
+#rtbar button[data-k].no { animation:rbno .38s ease-out; filter:none; border-color:#ff4a3a; } @keyframes rbno { 0%, 100% { transform:none; box-shadow:none; } 15% { transform:translateX(-4px); box-shadow:0 0 0 2px #ff4a3a, 0 0 10px #ff4a3a; } 35% { transform:translateX(4px); box-shadow:0 0 0 2px #ff4a3a, 0 0 10px #ff4a3a; } 55% { transform:translateX(-3px); box-shadow:0 0 0 2px #ff4a3a; } 75% { transform:translateX(2px); } }
 /* 죽음의 문턱 (2026-11-30 — js/game/battle.js): 금 간 심장 = 문턱 · 빈 심장 = 문턱 회복 약화 · 문턱의 칸은 붉게 맥박 */
 .px-door { --m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Cpath d='M1 0h2v1h-2zM6 0h2v1h-2zM0 1h4v1h-4zM5 1h4v1h-4zM0 2h4v1h-4zM5 2h4v1h-4zM0 3h3v1h-3zM4 3h5v1h-5zM1 4h3v1h-3zM5 4h3v1h-3zM2 5h2v1h-2zM5 5h2v1h-2zM3 6h3v1h-3zM4 7h1v1h-1z'/%3E%3C/svg%3E"); }
 .px-scar { --m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Cpath d='M1 0h2v1h-2zM6 0h2v1h-2zM0 1h1v1h-1zM3 1h1v1h-1zM5 1h1v1h-1zM8 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM8 2h1v1h-1zM0 3h1v1h-1zM8 3h1v1h-1zM1 4h1v1h-1zM7 4h1v1h-1zM2 5h1v1h-1zM6 5h1v1h-1zM3 6h1v1h-1zM5 6h1v1h-1zM4 7h1v1h-1z'/%3E%3C/svg%3E"); }

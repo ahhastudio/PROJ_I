@@ -367,6 +367,19 @@ const sleepy = ms => { for (const m of ms) { m.hp = m.max = 1e6; m.stop = 1e9; }
   a.hp = Math.round(a.max * 0.3); b.hp = Math.round(b.max * 0.8); b.x = c.x + 1; b.y = c.y; const ha = a.hp, hb = b.hp;
   const o = drive(B, f, r, { lead: c.merc.uid, man: true }, [[0.3, () => ({ sk: 'sr_cure', tg: b.bid })]], 3);
   t('아군 지정: 치유가 고른 동료에게 (더 다친 동료가 아니라)', o.res[0].ok && b.hp > hb && a.hp === ha && o.ev.some(e => e.k === 'cast' && e.sk === 'sr_cure'), [o.res[0], hb, b.hp, ha, a.hp]); }
+// 주문 직업이 곁의 적을 무기로 치면 휘두름은 근접 (탄을 그리지 않는다) · 무기가 약하면 소마법 = 원거리
+{ const go = strong => { const B = boot(12), G = B.G, { f, r } = world(B, [['cleric', 5, HUMAN, 'cleric']]), c = r.party[0], [m] = sleepy(spawn(B, r, [['고블린 전사', 7, 7]])); c.x = 6; c.y = 7; G.Guild.active = () => [];
+    if (strong) G.Dnd.gearWeapon = () => ({ n: 9, d: 12, b: 9 }); const o = drive(B, f, r, { lead: null }, [], 4); return o.ev.filter(e => e.k === 'swing' && e.id === c.bid).map(e => e.ranged); };
+  const a = go(true), b = go(false); t('주문 직업: 무기로 치는 휘두름은 원거리가 아니다 · 소마법은 원거리', a.length > 0 && a.every(v => !v) && b.length > 0 && b.every(v => v), [a.join(), b.join()]); }
+// 아군 하나에게 거는 강화 (신앙의 방패 — 옛 스킬은 가장 다친 동료에게): 표적 종류가 아군이고 · 고른 동료에게 걸린다
+{ const B = boot(10), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN], ['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']]), [a, b, c] = r.party; sleepy(spawn(B, r, [['오우거', 16, 7]])); G.Guild.active = mm => (mm === c.merc ? ['sr_sof'] : []); G.Builds.slots = mm => (mm === c.merc ? ['sr_sof'] : []);
+  a.hp = Math.round(a.max * 0.3); b.x = c.x + 1; b.y = c.y; let nd = null;
+  const o = drive(B, f, r, { lead: c.merc.uid, man: true }, [[0.3, () => ({ sk: 'sr_sof', tg: b.bid })]], 3, r => { if (nd == null) nd = G.Battle.skills(r).find(s => s.k === 'sr_sof')?.need; });
+  t('아군 강화: 표적 종류가 아군 · 고른 동료에게 걸린다 (더 다친 동료가 아니라)', nd === 'ally' && o.res[0].ok && !!G.Dnd.bon(b, 'sof') && !G.Dnd.bon(a, 'sof'), [nd, o.res[0], !!G.Dnd.bon(b, 'sof'), !!G.Dnd.bon(a, 'sof')]); }
+// 표적을 고르는 중인 스킬 (화면이 G.Battle.reserve): 자동이어도 그동안 AI가 그 스킬을 쓰지 않는다
+{ const go = rsv => { const B = boot(8), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']]), c = r.party[1]; sleepy(spawn(B, r, [['오우거', 12, 7]])); G.Guild.active = mm => (mm === c.merc ? ['sr_gbolt'] : []);
+    const o = drive(B, f, r, { lead: c.merc.uid, man: false }, [], 14, r => { if (rsv) G.Battle.reserve(r, 'sr_gbolt'); }); return o.ev.filter(e => e.k === 'cast' && e.id === c.bid).length; };
+  const n0 = go(false), n1 = go(true); t('고르는 중인 스킬은 AI가 쓰지 않는다 (자동)', n0 > 0 && n1 === 0, [n0, n1]); }
 // 조종 영웅이 문턱에 들어도 명령이 된다 · 죽으면 명령은 거절되고 나머지는 AI로 끝까지 (문턱에서 다음 피해에 반드시 죽게 — 저항 0)
 { const B = boot(11), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN], ['dragoon', 5, HUMAN]]), [p, q] = r.party; spawn(B, r, GOB3); p.hp = 1; q.hp = q.max = 1e4; G.Battle.TUNE.DOOR.res = 0; let onDoor = null, onDead = null;
   const o = drive(B, f, r, { lead: p.merc.uid }, [[0, () => ({ atk: r.mons[0].bid })]], 120, r => { if (onDoor == null && p.door && !p.dead) { onDoor = G.Battle.order(f, r, { move: { x: 5, y: 5 } }).ok; G.Fantasy.hurtMember(f, r, p, 9999, null); } if (onDead == null && p.dead) onDead = G.Battle.order(f, r, { move: { x: 5, y: 5 } }).ok; }), dead = o.ev.findIndex(e => e.k === 'dead' && e.id === p.bid);

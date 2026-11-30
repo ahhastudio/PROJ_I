@@ -136,6 +136,7 @@ const slashFx = (a, tg) => { const flip = (tg.x - tg.y) < (a.x - a.y), ax = wx(a
 J.windup = (a, tg, ms, ranged) => {
   a._wuT = now(); const dx = tg.x - a.x, dy = tg.y - a.y, l = Math.hypot(dx, dy) || 1, go = () => { a._lu = now(); a._lx = dx / l; a._ly = dy / l; };
   if (ranged) return go();
+  a._mel = now() + ms + 400; // 원거리 직업이 곁의 적을 무기로 친다: 그동안 그림도 근접 휘두름으로 (actors.js isRanged)
   const A = lungeT()[0]; setTimeout(() => { go(); setTimeout(() => slashFx(a, tg), A); }, Math.max(0, ms - A));
 };
 J.lunge = (id, a, tg) => {

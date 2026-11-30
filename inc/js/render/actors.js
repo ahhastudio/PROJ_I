@@ -87,19 +87,23 @@ function lungeQ(e, n, st) {
   if (isRanged(e)) { const q = t / ((A + B + Cc) * .6); return q < 1 ? LUNGE_0 + q * (1 - LUNGE_0) : 1; } // 원거리: 쏘는 순간 바로 (화살은 엔진이 바로 날린다)
   return t < A ? LUNGE_0 * t / A : t < A + B ? LUNGE_0 + .2 * (t - A) / B : t < A + B + Cc ? .42 + .58 * (t - A - B) / Cc : 1;
 }
+// 실시간 전투의 표적 (G.Battle 유닛 시계의 tg — 몸의 bid): 살아 있는 몸이면
+const btTarget = (r, e) => { const id = r.bt.u?.[e.bid]?.tg; if (id == null) return null; const o = r.mons.find(q => q.bid === id) || r.party.find(q => q.bid === id) || (r.sums || []).find(q => q.bid === id); return o && o !== e && (o.kind === 'mon' ? o.hp > 0 : !o.dead) ? o : null; };
 // 한 사람 준비: 위치 · 그림자 (그림은 윤곽선 뒤에 찍는다)
 const lqFace = e => (e._lu && now() - e._lu < 400 && (e._lx || e._ly) ? [e._lx || 0, e._ly || 0] : null);
 function prep(e, r, t, dt) {
   if (e.kind === 'mon' && !e.spotted) return null; // 시야 규칙: G.Sight
+  if (e._dieT != null && e.merc && !e.dead) e._dieT = null; // 넘어지는 그림은 죽은 영웅만 (fight.js dead 사건)
   if (e._dx == null) { e._dx = e.x; e._dy = e.y; }
   const pr = e._ldx == null ? e._dx : e._ldx, pq = e._ldy == null ? e._dy : e._ldy; e._rx = e._dx; e._ry = e._dy;
   if (e.kind === 'mon' && r.seen && !r.seen[Math.round(e.y) * r.map.w + Math.round(e.x)]) return null;
   const vx = e._rx - pr, vy = e._ry - pq, moving = r.bt ? !!e._walk : (e._spd || 0) > .7, st = r.turn; // 실시간 전투: 걷기 그림은 move · halt 사건으로 (fight.js)
   const off = G.Dnd.cells(e) % 2 ? 0 : .5, wxp = wx(e._rx + off), wyp = wy(e._ry + off); // 짝수 칸 몸은 칸 사이가 가운데
   // 바라보는 쪽: 화면 좌우 기준
-  let tx = null, near = null;
+  let tx = null, near = null; const bt = r.bt && !moving ? btTarget(r, e) : null; // 실시간 전투: 서 있으면 지금 표적을 본다 (가장 가까운 적이 아니라 — 먼 적을 쏘면서 엉뚱한 쪽을 보던 것)
   if (st && st.cur === e && st.tg) tx = (st.tg.x - st.tg.y) - (e.x - e.y);
   else if (moving) tx = (e._dx - pr) - (e._dy - pq);
+  else if (bt) { tx = (bt.x - bt.y) - (e.x - e.y); near = bt; }
   else { const pool = e.kind === 'mon' ? r.party.filter(p => !p.dead) : r.mons.filter(o => o.aggro); let b = null, bd = 1e9; for (const o of pool) { const d = Math.hypot(o.x - e.x, o.y - e.y); if (d < bd) { bd = d; b = o; } } if (b && bd < 9) { tx = (b.x - b.y) - (e.x - e.y); near = b; } }
   if (tx != null && Math.abs(tx) > .05) e._flipS = tx < 0;
   if (QPX.on) e._fv = st && st.cur === e && st.tg ? [st.tg.x - e.x, st.tg.y - e.y] : moving ? [e._dx - pr, e._dy - pq] : near ? [near.x - e.x, near.y - e.y] : lqFace(e) || e._fv; // 8방향 그림이 보는 쪽
@@ -139,7 +143,7 @@ function prep(e, r, t, dt) {
 }
 // 활 (쏘는 사람의 칸은 그대로): 대상 쪽으로 활을 돌려 겨누고 → 시위를 당겼다가 → 놓으면 시위가 떨린다
 const AIM_UP = .14, DRAW_T = .4, RECOIL = 2.5, AIM_LIFT = 2, AIM_FWD = 2, PULL_MIN = 2, PULL_MAX = 7, SHAFT = 9, STR_C = rgb(226, 220, 196), WOOD_C = rgb(140, 100, 62), TIP_C = rgb(214, 222, 232), HAND_C = rgb(226, 178, 140), AIM_MAX = 1.25;
-const isRanged = e => (e.kind === 'mon' ? !!G.Foe.ranged(e) : !!(e.def && e.def.range >= 2 && !e.swing));
+const isRanged = e => (e.kind === 'mon' ? !!G.Foe.ranged(e) : !!(e.def && e.def.range >= 2 && !e.swing && !(e._mel > now()))); // _mel: 실시간 전투에서 무기로 치는 중 (boot.js J.windup)
 function aimOf(e) { const st = rt().turn; return st && st.cur === e && st.tg && !st.tg.down && (st.ph === 'pre' || ((st.ph === 'show' || st.ph === 'move') && !(st.path && st.path.length))) && isRanged(e) ? st.tg : null; } // 걸어가는 동안은 겨누지 않는다
 function aimLine(x0, y0, x1, y1, c, d) { const L = Math.ceil(Math.hypot(x1 - x0, y1 - y0)) || 1; for (let i = 0; i <= L; i++) { const ix = Math.round(lerp(x0, x1, i / L)), iy = Math.round(lerp(y0, y1, i / L)); if (ix < 0 || iy < 0 || ix >= W || iy >= H) continue; const k = iy * W + ix; if (d > zb[k]) { zb[k] = d; pix[k] = c; } } }
 function drawBow(e, Wp, gxS, gyS, gx, sc, d, fl, lq, st) {
@@ -168,7 +172,7 @@ function drawRec(R0, t) {
   const fallK = R0.die != null ? ease(clamp((R0.die - DIE_FLINCH) / DIE_FALL, 0, 1)) : 1, fadeK = R0.die != null ? clamp((R0.die - DIE_LIE) / DIE_FADE, 0, 1) : 0, fallS = Math.sign((e._kx || 0) - (e._ky || 0)) || (e._flipS ? -1 : 1);
   if (D25 && R0.die != null && !sp.qpx && sp.px) { const fl = !e._flipS; R0.pose = pose25(R0, fl); Object.assign(R0.pose, { rot: fallS * 1.57 * fallK, alpha: 1 - fadeK, gray: fallK }); MD.enqueue(R0, fl, flash); return; } // 2.5D 시안: 고해상도 층에서 발끝을 축으로 넘어진다
   if (down) {
-    if (e.dying || !e.merc) { blitRot(sp, sx, sy - 4 * fallK, R0.die != null ? fallS * 1.57 * fallK : e._flipS ? -1.57 : 1.57, sc, d + .05, { px: sp.w / 2, py: R0.die != null ? lerp(sp.foot, sp.foot / 2, fallK) : sp.foot / 2, gray: fallK > .5, flip: e._flipS, dim: fadeK }); for (let i = 0; i < 14; i++) { const a = hash(i, e.uid || 1) * 6.28, r2 = hash(i, 5) * 9, k = (sy + Math.sin(a) * r2 * .5 | 0) * W + (sx + Math.cos(a) * r2 | 0); if (k >= 0 && k < pix.length && zb[k] === bakedZ[k]) pix[k] = rgb(...C.blood); } if (e.dying) { if (Math.floor(t * 2) % 2) drawArrowAt(sx, sy - 14, t, C.red); } }
+    if (e.dying || !e.merc || R0.die != null) { blitRot(sp, sx, sy - 4 * fallK, R0.die != null ? fallS * 1.57 * fallK : e._flipS ? -1.57 : 1.57, sc, d + .05, { px: sp.w / 2, py: R0.die != null ? lerp(sp.foot, sp.foot / 2, fallK) : sp.foot / 2, gray: fallK > .5, flip: e._flipS, dim: fadeK }); for (let i = 0; i < 14; i++) { const a = hash(i, e.uid || 1) * 6.28, r2 = hash(i, 5) * 9, k = (sy + Math.sin(a) * r2 * .5 | 0) * W + (sx + Math.cos(a) * r2 | 0); if (k >= 0 && k < pix.length && zb[k] === bakedZ[k]) pix[k] = rgb(...C.blood); } if (e.dying) { if (Math.floor(t * 2) % 2) drawArrowAt(sx, sy - 14, t, C.red); } }
     return;
   }
   if (DCSS) {

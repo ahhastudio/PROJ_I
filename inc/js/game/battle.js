@@ -377,24 +377,30 @@ G.Battle = (() => {
   // ── 스킬 ──
   // 자유 → 추가 행동 → 행동 차례로 보고 하나만 쓴다. 실시간에는 「차례에 하나」가 없으므로 볼 때마다 차례 깃발을 비운다 — 제한은 스킬별 쿨타임과 유닛별 SK_GAP뿐. 쓴 스킬의 열쇠를 돌려준다
   //   추가 행동은 2로 부른다 (1이면 슬롯을 쓰는 것을 건너뛴다). 발동은 즉시이고 굳음은 그 뒤다
+  //   rt.bt.rsv = 조종 영웅의 스킬 중 플레이어가 단추를 눌러 표적을 고르는 중인 것 — 그동안 AI가 그 스킬을 쓰지 않는다 (B.reserve)
   function cast(f, rt, e) {
-    const seen = seenBy(rt, e);
-    for (const kind of ['free', 2, undefined]) {
-      e.plan = null; e.slotUsed = false; e.lastBonus = null; e.lastSk = null; e.freeDone = null;
-      G.Skill.tick(f, rt, e, 0, seen, kind);
-      const k = kind === 'free' ? Object.keys(e.freeDone || {})[0] : kind ? e.lastBonus : e.lastSk;
-      if (k) { loose = true; return k; }
-    }
+    const seen = seenBy(rt, e), rk = rt.bt?.rsv && e.bid === rt.bt.lead ? rt.bt.rsv : null, RS = rk && G.Skill.SK[rk], w0 = RS?.when;
+    if (RS) RS.when = () => false;
+    try {
+      for (const kind of ['free', 2, undefined]) {
+        e.plan = null; e.slotUsed = false; e.lastBonus = null; e.lastSk = null; e.freeDone = null;
+        G.Skill.tick(f, rt, e, 0, seen, kind);
+        const k = kind === 'free' ? Object.keys(e.freeDone || {})[0] : kind ? e.lastBonus : e.lastSk;
+        if (k) { loose = true; return k; }
+      }
+    } finally { if (RS) RS.when = w0; }
     return null;
   }
 
   // 치유 스킬 k를 동료 d에게 (직접 조종의 아군 지정): d를 잠깐 체력 0으로 두어 옛 스킬의 「가장 다친 동료」(G.Skill.H.lowest)가 d가 되게 한다 — 원래 체력 + 얻은 몫. 썼으면 true
   //   (AI의 치유는 옛 스킬 그대로 가장 다친 동료에게 간다 — 체력 0인 문턱의 동료가 늘 가장 먼저다. 쓰러진 동료를 일으키는 따로 난 길은 없다)
-  function aid(f, rt, e, k, d) {
-    const S = G.Skill.SK[k], r = G.D.SK_RANGE[k], hp0 = Math.max(0, d.hp);
-    const x = { f, rt, c: e, reach: r, base: S.base, seen: seenBy(rt, e), slot: S.res?.slot ? G.Res.castLevel(e.merc, S.res) : 0 }, by0 = DN.actor, fx0 = rt.fx ? rt.fx.length : 0; let ran = false;
-    d.hp = 0; DN.actor = e;
-    try { ran = S.run(e, x) !== false; } finally { DN.actor = by0; d.hp = Math.min(d.max, hp0 + Math.max(0, d.hp)); }
+  //   buf = 동료 하나에게 거는 강화 (신앙의 방패 · 가속 …): 옛 스킬마다 고르는 기준이 달라(가장 다친 · 가장 센 …) 그 시전 동안만 파티를 d 하나로 좁힌다 (사거리는 명령이 미리 쟀다)
+  function aid(f, rt, e, k, d, buf = false) {
+    const S = G.Skill.SK[k], r = G.D.SK_RANGE[k], hp0 = Math.max(0, d.hp), P = rt.party;
+    const x = { f, rt, c: e, reach: buf ? null : r, base: S.base, seen: seenBy(rt, e), slot: S.res?.slot ? G.Res.castLevel(e.merc, S.res) : 0 }, by0 = DN.actor, fx0 = rt.fx ? rt.fx.length : 0; let ran = false;
+    if (S.conc) G.Res.conc(e, k); // 집중 주문은 옛 틀(G.Skill.tick)처럼 먼저 집중을 건다 (앞의 집중이 풀린다)
+    if (buf) rt.party = [d]; else d.hp = 0; DN.actor = e;
+    try { ran = S.run(e, x) !== false; } catch (err) { if (!buf) throw err; ran = false; } finally { DN.actor = by0; if (buf) rt.party = P; else d.hp = Math.min(d.max, hp0 + Math.max(0, d.hp)); }
     if (!ran) return false;
     G.Res.pay(e.merc, k, S.res); G.Skill.cdStart(rt, e, k); if (!G.quiet) G.SkillFx.cast(rt, e, k, x.seen, fx0);
     return true;
@@ -414,6 +420,7 @@ G.Battle = (() => {
     const S = G.Skill.SK[k], d = G.D.MSKILLS[k]?.d || '', E = G.SkillEff_at?.(k, e.merc.cls, e.merc.lv) || {};
     if (S.heal) return 'ally';
     if (AREA_D.test(d) || /일직선/.test(d)) return 'pt';
+    if (!E.dmg && !E.cond && (E.buf || []).length === 1 && E.buf[0].to === 'ally') return 'ally'; // 동료 하나에게 거는 강화 (옛 스킬 표의 대상 — 신앙의 방패 · 가속 …)
     if (G.D.SK_RANGE[k] === 0 || /곁 \d+칸/.test(d)) return null;
     if (E.dmg || E.cond || E.wpn || (E.buf || []).some(b => b.to === 'foe')) return 'foe';
     return !(E.buf || []).length && !E.thp && /피해|무기 공격/.test(d) ? 'foe' : null; // 동료 · 자신에게 거는 것(축복 · 분노 …)은 표적 없이
@@ -435,7 +442,7 @@ G.Battle = (() => {
   // 명령으로 스킬을 쓴다: 옛 스킬 틀(G.Skill.tick)에 그 스킬만 쓰는 계획을 주고, 표적을 고른 적 하나(범위면 그 지점 둘레의 적)로 좁힌다. 쓴 스킬이 그것이면 true
   function useSk(f, rt, e, c) {
     const k = c.sk, S = G.Skill.SK[k], tg = c.tg != null ? BODY.get(c.tg) : null;
-    if (c.need === 'ally') return aid(f, rt, e, k, tg || e);
+    if (c.need === 'ally') return aid(f, rt, e, k, tg || e, !S.heal);
     const p = skAt(c); let seen = seenBy(rt, e);
     if (c.need === 'foe' && tg) seen = [tg];
     if (c.need === 'pt' && p) { aimAt = { x: p[0], y: p[1] }; seen = seen.filter(o => Math.hypot(o.x - p[0], o.y - p[1]) <= areaR(k) + 1); }
@@ -533,7 +540,7 @@ G.Battle = (() => {
     if (u.atk > EPS) { const p = stick && snug(rt, e, at); if (p) { go(rt, bt, e, u, [p], false, 2); walk(f, rt, bt, e, u); } return; } // 닿아 있다: 공격 시계가 찰 때까지 그 자리에서 기다린다 (unit이 거리만 잰다) — 그사이 몸을 붙인다 (u.go = 2)
     if (u.steps >= 1) { e.walked = Math.floor(u.steps); u.rush = split(e); } u.steps = 0; // 돌진 (몬스터의 조건부 추가 피해 · 넘어뜨리기): 걸어와 치는 SRD 공격 한 번 몫의 휘두름 동안
     u.atk = period(e, at) + rem(u.atk); u.wind = u.tg; u.n++; e.acted = true; hold(u, TUNE.WIND);
-    say({ k: 'swing', id: e.bid, tg: u.tg, wind: TUNE.WIND, ranged: reach(e, at) >= 2 });
+    say({ k: 'swing', id: e.bid, tg: u.tg, wind: TUNE.WIND, ranged: reach(e, at) >= 2 && !wields(e, at) }); // 주문 직업이 곁의 적을 무기로 치면 근접
   }
   function unit(f, rt, bt, e, u) {
     const dt = TUNE.TICK;
@@ -637,6 +644,7 @@ G.Battle = (() => {
     // ── 직접 조종 (화면이 부른다 — 위 「직접 조종」) ──
     lead: rt => (rt.bt ? BODY.get(rt.bt.lead) || null : null), // 조종 영웅의 몸 (없으면 null)
     manual(rt, on) { if (rt.bt) rt.bt.man = !!on; },
+    reserve(rt, k) { if (rt.bt) rt.bt.rsv = k || null; }, // 플레이어가 표적을 고르는 중인 스킬 (그동안 AI가 쓰지 않는다 — cast)
     // 명령: { move: {x, y} } · { atk: 적 id } · { sk, tg?: 몸 id, at?: {x, y} } · { auto: true } 명령을 풀고 AI로. 돌려주는 것 { ok, why? } — 쿨타임 · 누움 · 표적이 맞지 않으면 거절
     order(f, rt, c) {
       const bt = rt.bt, e = B.lead(rt), u = e && bt.u[e.bid], no = why => ({ ok: false, why }); if (!u || gone(rt, e) || e.dead) return no('down');
@@ -657,7 +665,7 @@ G.Battle = (() => {
     skills(rt) {
       const e = B.lead(rt); if (!e) return [];
       return G.Builds.slots(e.merc).filter(k => k && G.Skill.SK[k]?.run && !G.Skill.SK[k].rider && G.Guild.active(e.merc).includes(k)).map(k => { const nd = need(e, k), cd = G.Res.cdLeftOf ? G.Res.cdLeftOf(e.merc, k) : G.Skill.cdLeft(rt, e, k);
-        return { k, need: nd, r: nd === 'pt' ? areaR(k) : 0, rng: G.D.SK_RANGE[k] ?? null, cd: cd * TUNE.ROUND, full: (G.Res.cdOf ? G.Res.cdOf(k) : G.Skill.SK[k].cd || 0) * TUNE.ROUND, ok: !e.dead && G.Skill.cdLeft(rt, e, k) <= 0 && G.Res.can(e.merc, k, G.Skill.SK[k].res) }; });
+        return { k, need: nd, heal: !!G.Skill.SK[k].heal, r: nd === 'pt' ? areaR(k) : 0, rng: G.D.SK_RANGE[k] ?? null, cd: cd * TUNE.ROUND, full: (G.Res.cdOf ? G.Res.cdOf(k) : G.Skill.SK[k].cd || 0) * TUNE.ROUND, ok: !e.dead && G.Skill.cdLeft(rt, e, k) <= 0 && G.Res.can(e.merc, k, G.Skill.SK[k].res) }; });
     },
     cmd: rt => { const e = B.lead(rt), c = e && rt.bt.u[e.bid]?.cmd; return c ? { k: c.k, x: c.x ?? null, y: c.y ?? null, tg: c.tg ?? null, sk: c.sk || null } : null; },
   };

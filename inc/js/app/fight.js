@@ -30,14 +30,20 @@ const FIGHT = (() => {
   const note = () => { for (const e of all()) if (e.bid != null) F.ids.set(e.bid, e); };
   const rtX = () => (G.S.w.fantasy.turnX || 2) / 2;
   function startRT() {
-    G.Dice.end(); G.Ctrl.clear(); F.rt = true; F.quiet = true; F.calm = true; F.over = null; G.Feed.clear(); SEQ.rt = true; F.ids = new Map(); rtSel = null; rtHov = null;
+    G.Dice.end(); G.Ctrl.clear(); F.rt = true; F.quiet = true; F.calm = true; F.over = null; G.Feed.clear(); SEQ.rt = true; F.ids = new Map(); rtSel = null; rtHov = null; rtPv = null; rtNoAt = null;
     G.Battle.begin(G.S.w.fantasy, R, { lead: F.lead ?? null, man: !!F.man?.get() }); note(); seat(1); F.round = 1; // lead: 직접 조종하는 영웅 (crawl.js가 원정 정책에서 받아 넘긴다)
   }
   // ── 직접 조종 (5단계, 2026-11-30): 파티 중 한 명(왕관)에게 명령 — 규칙은 G.Battle.order (js/game/battle.js). 여기는 누르기 · 스킬 단추 · 바닥 표시뿐 ──
   //   바닥을 누르면 그 지점으로 · 적을 누르면 그 적을 · 아군을 누르면 쓸 수 있는 치유 스킬을 그 동료에게 (없으면 그 자리로 걷기)
   //   스킬 단추: 표적이 없는 스킬은 바로 · 표적이 필요하면 누른 뒤 적 / 아군 / 지점(범위 원)을 누른다 — 같은 단추를 다시 누르거나 맞지 않는 곳을 누르면 취소. 끝 단추 = 그 영웅 스킬의 자동 / 수동
-  let rtSel = null, rtHov = null; // rtSel: 표적을 기다리는 스킬 · rtHov: 손이 올라간 바닥 [x, y] (범위 원)
-  const rtSk = () => G.Battle.skills(R), rtOrder = c => G.Battle.order(G.S.w.fantasy, R, c);
+  let rtSel = null, rtHov = null, rtPv = null, rtNoAt = null; // rtSel: 표적을 기다리는 스킬 · rtHov: 손이 올라간 바닥 [x, y] (범위 원) · rtPv: 터치로 놓아 둔 범위 원 [x, y] · rtNoAt: 거절된 곳 표시 {x, y, t}
+  //   터치 (마우스처럼 올려 둘 수 없다): 범위 스킬은 첫 누름 = 원을 놓는다(끌면 따라온다) · 원 안을 다시 누르면 쓴다 · 원 밖을 누르면 원이 그리로 옮겨 간다
+  // 거절 (명령을 못 받았다 · 스킬을 못 썼다 — 사건 deny): 그 스킬 단추가 흔들리며 붉게 · 단추가 없는 명령(이동 · 공격)은 누른 곳에 붉은 고리
+  function rtNo(k, at) {
+    const b = k && document.querySelector(`#rtbar button[data-k="${CSS.escape(k)}"]`);
+    if (b) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); b.onanimationend = () => b.classList.remove('no'); } else if (at) rtNoAt = { x: at[0], y: at[1], t: performance.now() };
+  }
+  const rtSk = () => G.Battle.skills(R), rtOrder = (c, at) => { const r = G.Battle.order(G.S.w.fantasy, R, c); if (!r.ok) rtNo(c.sk, at); return r; };
   // 누른 곳의 몸: 화면에서 몸 가운데(바닥 · 허리 · 머리 높이)에 가장 가까운 것 (손가락 크기 안)
   function bodyAt(ev) {
     const sb = $('stage').getBoundingClientRect(), X = ev.clientX - sb.left, Y = ev.clientY - sb.top; let best = null, bd = 34;
@@ -48,62 +54,85 @@ const FIGHT = (() => {
     const lead = G.Battle.lead(R); if (!lead || lead.dead) { rtSel = null; return; }
     const [tx, ty] = UI.tileAt(ev.clientX, ev.clientY), o = bodyAt(ev), foe = o && o.kind === 'mon', ally = o && !foe && o !== lead;
     if (rtSel) {
-      const s = rtSk().find(q => q.k === rtSel); rtSel = null; if (!s) return;
+      const s = rtSk().find(q => q.k === rtSel); if (!s) { rtSel = null; return; }
+      if (s.need === 'pt' && ev.pointerType === 'touch') { // 터치: 원을 놓고 · 원 안을 다시 누르면 쓴다
+        if (!rtPv || Math.hypot(tx - rtPv[0], ty - rtPv[1]) > s.r + 0.5) { rtPv = [tx, ty]; rtHov = [tx, ty]; return; }
+        const [px, py] = rtPv; rtSel = null; rtPv = null; rtOrder({ sk: s.k, at: { x: px, y: py } }, [px, py]); return;
+      }
+      rtSel = null; rtPv = null;
       if (s.need === 'foe' && foe) rtOrder({ sk: s.k, tg: o.bid });
       else if (s.need === 'ally' && o && !foe) rtOrder({ sk: s.k, tg: o.bid });
-      else if (s.need === 'pt') rtOrder(foe ? { sk: s.k, tg: o.bid } : { sk: s.k, at: { x: tx, y: ty } });
+      else if (s.need === 'pt') rtOrder(foe ? { sk: s.k, tg: o.bid } : { sk: s.k, at: { x: tx, y: ty } }, [tx, ty]);
+      else rtNo(s.k); // 맞지 않는 곳: 취소 (단추가 흔들린다)
       return;
     }
-    if (foe) return void rtOrder({ atk: o.bid });
-    const h = ally && rtSk().find(q => q.need === 'ally' && q.ok); if (h) return void rtOrder({ sk: h.k, tg: o.bid });
-    rtOrder({ move: ally ? { x: o.x, y: o.y } : { x: tx, y: ty } });
+    if (foe) return void rtOrder({ atk: o.bid }, [o.x, o.y]);
+    const h = ally && rtSk().find(q => q.need === 'ally' && q.heal && q.ok); if (h) return void rtOrder({ sk: h.k, tg: o.bid });
+    rtOrder({ move: ally ? { x: o.x, y: o.y } : { x: tx, y: ty } }, [tx, ty]);
   }
   // 스킬 단추 줄 (화면 오른쪽 아래, 파티 칸 위): 왕관 얼굴 · 스킬마다 아이콘 + 쿨타임 덮개 · 남은 초 / 자동 · 수동
   function rtBar() {
     let el = $('rtbar'); const lead = F?.rt && R.bt ? G.Battle.lead(R) : null;
-    if (!lead) { el?.remove(); $('rtsvg') && ($('rtsvg').innerHTML = ''); window.RT_GROUND = null; rtSel = null; return; }
+    if (!lead) { el?.remove(); $('rtsvg') && ($('rtsvg').innerHTML = ''); window.RT_GROUND = null; rtSel = null; rtPv = null; return; }
     const sk = rtSk(), man = !!R.bt.man;
     if (rtSel && !sk.some(s => s.k === rtSel && s.ok)) rtSel = null;
+    if (!rtSel) rtPv = null; G.Battle.reserve(R, rtSel); // 표적을 고르는 동안 AI가 그 스킬을 쓰지 않게
     if (!el) { el = document.createElement('div'); el.id = 'rtbar'; const stop = ev => ev.stopPropagation(); el.onpointerdown = stop; el.onpointerup = stop; $('stage').append(el);
       el.onclick = ev => { ev.stopPropagation(); const b = ev.target.closest('button'); if (!b || b.disabled) return;
         if (b.dataset.m != null) { const v = !R.bt.man; G.Battle.manual(R, v); F.man?.set(v); return; }
-        const s = rtSk().find(q => q.k === b.dataset.k); if (!s || !s.ok) return;
+        const s = rtSk().find(q => q.k === b.dataset.k); if (!s) return; if (!s.ok) return void rtNo(s.k); // 쿨타임 중: 흔들림
         if (!s.need) { rtSel = null; rtOrder({ sk: s.k }); return; }
-        rtSel = rtSel === s.k ? null : s.k; }; }
+        rtSel = rtSel === s.k ? null : s.k; rtPv = null; }; }
     const k = `${lead.bid}|${lead.dead ? 1 : 0}|${man}|${rtSel}|${sk.map(s => s.k + (s.ok ? 1 : 0)).join()}`;
     if (el.dataset.k !== k) { el.dataset.k = k; el.classList.toggle('down', !!lead.dead);
       el.innerHTML = `<span class="rb-me"><canvas width="26" height="30"></canvas>${UI.px('crown')}</span>` + sk.map(s => `<button data-k="${esc(s.k)}" class="${s.ok ? 'ok' : ''}${rtSel === s.k ? ' on' : ''}" style="background-image:url(${SKUI.icon(s.k)})" title="${esc(G.D.MSKILLS[s.k]?.n || s.k)}"${lead.dead ? ' disabled' : ''}><u></u></button>`).join('') + `<button data-m class="rb-m${man ? ' man' : ''}">${man ? '수동' : '자동'}</button>`;
     }
     { const cv = el.querySelector('canvas'); if (cv && !cv.dataset.ok && lead.merc && UI.face(cv, lead.merc)) cv.dataset.ok = '1'; } // 인형 그림이 늦게 실리면 다음 프레임에 다시
     for (const b of el.querySelectorAll('button[data-k]')) { const s = sk.find(q => q.k === b.dataset.k); if (!s) continue; const p = s.cd > 0 ? Math.max(0.02, Math.min(1, s.cd / Math.max(1, s.full))) : 0; b.style.setProperty('--skp', p.toFixed(3)); const t = s.cd > 0 ? String(Math.ceil(s.cd)) : ''; if (b.firstChild.textContent !== t) b.firstChild.textContent = t; }
-    { const sb = $('stage').getBoundingClientRect(), dk = document.body.classList.contains('dv-pc') ? $('dv-dock') : $('dv-bar')?.querySelector('.dv-ps'), r = dk?.getBoundingClientRect(); el.style.bottom = `${Math.max(8, r?.height ? sb.bottom - r.top + 8 : 8)}px`; } // 아래 파티 칸 바로 위
+    { const sb = $('stage').getBoundingClientRect(), pc = document.body.classList.contains('dv-pc'), dk = pc ? $('dv-dock') : $('dv-bar')?.querySelector('.dv-ps'), lp = pc && $('dv-logp')?.getBoundingClientRect(), r = dk?.getBoundingClientRect(), top = Math.min(r?.height ? r.top : sb.bottom, lp?.height ? lp.top : sb.bottom); el.style.bottom = `${Math.max(8, sb.bottom - top + 8)}px`; } // 아래 파티 칸 바로 위 (넓은 화면은 오른쪽 아래 로그 판 위 — 로그를 가리지 않게)
     // 바닥 표시: 조종 영웅의 발밑 고리 (인물 밑 — render/props.js) · 걸어갈 지점 · 지정한 적 · 고른 스킬의 사거리와 범위 원
     const c = G.Battle.cmd(R), tg = c && c.tg != null ? bodyOf(c.tg) : null, pos = e => [e._dx ?? e.x, e._dy ?? e.y], [lx, ly] = pos(lead);
     window.RT_GROUND = lead.dead ? null : [{ x: lx, y: ly, r: G.Battle.rad(lead) + 0.08, col: [255, 214, 90] }];
     const sv = UI.svg('rtsvg', 3), s = rtSel && sk.find(q => q.k === rtSel), ring = (x, y, r, cls) => `<path class="${cls}" d="${UI.ring(x, y, r)}"/>`; let h = '';
     if (c?.k === 'move' && c.x != null) h += ring(c.x, c.y, 0.3, 'rt-to');
     if (tg && (c.k === 'atk' || c.k === 'sk')) h += ring(...pos(tg), G.Battle.rad(tg) + 0.15, c.k === 'sk' ? 'rt-sk' : 'rt-tg');
-    if (s) { if (s.rng) h += ring(lx, ly, Math.max(s.rng, 1.5), 'rt-rng'); if (s.need === 'pt' && rtHov) h += ring(rtHov[0], rtHov[1], s.r + 0.5, Math.hypot(rtHov[0] - lx, rtHov[1] - ly) <= Math.max(s.rng ?? 99, 1.5) ? 'rt-area' : 'rt-area far'); }
+    if (s) { const rr = Math.max(s.rng ?? 0, 1.5), hv = rtPv || rtHov;
+      if (s.rng && !rtCovers(lx, ly, rr)) h += ring(lx, ly, rr, 'rt-rng'); // 사거리가 화면을 다 덮으면 원을 그리지 않는다 (어디든 닿는다)
+      if (s.need === 'pt' && hv) h += ring(hv[0], hv[1], s.r + 0.5, (Math.hypot(hv[0] - lx, hv[1] - ly) <= (s.rng == null ? 99 : rr) ? 'rt-area' : 'rt-area far') + (rtPv ? ' set' : '')); }
+    if (rtNoAt) { if (performance.now() - rtNoAt.t < 450) h += ring(rtNoAt.x, rtNoAt.y, 0.35, 'rt-no'); else rtNoAt = null; }
     if (sv.dataset.h !== h) { sv.dataset.h = h; sv.innerHTML = h; }
   }
+  // 사거리 원 (x, y, r)이 게임 화면의 네 모서리를 다 덮나
+  function rtCovers(x, y, r) { const b = $('stage').getBoundingClientRect(); return [[b.left, b.top], [b.right, b.top], [b.left, b.bottom], [b.right, b.bottom]].every(([cx, cy]) => { const [tx, ty] = UI.tileAt(cx, cy); return Math.hypot(tx - x, ty - y) <= r; }); }
   // 그림의 자리: 마지막 틱 앞 자리(_px · _py)에서 지금 자리로 a만큼 (a = 덜 돌린 몫 ÷ 틱)
   function seat(a) { for (const e of all()) { if (a >= 1 || e._px == null) { e._ix = e.x; e._iy = e.y; } else { e._ix = e._px + (e.x - e._px) * a; e._iy = e._py + (e.y - e._py) * a; } } }
   const say = (t, e) => F.log(t, 'bt');
+  // 쏘는 그림을 판정 순간에 맞춘다: run이 더한 효과 중 날아가는 것(탄 · 스스로 나는 이펙트)은 ms 동안 날리고, 그 자리에 바로 뜨는 것(빛줄기 · 대상에 터지는 이펙트)은 ms 뒤에 보인다
+  function launch(ms, run) {
+    const n0 = R.fx ? R.fx.length : 0; run(); if (!R.fx) return;
+    for (const o of R.fx.slice(n0)) {
+      const fly = o.k === 'proj' || (o.k === 'cast' && (o.mode === 'fly' || G.PFX?.mods[o.id]?.meta?.options?.reach != null));
+      if (fly) o._fly = Math.max(1, ms); else { o._wait = 1; o._at = performance.now() + ms; }
+    }
+  }
   function ev(e) {
     const a = e.id != null ? bodyOf(e.id) : null, n = a ? nm(a) : '';
     switch (e.k) {
       case 'move': if (a) a._walk = true; break;
       case 'halt': if (a) a._walk = false; break;
       case 'swing': { const tg = bodyOf(e.tg); if (!a || !tg) break; const ms = e.wind * 1000 / rtX(); G.J.windup(a, tg, ms, e.ranged);
-        if (e.ranged && a.merc && !a.swing) { const k = BASIC_FX[a.def?.proj]; if (k && G.SkillFx?.TABLE[k]) G.SkillFx.play(R, a, k, tg); else if (a.def?.proj) G.fx(R, { k: 'proj', key: a.def.proj, x: a.x, y: a.y, x2: tg.x, y2: tg.y, t: e.wind, _fly: ms }); } // 영웅의 원거리 기본 공격: 모으는 동안 날아가 판정 때 닿는다 (몬스터의 탄은 옛 맞는 쪽 함수가 쏜다)
+        if (e.ranged) launch(ms, () => { // 원거리 기본 공격: 모으는 동안 날아가 판정 때 닿는다
+          if (a.kind === 'mon') G.Foe.shot(R, a, tg); // 몬스터: 옛 쏘는 그림 (같은 기술의 이펙트 · 화살 · 빛줄기)
+          else if (a.merc) { const k = BASIC_FX[a.def?.proj]; if (k && G.SkillFx?.TABLE[k]) G.SkillFx.play(R, a, k, tg); else if (a.def?.proj) G.fx(R, { k: 'proj', key: a.def.proj, x: a.x, y: a.y, x2: tg.x, y2: tg.y, t: e.wind }); } });
         break; }
       case 'cast': if (a) { R.castBy = a; say(`${n} · ${G.D.MSKILLS[e.sk]?.n || e.sk}`); } break; // castBy: 치유 집계의 주인 (dive.js statTick)
       case 'hit': { const tg = bodyOf(e.tg); if (!a || !tg) break; if (e.kill) say(`${n} → ${nm(tg)} · 처치`); else if (e.crit) say(`${n} → ${nm(tg)} · 치명타 ${e.dmg}`); break; }
       case 'door': if (a && e.on) say(`${n} · 죽음의 문턱`); break; // 죽음의 문턱 (표시는 몸의 피 흘림 · 파티 칸)
       case 'resist': if (a) { say(`${n} · 저항`); G.fx(R, { k: 'text', x: a.x, y: a.y - 1.3, s: '저항', col: '#e8d2ff', t: 0.9, sz: 0.9, pop: true }); } break; // 데스블로를 견뎠다
-      case 'dead': if (a) say(`${n} · 죽음`); break;
+      case 'dead': if (a) { say(`${n} · 죽음`); if (a.merc) a._dieT = performance.now(); } break; // 영웅도 몬스터처럼 움찔 · 넘어져 사라진다 (actors.js — 예전에는 그 자리에서 몸이 바로 없어졌다)
       case 'fightEnd': F.over = { win: e.win, wait: 0.7 }; F.round = Math.max(1, Math.ceil(e.t / G.Battle.TUNE.ROUND)); tally(e.win); break;
-      case 'fight': case 'deny': break;
+      case 'deny': if (a && a === G.Battle.lead(R)) rtNo(e.sk, [a.x, a.y]); break; // 명령한 스킬을 못 썼다 (쿨타임 · 사거리 · 빈 바닥)
+      case 'fight': break;
       default: FXUI.show(e);
     }
   }
@@ -121,6 +150,7 @@ const FIGHT = (() => {
       G.Battle.step(f, R, TICK()); F.acc -= TICK(); note();
       for (const e of G.Feed.take()) ev(e);
     }
+    for (const m of R.mons) if (m.hp > 0 && m.aggro && !m.spotted) { m.spotted = true; R.seen[Math.round(m.y) * R.map.w + Math.round(m.x)] = 1; R.seenVer++; } // 전투 중에 새로 선 적(분열 · 소환 · 깨어남): 나타나는 순간 보인다
     if (!R.bt && !F.over) { F.over = { win: R.party.some(p => !p.dead), wait: 0.7 }; tally(F.over.win); } // 사건 없이 끝났으면 (안전판)
     if (n > 80) F.acc = 0; // 너무 밀렸다 (창이 쉬었다 왔다): 따라잡지 않는다
     seat(R.bt ? F.acc / TICK() : 1);

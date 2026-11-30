@@ -93,7 +93,8 @@ async function live(chrome, url) {
     const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => { ws.onopen = r; }); let id = 0; const P = new Map(); ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) P.get(d.id)?.(d.result); };
     const S = (method, params = {}) => new Promise(r => { P.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
     await S('Page.enable'); await S('Page.navigate', { url });
-    let d = ''; for (const t0 = Date.now(); Date.now() - t0 < LIVE_MS;) { await new Promise(r => setTimeout(r, 500)); d = (await S('Runtime.evaluate', { expression: 'document.documentElement.cloneNode(false).outerHTML + document.body.cloneNode(false).outerHTML', returnByValue: true }))?.result?.value || ''; if (UNTIL.test(strip(d))) break; } // 표지는 html · body의 속성에만 있다 (DOM 전체는 무겁다)
+    // 단조 시계(performance.now): 이 머신(WSL)은 벽시계가 가끔 150초쯤 뛰어, Date로 재면 기다리기가 첫 바퀴에 끝나 전투 전 화면을 읽었다
+    let d = ''; for (const t0 = performance.now(); performance.now() - t0 < LIVE_MS;) { await new Promise(r => setTimeout(r, 500)); d = (await S('Runtime.evaluate', { expression: 'document.documentElement.cloneNode(false).outerHTML + document.body.cloneNode(false).outerHTML', returnByValue: true }))?.result?.value || ''; if (UNTIL.test(strip(d))) break; } // 표지는 html · body의 속성에만 있다 (DOM 전체는 무겁다)
     ws.close(); return d;
   } finally { pr.kill(); }
 }
