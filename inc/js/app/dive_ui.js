@@ -38,7 +38,7 @@ const DIVEUI = (() => {
   function attach(r) {
     R = r; on = true; document.body.classList.add('dive'); if (typeof setZoom === 'function') setZoom(HUD.zoom(false), true); watch(); if (away?.gold) awayBox(away);
     if (!run) { FXUI.attach(R); PMAP.hide(); return guild(); }
-    CRAWL.policy = { ...D.POL, horde: D.horde, routeWin, slots: (Z, ps) => D.depForm(S, ps, Z), deploy: depWin, wantRest: st => D.wantCamp(S, st), chest: k => chestShow(k), busy: () => !!$('dv-card') || !!$('dv-ev') || !!$('dv-fork') || gateBusy(), event: (st, sc) => D.evDecide(S, st, sc), eventWin: (st, sc, pick) => evAuto(st, sc, pick), wait: () => 1500 / spd(), end: finish, note };
+    CRAWL.policy = { ...D.POL, horde: D.horde, routeWin, slots: (Z, ps) => D.depForm(S, ps, Z), deploy: depWin, wantRest: st => D.wantCamp(S, st), chest: k => chestShow(k), busy: () => !!$('dv-card') || !!$('dv-ev') || !!$('dv-fork') || gateBusy(), event: (st, sc) => D.evDecide(S, st, sc), eventWin: (st, sc, pick) => evAuto(st, sc, pick), wait: () => 1500 / spd(), end: finish, note, lead: () => S.roster[D.lead(S)]?.m?.uid ?? null, man: { get: () => !!S.man, set: v => { S.man = !!v; put(S); } } }; // lead · man: 직접 조종 (fight.js startRT)
     PMAP.view = st => D.drawState(S, st); // 원정 중 지도 = 지도 기억 + 이번 판
     PMAP.render = (box, st, big) => { if (!box) return; box.querySelector('#pmap')?.style.setProperty('display', 'none'); let w = box.querySelector('.dvpmw'); if (!w) { w = document.createElement('div'); w.className = 'dvpmw'; box.append(w); const t = document.createElement('b'); t.className = 'dvpm-t'; box.append(t); }
       const V = D.drawState(S, st), ex = D.explored(S, st.floor); box.querySelector('.dvpm-t').textContent = `${RUN.zone(st.floor).n} · ${st.floor}층${ex ? ` · 탐사 ${ex[0]}/${ex[1]}` : ''}`; // 큰 지도 머리는 칸 밖(위)에 따로
@@ -132,6 +132,7 @@ const DIVEUI = (() => {
       const b = ev.target.closest('button'); if (!b || b.disabled) return; const ds = b.dataset, full = D.team(S).length >= D.seats(S);
       if (ds.in) { inC = ds.in; if (S.roster[inC] && !D.team(S).includes(inC) && !full) D.toggle(S, inC); put(S); return guild(); } // 누르면 파티에 (자리가 차 있으면 정보만)
       if (ds.sel) { inC = ds.sel; return guild(); }
+      if (ds.lead) { S.lead = ds.lead; put(S); return guild(); } // 직접 조종할 영웅 (왕관 — 전투에서 명령을 받는다)
       if (ds.add || ds.out) { D.toggle(S, ds.add || ds.out); put(S); return guild(); }
       if (ds.view != null) { try { localStorage.setItem('inc.view', viewTop() ? 'iso' : 'top'); } catch (e) { /* 기억 못 해도 */ } location.href = location.pathname + KEEPQ; return; } // 시점 (탑뷰 시험) — 다시 열어 그림을 바꾼다
       if (ds.hero) return hero(ds.hero);

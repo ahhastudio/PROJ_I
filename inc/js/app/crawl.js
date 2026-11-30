@@ -67,8 +67,8 @@ const CRAWL = (() => {
   }
   function onTap(ev) {
     if (HUD.closeSheet()) return; // 캐릭터 시트가 열려 있으면 바닥을 누르면 닫는다
+    if (FIGHT.on) return FIGHT.tap(ev); // 직접 조종 (원정의 실시간 전투 · 옛 멈춤식 G.Ctrl)
     if (POL) return; // 원정: 누르기 걷기 없음 — 방은 문을 골라 옮긴다 (끌기는 배치 때만 — dive_ui.js)
-    if (FIGHT.on) return FIGHT.tap(ev); // 멈춤식 직접 조종 (G.Ctrl)
     if (cutscene || FIGHT.on || PREPUI.active || REWARDUI.active || CHECKUI.active || $('crawlscene') || $('dicepick') || SIDE.busy || st.done) return;
     const [tx, ty] = tileAtScreen(ev.clientX, ev.clientY); moveTo(tx, ty);
   }
@@ -327,7 +327,7 @@ const CRAWL = (() => {
   function startFight(n, mod) {
     clearMarks(); closeSign(); syncToG();
     G.Encounter.spawnRoom(R, st.map._lay.room[n.id].cells.map(FL.tile), horde(n), lead(), { boss: n.type === 'boss', spots: st.map._lay.room[n.id].spawns }).forEach(wvMark); // spots: 손으로 짠 방의 몬스터 자리
-    FIGHT.start(R, { n, mod, log: (t, k) => { st.log.push(k ? { t, k } : { t }); say(); }, purse, done: fightDone, quiet: !!POL, calm: !!POL, rt: !!POL }); // rt: 원정은 실시간 루프 (G.Battle — fight.js startRT)
+    FIGHT.start(R, { n, mod, log: (t, k) => { st.log.push(k ? { t, k } : { t }); say(); }, purse, done: fightDone, quiet: !!POL, calm: !!POL, rt: !!POL, lead: POL?.lead?.() ?? null, man: POL?.man || null }); // rt: 원정은 실시간 루프 (G.Battle — fight.js startRT) · lead: 직접 조종할 영웅(uid) · man: 그 영웅 스킬의 수동 { get(), set(v) } (저장에 남는다)
     st.log.push({ t: `${n.g.label} — 전투가 시작된다.` }); say();
   }
   // ── 문 열기 (설계 5-11): 아직 안 가 본, 적이 있는 방으로 가는 열린 길 · 잠긴 문 · 못 찾은 함정 길 (어두운 길은 안내 표지 그대로) — 문 앞에 서면 저절로 연다 ──
@@ -385,7 +385,7 @@ const CRAWL = (() => {
     R.dvDark = st.roomDark === st.at; if (R.dvDark) st.log.push({ t: '어둠 속 전투', k: 'dv' }); // 어두운 방을 빛 없이: 엔진 어둠 (G.Dive가 빛을 끈다)
     const d = dep; // 소음 증원은 원정에서 뺐다 (2026-11-27 사용자: 「소음은 빼는걸로 · 해당 방 전투에서 선공 뺏기는 정도로」 — 부수면 안쪽이 알아채는 것만 남는다). 옛 게임(doorFight)은 그대로
     const go = () => { if (FIGHT.on || dep !== d) return; form = null; dep = null; for (const [p, [x, y]] of d.slots) if (!p.dead) { p.x = x; p.y = y; } G.Tactics.snap(R);
-      FIGHT.start(R, { n, mod: {}, log: (t, k) => { st.log.push(k ? { t, k } : { t }); say(); }, purse, done: fightDone, quiet: true, calm: true, rt: true }); // 실시간 루프 (G.Battle — fight.js startRT). k = 'bt': 전투 로그 한 줄
+      FIGHT.start(R, { n, mod: {}, log: (t, k) => { st.log.push(k ? { t, k } : { t }); say(); }, purse, done: fightDone, quiet: true, calm: true, rt: true, lead: POL?.lead?.() ?? null, man: POL?.man || null }); // 실시간 루프 (G.Battle — fight.js startRT). k = 'bt': 전투 로그 한 줄
       st.log.push({ t: `${n.g.label} — 전투가 시작된다.` }); say(); };
     if (R.nextFirst !== 'foes' && POL.deploy?.(d.Z, d.slots, go)) return; // 적 선공이면 배치 없이
     go();

@@ -33,7 +33,7 @@
 //   · G.Dnd.onHit · G.Res.concHit · G.Fantasy.hurt · react · G.Foe.thorn — 쪼갠 휘두름의 결정타 규칙 / 보조 손 공격 스킬(fs_twf)은 이 루프에서 스킬로 쓰지 않는다 (감싼 것은 맨 아래)
 //   · 원정의 죽음 규칙(부상 · 후퇴 · 내보내기 · 승계 없음 — 몸은 파티에 남는다 · 전투 끝에 누워 있으면 죽은 몸)은 js/game/dive.js hook()이 옛 함수를 감싸 정한다. 이 루프는 그 위에서 돈다
 //   · legacy/turn.js의 순수 함수(표적 · 사거리 · 이동력 · 선제권 · 몬스터 한 타 · 기회 공격)와 fantasy.js allyAttack0의 한 타 몫은 옮겨 왔다 — 턴 엔진을 걷어낼 때 원본이 사라진다
-// 화면에는 G.Feed 사건으로 알린다 (숫자 · id만): fight{on, first} · fightEnd{win, t} · move{id, x, y, tx, ty, v} · halt{id, x, y, dur} · swing{id, tg, wind, ranged} · hit{id, tg, nat, hit, crit, dmg, kill, oa} · cast{id, sk, lock} · down{id, by} · up{id} · dead{id}
+// 화면에는 G.Feed 사건으로 알린다 (숫자 · id만): fight{on, first} · fightEnd{win, t} · move{id, x, y, tx, ty, v} · halt{id, x, y, dur} · swing{id, tg, wind, ranged} · hit{id, tg, nat, hit, crit, dmg, kill, oa} · cast{id, sk, lock} · deny{id, sk} (명령한 스킬을 못 썼다 — 직접 조종) · down{id, by} · up{id} · dead{id}
 //   move = 지나갈 점 (tx, ty)를 향해 걷기 시작했다 (지금 자리 x, y · 빠르기 v칸/초 — 점이 바뀔 때마다) · halt = 섰다 (dur = 걸은 초). 비켜 돌 때는 점을 벗어나 걸으므로 그리는 쪽은 틱마다 몸(e.x · e.y)을 읽어도 된다
 //   규칙이 가진 시간(모으기 · 시전)은 사건에 초로 실린다. 규칙은 화면을 기다리지 않는다. hit의 oa = 기회 공격 (모으기 없이 바로 나온다)
 G.Battle = (() => {
@@ -378,18 +378,99 @@ G.Battle = (() => {
   //   옛 치유 스킬은 서 있는 동료 가운데 가장 다친 사람을 고른다 (G.Skill.H.lowest) — 쓰러진 동료를 잠깐 체력 0으로 서 있는 것처럼 두고 그 스킬을 그대로 돌린다. 체력이 올랐으면 일어난다 (G.Story.wake). 쓴 스킬의 열쇠를 돌려준다
   //   (전에는 클레릭 직업만, 사거리 없이, 따로 도는 쿨타임 'cure'로 일으켰다 — story.js aid의 앞 절반. 그 길은 이 루프에서 안 탄다: pulse)
   const heals = e => G.Guild.active(e.merc).filter(k => G.Skill.SK[k]?.heal && G.Skill.SK[k].run);
+  // 치유 스킬 k를 동료 d에게 (일으키기 · 직접 조종의 아군 지정이 같이 쓴다): d를 잠깐 체력 0으로 두어 옛 스킬의 「가장 다친 동료」가 d가 되게 한다 — 누운 몸은 오른 체력으로 일어나고, 서 있던 몸은 원래 체력 + 얻은 몫. 썼으면 true
+  function aid(f, rt, e, k, d) {
+    const S = G.Skill.SK[k], r = G.D.SK_RANGE[k], down = d.dead, hp0 = d.hp;
+    const x = { f, rt, c: e, reach: r, base: S.base, seen: seenBy(rt, e), slot: S.res?.slot ? G.Res.castLevel(e.merc, S.res) : 0 }, by0 = DN.actor, fx0 = rt.fx ? rt.fx.length : 0; let ran = false;
+    d.dead = false; d.hp = 0; DN.actor = e;
+    try { ran = S.run(e, x) !== false; } finally { DN.actor = by0; if (!down) d.hp = Math.min(d.max, hp0 + Math.max(0, d.hp)); else if (d.hp > 0) G.Story.wake(f, rt, d, d.hp); else d.dead = true; }
+    if (!ran) return false;
+    G.Res.pay(e.merc, k, S.res); G.Skill.cdStart(rt, e, k); if (!G.quiet) G.SkillFx.cast(rt, e, k, x.seen, fx0);
+    return true;
+  }
   function raise(f, rt, e) {
     for (const k of heals(e)) {
       const S = G.Skill.SK[k], r = G.D.SK_RANGE[k]; if (G.Skill.cdLeft(rt, e, k) > 0 || !G.Res.can(e.merc, k, S.res) || (S.conc && e.concK)) continue;
       const d = rt.party.find(p => p !== e && p.dead && (p.dying || p.stable) && !p.noHeal && (r == null || Math.hypot(p.x - e.x, p.y - e.y) <= r)); if (!d) continue;
-      const x = { f, rt, c: e, reach: r, base: S.base, seen: seenBy(rt, e), slot: S.res?.slot ? G.Res.castLevel(e.merc, S.res) : 0 }, by0 = DN.actor, fx0 = rt.fx ? rt.fx.length : 0; let ran = false;
-      d.dead = false; d.hp = 0; DN.actor = e;
-      try { ran = S.run(e, x) !== false; } finally { DN.actor = by0; if (d.hp > 0) G.Story.wake(f, rt, d, d.hp); else d.dead = true; }
-      if (!ran) continue;
-      G.Res.pay(e.merc, k, S.res); G.Skill.cdStart(rt, e, k); if (!G.quiet) G.SkillFx.cast(rt, e, k, x.seen, fx0);
-      return k;
+      if (aid(f, rt, e, k, d)) return k;
     }
     return null;
+  }
+
+  // ── 직접 조종 (5단계, 2026-11-30 — 사용자: 「캐릭터 하나만 조작가능하게」 · 지점을 찍어 이동 · 범위 스킬을 원하는 지점에): 파티 중 한 명(bt.lead — 영웅 id)에게 명령을 넣는다. 명령이 없으면 AI 그대로.
+  //   u.cmd = { k: 'move', x, y, n 길을 다시 찾은 수 } 그 점까지 걷는다 (벽 너머면 칸 길 찾기 · 막히면 몸을 피하는 길) → 닿으면 'hold'
+  //         · { k: 'hold', t 끝나는 시각 } 그 자리에 서서 닿는 적만 기본 공격 (쫓아가지 않는다) — HOLD초 뒤 AI로
+  //         · { k: 'atk', tg } 그 적에게 다가가 기본 공격 — 죽으면 AI로
+  //         · { k: 'sk', sk, tg?, x?, y?, n, was } 스킬 하나 — 사거리 밖이면 다가가서, 닿으면 다음 경계에 쓴다 (스킬 간격 SK_GAP을 기다리지 않는다). 쓴 뒤(못 썼어도) 앞의 명령(was)으로
+  //   bt.man = 수동: 조종 영웅의 스킬은 명령으로만 (AI가 그 영웅의 스킬 · 일으키기를 쓰지 않는다). 아니면 AI도 쓰고 명령도 받는다
+  //   표적 종류 (need): 'foe' 적 하나 · 'ally' 동료 하나 (치유) · 'pt' 지점 (범위 — 옛 스킬의 겨누기 AREA.aim을 그 지점으로: 맨 아래 감싼 것) · null 표적 없이
+  const HOLD = 5, AREA_D = /반경 (\d+)칸|(\d+)칸 범위/;
+  let aimAt = null; // 지금 쓰는 범위 스킬을 겨눌 지점 (명령으로 쓰는 동안만)
+  const ai = (bt, e) => !(bt.man && e.bid === bt.lead); // AI가 이 영웅의 스킬을 쓰나
+  function need(e, k) {
+    const S = G.Skill.SK[k], d = G.D.MSKILLS[k]?.d || '', E = G.SkillEff_at?.(k, e.merc.cls, e.merc.lv) || {};
+    if (S.heal) return 'ally';
+    if (AREA_D.test(d) || /일직선/.test(d)) return 'pt';
+    if (G.D.SK_RANGE[k] === 0 || /곁 \d+칸/.test(d)) return null;
+    if (E.dmg || E.cond || E.wpn || (E.buf || []).some(b => b.to === 'foe')) return 'foe';
+    return !(E.buf || []).length && !E.thp && /피해|무기 공격/.test(d) ? 'foe' : null; // 동료 · 자신에게 거는 것(축복 · 분노 …)은 표적 없이
+  }
+  const areaR = k => { const m = AREA_D.exec(G.D.MSKILLS[k]?.d || ''); return m ? +(m[1] || m[2]) : 1; };
+  const upright = (rt, o) => (o.kind === 'mon' ? !gone(rt, o) && o.hp > 0 : !o.dead || o.dying || o.stable);
+  // 그 점(실수)까지의 지나갈 점: 칸 길 찾기(몸을 피하려면 around) — 그 칸에 닿는 길이면 끝에 그 점을 붙인다. 길이 없으면 null
+  function route(rt, bt, e, u, x, y) {
+    const X = Math.round(x), Y = Math.round(y), at = (a, b) => a === X && b === Y, [sx, sy] = TA.cellOf(e);
+    if (at(sx, sy)) return [[x, y]];
+    const p = u.blk > bt.t ? around(rt, e, { x: X, y: Y }, at) : TA.plan(rt, e, { x: X, y: Y }, FAR, at);
+    if (!p.length) return null;
+    const pts = p.map(c => [c.x, c.y]), end = p[p.length - 1]; if (at(end.x, end.y)) pts[pts.length - 1] = [x, y];
+    return pts;
+  }
+  // 스킬 명령의 표적 자리 · 사거리 안인가
+  const skAt = c => { const tg = c.tg != null ? BODY.get(c.tg) : null; return tg ? [tg.x, tg.y] : c.x != null ? [c.x, c.y] : null; };
+  const skNear = (rt, e, c) => { const p = skAt(c), r = G.D.SK_RANGE[c.sk]; return !p || r == null || !c.need || Math.hypot(p[0] - e.x, p[1] - e.y) <= Math.max(r, MELEE_R); }; // 옛 스킬의 사거리 재기(G.Opt.inReach)와 같이 가운데끼리
+  // 명령으로 스킬을 쓴다: 옛 스킬 틀(G.Skill.tick)에 그 스킬만 쓰는 계획을 주고, 표적을 고른 적 하나(범위면 그 지점 둘레의 적)로 좁힌다. 쓴 스킬이 그것이면 true
+  function useSk(f, rt, e, c) {
+    const k = c.sk, S = G.Skill.SK[k], tg = c.tg != null ? BODY.get(c.tg) : null;
+    if (c.need === 'ally') return aid(f, rt, e, k, tg || e);
+    const p = skAt(c); let seen = seenBy(rt, e);
+    if (c.need === 'foe' && tg) seen = [tg];
+    if (c.need === 'pt' && p) { aimAt = { x: p[0], y: p[1] }; seen = seen.filter(o => Math.hypot(o.x - p[0], o.y - p[1]) <= areaR(k) + 1); }
+    e.plan = { turn: G.Turn.no(), action: S.bonus ? null : k, bonus: S.bonus ? k : null, slotOk: true, swap: S.conc ? k : null }; e.slotUsed = false; e.lastBonus = null; e.lastSk = null;
+    e.freeDone = S.free ? Object.fromEntries(G.Guild.active(e.merc).filter(q => q !== k).map(q => [q, 1])) : null; // 자유 스킬은 계획이 거르지 않는다 — 다른 자유 스킬은 쓴 것으로
+    // 지점 스킬: 사거리는 지점으로 쟀다 — 옛 틀이 둘레의 적을 사거리로 다시 거르지 않게, AI의 「쓸 만한가」(적 둘 이상 …) 대신 지점 둘레에 적이 있으면 쓰게 그동안만
+    const R = G.D.SK_RANGE, r0 = R[k], w0 = S.when, pt = c.need === 'pt' && !!p; if (pt) { R[k] = null; S.when = (a, x) => x.seen.length > 0; }
+    try { G.Skill.tick(f, rt, e, 0, seen, S.free ? 'free' : S.bonus ? 2 : undefined); } finally { aimAt = null; e.plan = null; if (pt) { R[k] = r0; S.when = w0; } }
+    return S.free ? !!e.freeDone?.[k] : S.bonus ? e.lastBonus === k : e.lastSk === k;
+  }
+  // 조종 영웅의 경계 (decide 대신 — 명령이 있을 때)
+  function obey(f, rt, bt, e, u) {
+    const c = u.cmd;
+    if (c.k === 'sk') {
+      const back = () => { u.cmd = c.was || null; if (u.cmd?.k === 'move') u.cmd.n = 0; }, no = () => { say({ k: 'deny', id: e.bid, sk: c.sk }); back(); };
+      const tg = c.tg != null ? BODY.get(c.tg) : null, S = G.Skill.SK[c.sk];
+      if ((c.tg != null && (!tg || !upright(rt, tg))) || G.Skill.cdLeft(rt, e, c.sk) > 0 || !G.Res.can(e.merc, c.sk, S.res)) return no();
+      if (!skNear(rt, e, c)) { const p = skAt(c), path = c.n++ < 4 && moveOf(e) > 0 ? route(rt, bt, e, u, p[0], p[1]) : null; if (!path) return no(); go(rt, bt, e, u, path, false, false); return walk(f, rt, bt, e, u); } // 사거리 밖: 다가간다 (unit이 사거리에 들면 세운다)
+      if (!useSk(f, rt, e, c)) return no();
+      loose = true; e.acted = true; u.sk = Math.max(u.sk, TUNE.SK_GAP); hold(u, TUNE.CAST); say({ k: 'cast', id: e.bid, sk: c.sk, lock: TUNE.CAST });
+      return back();
+    }
+    if (c.k === 'move') {
+      if (Math.hypot(c.x - e.x, c.y - e.y) > ARRIVE * 4 && c.n < 4) { const path = moveOf(e) > 0 ? route(rt, bt, e, u, c.x, c.y) : null; c.n++; if (path) { go(rt, bt, e, u, path, false, false); return walk(f, rt, bt, e, u); } }
+      u.cmd = { k: 'hold', t: bt.t + HOLD }; return;
+    }
+    const tg = c.k === 'atk' ? BODY.get(c.tg) : null;
+    if ((c.k === 'hold' && bt.t >= c.t) || (c.k === 'atk' && (!tg || !upright(rt, tg)))) { u.cmd = null; return decide(f, rt, bt, e, u); } // 명령이 풀렸다: AI로
+    if (ai(bt, e) && u.sk <= EPS) { const k = cast(f, rt, e); u.sk = k ? TUNE.SK_GAP : TUNE.SK_RETRY; if (k) { e.acted = true; hold(u, TUNE.CAST); say({ k: 'cast', id: e.bid, sk: k, lock: TUNE.CAST }); return; } }
+    if (tg) { // 적 지정: 닿으면 치고 · 아니면 다가간다
+      u.tg = c.tg;
+      if (canHit(rt.map, e, e.x, e.y, tg)) return fire(f, rt, bt, e, u, tg);
+      if (!approach(f, rt, bt, e, u, tg)) hold(u, TUNE.IDLE); return;
+    }
+    // 지키기: 그 자리에서 닿는 적만 (치던 적이 닿으면 그대로)
+    const cur = BODY.get(u.tg), at = cur && cur.kind === 'mon' && upright(rt, cur) && canHit(rt.map, e, e.x, e.y, cur) ? cur : foes(rt).find(o => !o.down && canHit(rt.map, e, e.x, e.y, o)) || foes(rt).find(o => canHit(rt.map, e, e.x, e.y, o));
+    if (!at) return hold(u, TUNE.IDLE);
+    u.tg = idOf(bt, at); if (u.atk <= EPS) fire(f, rt, bt, e, u, at, false);
   }
 
   // ── 맥박 (유닛마다 ROUND에 한 번 · 첫 맥박은 선제권이 정한다) ──
@@ -427,7 +508,7 @@ G.Battle = (() => {
   // ── 유닛 하나의 한 틱 ──
   // 경계 (굳음이 풀린 틱): 스킬 → 표적 → 자리 옮기기 → 닿으면 휘두름 · 안 닿으면 한 걸음. 표적 · 스킬 AI · 길 찾기는 여기서만 부른다
   function decide(f, rt, bt, e, u) {
-    if (e.merc && u.sk <= EPS) { const k = cast(f, rt, e); u.sk = k ? TUNE.SK_GAP : TUNE.SK_RETRY; if (k) { e.acted = true; hold(u, TUNE.CAST); say({ k: 'cast', id: e.bid, sk: k, lock: TUNE.CAST }); return; } }
+    if (e.merc && u.sk <= EPS && ai(bt, e)) { const k = cast(f, rt, e); u.sk = k ? TUNE.SK_GAP : TUNE.SK_RETRY; if (k) { e.acted = true; hold(u, TUNE.CAST); say({ k: 'cast', id: e.bid, sk: k, lock: TUNE.CAST }); return; } }
     const tg = target(rt, e); u.tg = tg ? idOf(bt, tg) : null; e.longNow = false;
     if (!tg || u.shy) return hold(u, TUNE.IDLE);
     if (shift(f, rt, bt, e, u, tg)) return;
@@ -442,7 +523,11 @@ G.Battle = (() => {
       if (!at) return hold(u, TUNE.IDLE);
       u.tg = idOf(bt, at);
     }
-    if (u.atk > EPS) { const p = snug(rt, e, at); if (p) { go(rt, bt, e, u, [p], false, 2); walk(f, rt, bt, e, u); } return; } // 닿아 있다: 공격 시계가 찰 때까지 그 자리에서 기다린다 (unit이 거리만 잰다) — 그사이 몸을 붙인다 (u.go = 2)
+    fire(f, rt, bt, e, u, at);
+  }
+  // 닿는 적 at을 친다 (u.tg = at). 공격 시계가 아직이면 기다리며 몸을 붙인다 (stick = false면 붙이지 않는다 — 지키는 조종 영웅)
+  function fire(f, rt, bt, e, u, at, stick = true) {
+    if (u.atk > EPS) { const p = stick && snug(rt, e, at); if (p) { go(rt, bt, e, u, [p], false, 2); walk(f, rt, bt, e, u); } return; } // 닿아 있다: 공격 시계가 찰 때까지 그 자리에서 기다린다 (unit이 거리만 잰다) — 그사이 몸을 붙인다 (u.go = 2)
     if (u.steps >= 1) { e.walked = Math.floor(u.steps); u.rush = split(e); } u.steps = 0; // 돌진 (몬스터의 조건부 추가 피해 · 넘어뜨리기): 걸어와 치는 SRD 공격 한 번 몫의 휘두름 동안
     u.atk = period(e, at) + rem(u.atk); u.wind = u.tg; u.n++; e.acted = true; hold(u, TUNE.WIND);
     say({ k: 'swing', id: e.bid, tg: u.tg, wind: TUNE.WIND, ranged: reach(e, at) >= 2 });
@@ -450,7 +535,7 @@ G.Battle = (() => {
   // 누운 영웅 (체력 0): 걸음 · 휘두름 · 스킬 시계는 멈추고 맥박만 돈다 — 죽어 가는 동안(e.dying) 맥박마다 사망 내성 하나 (옛 엔진의 「쓰러진 사람의 차례」 story.js deathSave 그대로: 셋 실패 = 죽음 · 셋 성공 = 안정 · 20 = 체력 1로 일어난다).
   //   안정됐거나 죽은 몸은 굴리지 않는다. 일으키는 것은 서 있는 동료의 맥박이다 (pulse의 돌보기 · 물약)
   function lie(f, rt, e, u) {
-    u.wind = u.path = null; u.down = true;
+    u.wind = u.path = u.cmd = null; u.down = true; // 조종 영웅이 누우면 명령도 풀린다 (일어나면 AI로)
     if (!e.dying) return;
     rt.turn.cur = e;
     if (u.pulse <= EPS) { u.pulse += TUNE.ROUND; G.Story.deathSave(f, rt, e); }
@@ -472,14 +557,15 @@ G.Battle = (() => {
         if (tg && !gone(rt, tg) && !tg.dead && lands(rt, e, tg)) strike(f, rt, bt, e, tg, u); else { u.atk = 0; e.longNow = false; }
       }
       if (u.path && !gone(rt, e) && !e.dead) { // 걷는 중: 다가가던 표적이 사거리에 들면 그 자리에 선다 · STUCK초 동안 나아가지 못하면 길을 버리고 BLK초 동안 몸을 피하는 길로
-        const tg = u.go ? BODY.get(u.tg) : null, near = () => !!tg && !gone(rt, tg) && !tg.dead && canHit(rt.map, e, e.x, e.y, tg) && (u.go !== 2 || apart(e, tg) <= TOUCH * 1.5); // 몸 붙이기(u.go = 2)는 틈이 TOUCH가 되면 선다
+        const tg = u.go ? BODY.get(u.tg) : null, near = () => (u.cmd?.k === 'sk' ? skNear(rt, e, u.cmd) : !!tg && !gone(rt, tg) && !tg.dead && canHit(rt.map, e, e.x, e.y, tg) && (u.go !== 2 || apart(e, tg) <= TOUCH * 1.5)); // 몸 붙이기(u.go = 2)는 틈이 TOUCH가 되면 선다 · 스킬 명령은 사거리에 들면
         if (near()) u.path = null; else { walk(f, rt, bt, e, u); if (u.path && near()) u.path = null; }
         if (u.path && u.stk > STUCK) { u.path = null; u.blk = bt.t + BLK; }
       }
       if (!gone(rt, e) && !e.dead && !u.path) {
         // 표적이 그대로 닿아 있고 공격 · 스킬 시계가 아직이면 할 일이 없다 (거리만 잰다 — 표적을 다시 고르지 않는다)
-        const tg = u.atk > EPS && (!e.merc || u.sk > EPS) ? BODY.get(u.tg) : null;
-        if (!(tg && !gone(rt, tg) && !tg.dead && DN.gap(e, tg) <= reach(e, tg) && !snug(rt, e, tg))) decide(f, rt, bt, e, u); // 붙일 틈이 남았으면 decide가 붙인다
+        const tg = u.atk > EPS && (!e.merc || u.sk > EPS || !ai(bt, e)) ? BODY.get(u.tg) : null;
+        if (u.cmd) obey(f, rt, bt, e, u); // 조종 영웅의 명령
+        else if (!(tg && !gone(rt, tg) && !tg.dead && DN.gap(e, tg) <= reach(e, tg) && !snug(rt, e, tg))) decide(f, rt, bt, e, u); // 붙일 틈이 남았으면 decide가 붙인다
       }
     }
     u.atk -= dt; u.sk -= dt; u.lock -= dt; // 시계는 틱 끝에 준다: 이 틱에 정한 0.3초는 여섯 틱 뒤에 다한다
@@ -494,7 +580,7 @@ G.Battle = (() => {
       if (BODY.get(e.bid) === e && bt.u[e.bid]) continue;
       const k = late(f, e), d = !bt.n && bt.first && (e.kind === 'mon') === (bt.first === 'party') ? TUNE.ROUND / 2 : 0;
       bt.ids.push(idOf(bt, e)); e.acted = false; e.walked = 0; e.longNow = false; if (d) e.reacted = true;
-      bt.u[e.bid] = { atk: d + k * period(e), sk: d + k * TUNE.SK_GAP, pulse: d + k * TUNE.ROUND, react: d || TUNE.ROUND / TUNE.S, oa: d, mv: 0, lock: 0, wind: null, tg: null, n: 0, path: null, safe: false, go: false, stk: 0, blk: 0, side: 1, wt: -1, w0: null, steps: 0, rush: 0, swap: false, shy: false, down: false };
+      bt.u[e.bid] = { atk: d + k * period(e), sk: d + k * TUNE.SK_GAP, pulse: d + k * TUNE.ROUND, react: d || TUNE.ROUND / TUNE.S, oa: d, mv: 0, lock: 0, wind: null, tg: null, n: 0, path: null, safe: false, go: false, stk: 0, blk: 0, side: 1, wt: -1, w0: null, steps: 0, rush: 0, swap: false, shy: false, down: false, cmd: null };
       if (!bt.n && e.merc && F.sk(e, 'sr_reflex')) DN.buff(e, 'reflex', G.Res_ROUND, { aspd: 1 }); // 도둑의 반사신경 (SRD: 첫 라운드에 차례 둘): 첫 ROUND 동안 휘두름이 두 배 빠르다
       if (e.kind === 'mon') { G.Story.heat(f, [e]); G.Lore.meet(f, rt, [e]); } // 늘어난 적의 값 · 처음 보는 몬스터 알아보기 (옛 roster)
     }
@@ -537,12 +623,13 @@ G.Battle = (() => {
   const B = {
     TUNE, RAD, wSpd, aspd, period, moveOf, rad, part: 0,
     K: boss => (G.Dive?.TUNE.RT ? TUNE.K * (boss ? TUNE.K_BOSS : 1) : 1), // 지금 걸리는 체력 배율 (boss = 우두머리의 것): 원정이 실시간으로 돌 때만 (G.Dive.TUNE.RT — 화면이 옛 턴 엔진으로 도는 동안은 1)
-    // 전투 시작: 싸울 상대(aggro)는 이미 방에 서 있다. opt.rng = 이 루프가 직접 굴리는 난수 (없으면 Math.random)
+    // 전투 시작: 싸울 상대(aggro)는 이미 방에 서 있다. opt.rng = 이 루프가 직접 굴리는 난수 (없으면 Math.random) · opt.lead = 직접 조종할 영웅(용병 uid — 파티에 없으면 아무도) · opt.man = 그 영웅의 스킬은 명령으로만
     begin(f, rt, opt = {}) {
       RNG = opt.rng || Math.random; BODY.clear();
       G.Story.clearWalk(rt);
       const first = foes(rt).some(o => o.stop > 0) ? 'party' : rt.nextFirst || null; rt.nextFirst = null; // 첫 선공 (잠든 무리 · 매복 · 어둠): 'party'면 적이, 'foes'면 우리가 기습당했다
-      const bt = rt.bt = { t: 0, n: 0, acc: 0, round: 1, no0: G.Turn.no() + 1, first, downs: 0, seq: 0, leg: TUNE.ROUND / TUNE.S + (first === 'party' ? TUNE.ROUND / 2 : 0), ids: [], u: {} };
+      const lead = rt.party.some(p => p.merc && p.merc.uid === opt.lead) ? opt.lead : null;
+      const bt = rt.bt = { t: 0, n: 0, acc: 0, round: 1, no0: G.Turn.no() + 1, first, downs: 0, seq: 0, leg: TUNE.ROUND / TUNE.S + (first === 'party' ? TUNE.ROUND / 2 : 0), ids: [], u: {}, lead, man: !!opt.man };
       rt.turn = { map: rt.map, round: 1, cur: null, order: [], i: -1, first, low: 1, downs: 0 };
       G.Turn.turnNo = bt.no0;
       for (const o of rt.party.concat(rt.mons)) { o.reacted = false; o.fateUsed = false; }
@@ -552,6 +639,32 @@ G.Battle = (() => {
     },
     // 규칙 시간으로 dt초 앞으로 (배속은 부르는 쪽이 곱한다). 고정 틱으로 끊어 돌리고 덜 돌린 몫은 모아 둔다. 아직 싸우는 중이면 true
     step(f, rt, dt) { const bt = rt.bt; if (!bt) return false; for (bt.acc += dt; bt.acc > TUNE.TICK - EPS && rt.bt === bt; bt.acc -= TUNE.TICK) tick(f, rt, bt); return rt.bt === bt; },
+    // ── 직접 조종 (화면이 부른다 — 위 「직접 조종」) ──
+    lead: rt => (rt.bt ? BODY.get(rt.bt.lead) || null : null), // 조종 영웅의 몸 (없으면 null)
+    manual(rt, on) { if (rt.bt) rt.bt.man = !!on; },
+    // 명령: { move: {x, y} } · { atk: 적 id } · { sk, tg?: 몸 id, at?: {x, y} } · { auto: true } 명령을 풀고 AI로. 돌려주는 것 { ok, why? } — 쿨타임 · 누움 · 표적이 맞지 않으면 거절
+    order(f, rt, c) {
+      const bt = rt.bt, e = B.lead(rt), u = e && bt.u[e.bid], no = why => ({ ok: false, why }); if (!u || gone(rt, e) || e.dead) return no('down');
+      if (c.auto) { u.cmd = null; return { ok: true }; }
+      if (c.move) { const { x, y } = c.move; if (!GR.pass(rt.map, Math.round(x), Math.round(y))) return no('wall'); u.cmd = { k: 'move', x, y, n: 0 }; u.path = null; return { ok: true }; }
+      if (c.atk != null) { const tg = BODY.get(c.atk); if (!tg || tg.kind !== 'mon' || !upright(rt, tg)) return no('target'); u.cmd = { k: 'atk', tg: c.atk }; u.path = null; return { ok: true }; }
+      const k = c.sk, S = G.Skill.SK[k]; if (!S?.run || S.rider || !G.Guild.active(e.merc).includes(k)) return no('skill');
+      if (G.Skill.cdLeft(rt, e, k) > 0 || !G.Res.can(e.merc, k, S.res)) return no('cd');
+      const nd = need(e, k), tg = c.tg != null ? BODY.get(c.tg) : null;
+      if (nd === 'foe' && !(tg && tg.kind === 'mon' && upright(rt, tg))) return no('target');
+      if (nd === 'ally' && tg && !(rt.party.includes(tg) && upright(rt, tg))) return no('target');
+      if (nd === 'pt' && !c.at && !(tg && upright(rt, tg))) return no('target');
+      const was = u.cmd?.k === 'sk' ? u.cmd.was : u.cmd;
+      u.cmd = { k: 'sk', sk: k, need: nd, tg: nd && tg ? c.tg : null, x: nd === 'pt' && !tg ? c.at.x : null, y: nd === 'pt' && !tg ? c.at.y : null, n: 0, was }; u.path = null;
+      return { ok: true };
+    },
+    // 화면이 그릴 것: 조종 영웅의 스킬 칸 { k, need, r 범위 반경, rng 사거리, cd 남은 초, full 쿨타임 초, ok 지금 쓸 수 있나 } · 지금 명령
+    skills(rt) {
+      const e = B.lead(rt); if (!e) return [];
+      return G.Builds.slots(e.merc).filter(k => k && G.Skill.SK[k]?.run && !G.Skill.SK[k].rider && G.Guild.active(e.merc).includes(k)).map(k => { const nd = need(e, k), cd = G.Res.cdLeftOf ? G.Res.cdLeftOf(e.merc, k) : G.Skill.cdLeft(rt, e, k);
+        return { k, need: nd, r: nd === 'pt' ? areaR(k) : 0, rng: G.D.SK_RANGE[k] ?? null, cd: cd * TUNE.ROUND, full: (G.Res.cdOf ? G.Res.cdOf(k) : G.Skill.SK[k].cd || 0) * TUNE.ROUND, ok: !e.dead && G.Skill.cdLeft(rt, e, k) <= 0 && G.Res.can(e.merc, k, G.Skill.SK[k].res) }; });
+    },
+    cmd: rt => { const e = B.lead(rt), c = e && rt.bt.u[e.bid]?.cmd; return c ? { k: c.k, x: c.x ?? null, y: c.y ?? null, tg: c.tg ?? null, sk: c.sk || null } : null; },
   };
   // 쓰러짐 · 죽음 (3단계): 옛 함수 그대로 — 쓰러지면 죽어 가는 상태(p.dying)가 서고(story.js onDown), 사망 내성 실패 셋이면 죽는다(die). 이 루프는 그것을 사건으로 알린다 (down · dead — 일어남 up은 unit이).
   //   묻기 · 후퇴 · 전멸의 몰아 굴림 · 내보내기는 원정이 끈다 (js/game/dive.js hook). 소생(G.Skill.revivify)으로 살아났으면 dead는 안 나간다
@@ -575,6 +688,8 @@ G.Battle = (() => {
     const dx = p.x - from.x, dy = p.y - from.y, k = Math.sign(n) / (Math.hypot(dx, dy) || 1), L = bodies(rt);
     for (let i = 0; i < Math.abs(n); i++) { const x = p.x + dx * k, y = p.y + dy * k; if (!fits(rt, p, x, y) || !GR.walkable(rt.map, p.x, p.y, x, y) || bump(rt, p, x, y, L, true)) return; p.x = x; p.y = y; }
   }; }
+  // 직접 조종의 범위 스킬 (5단계): 명령으로 쓰는 동안(aimAt)은 옛 겨누기가 그 지점을 고른다 (사거리 판정은 명령이 미리 했다)
+  { const A = G.Skill.H.AREA, a0 = A.aim; A.aim = function () { return aimAt || a0.apply(this, arguments); }; }
   { const r0 = F.react; F.react = function (f, rt, p) { const u = rt.bt?.u[p.bid]; if (!u) return r0.apply(this, arguments); if (B.part === 1 || u.oa > EPS) return; const was = p.reacted; r0.apply(this, arguments); if (!was && p.reacted) u.oa = TUNE.ROUND; }; }
   return B;
 })();

@@ -964,6 +964,9 @@ canvas.sil { filter:brightness(.32); }
 /* 탐험 열쇠 (2026-11-26) */
 .in-keys { display:flex; justify-content:center; gap:6px; flex-wrap:wrap; } .in-keys span { display:inline-flex; align-items:center; gap:3px; padding:1px 6px; background:#4f2a16; border:1px solid #24140c; color:#ffe9b0; font:600 11px "Galmuri11",sans-serif; }
 .in-pk { position:absolute; right:2px; top:2px; display:flex; flex-direction:column; gap:1px; } .in-pk .px { transform:scale(.8); }
+/* 직접 조종하는 영웅 (2026-11-30): 파티 칸 위 왕관 · 정보 칸의 왕관 단추 */
+.in-lead { position:absolute; left:50%; top:-9px; transform:translateX(-50%); color:var(--gold); filter:drop-shadow(0 1px 0 #16110b); pointer-events:none; } .in-p.lead { border-color:var(--gold) !important; }
+#dv-guild .in-act .in-lb { flex:0 0 auto; color:#8a7458; } #dv-guild .in-act .in-lb.on { color:var(--gold); background:linear-gradient(#5a3a1c, #3a2412); }
 .sk-cast.key { border-color:#9fe79f; color:#e0ffd8; }
 /* 다음 방 고르기 (2026-11-26, FTL처럼): 층 지도 + 목록 */
 /* 문 표지 (2026-11-27): 윗칸 = 얻는 것 · 아랫줄 = 필요한 것 (해골 · 문의 장애물). 못 넘는 문은 회색 */
@@ -1264,3 +1267,16 @@ body.dv-pc #dv-dep .pk-bar { height:4px; bottom:4px; left:10px; width:calc(100% 
 #dv-mapc .mc-kn span { flex:1 1 0; display:grid; place-items:center; height:22px; color:#3e3022; cursor:default; } #dv-mapc .mc-kn span .px { width:18px; height:18px; }
 #dv-mapc .mc-kn span.on { color:#ffd98a; }
 @media (max-height:800px) { .sy-c { padding:2px 8px 2px 3px; gap:4px; font-size:11px; } .sy-hx { width:20px; height:22px; } .sy-hx b { font-size:11px; } #dv-mapc .mc-kn span { height:18px; } #dv-mapc .mc-kn span .px { width:15px; height:15px; } }
+/* 직접 조종 (2026-11-30 실시간 전투): 오른쪽 아래 스킬 단추 줄 — 왕관 얼굴 · 스킬(아이콘 · 쿨타임 덮개 · 남은 초) · 자동/수동. 바닥 원(사거리 · 범위 · 걸어갈 지점 · 지정한 적)은 #rtsvg */
+#rtbar { position:absolute; right:10px; bottom:8px; z-index:31; display:flex; align-items:center; gap:5px; padding:5px; background:rgba(20,13,8,.88); border:2px solid #24140c; box-shadow:0 0 0 1px #6b4a26, 0 3px 0 rgba(0,0,0,.4); font:700 12px "Galmuri11",sans-serif; touch-action:none; }
+#rtbar .rb-me { position:relative; width:30px; height:44px; display:grid; place-items:end center; } #rtbar .rb-me canvas { width:30px; height:35px; image-rendering:pixelated; } #rtbar .rb-me .px { position:absolute; left:50%; top:-2px; transform:translateX(-50%); color:var(--gold); }
+#rtbar button[data-k] { position:relative; width:46px; height:46px; padding:0; background:#0a0705 center/cover; image-rendering:pixelated; border:2px solid #4a3520; filter:grayscale(.85) brightness(.55); cursor:pointer; }
+#rtbar button[data-k].ok { filter:none; border-color:#c9a25a; } #rtbar button[data-k].on { border-color:#fff1b8; box-shadow:0 0 0 2px var(--gold), 0 0 12px #ffd98a; }
+#rtbar button[data-k]::after { content:""; position:absolute; inset:0; background:conic-gradient(rgba(6,3,1,.8) calc(var(--skp, 0) * 1turn), transparent 0); pointer-events:none; }
+#rtbar button[data-k] u { position:absolute; inset:0; z-index:1; display:grid; place-items:center; text-decoration:none; font:700 15px "Galmuri11",sans-serif; color:#ffd98a; text-shadow:0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
+#rtbar .rb-m { height:46px; min-width:46px; padding:0 6px; background:linear-gradient(#a3643a, #7a4424); border:2px solid #24140c; color:#ffe9b0; } #rtbar .rb-m.man { background:linear-gradient(#5a6a8a, #35405a); color:#e6eeff; }
+#rtbar.down { opacity:.55; }
+@media (max-height:500px), (max-width:640px) { #rtbar { gap:4px; padding:4px; } #rtbar button[data-k] { width:40px; height:40px; } #rtbar .rb-m { height:40px; min-width:40px; } #rtbar .rb-me { display:none; } }
+#rtsvg path { fill:none; stroke-width:2; vector-effect:non-scaling-stroke; }
+#rtsvg .rt-to { stroke:#ffe08a; stroke-dasharray:4 3; } #rtsvg .rt-tg { stroke:#ff8a6a; stroke-width:2.5; } #rtsvg .rt-sk { stroke:#c8a8ff; stroke-width:2.5; }
+#rtsvg .rt-rng { stroke:rgba(255,230,160,.55); stroke-dasharray:6 5; } #rtsvg .rt-area { stroke:#ffcf5a; fill:rgba(255,190,70,.22); stroke-width:2.5; } #rtsvg .rt-area.far { stroke:#c86a50; fill:rgba(200,90,60,.16); }

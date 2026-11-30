@@ -316,5 +316,54 @@ const twin = build => { const { B, G, f, r, p, m, S } = duel(8, ['dragoon', 5, H
   m.x = 12; G.Battle.step(f, r, G.Battle.TUNE.TICK);
   t('붙잡힘: 곁에 있으면 그대로 · 붙잡은 쪽이 닿는 거리를 벗어나면 풀린다', held && !p.grabBy && !G.Dnd.has(p, 'grappled'), [held, !!p.grabBy]); }
 
+// ── 직접 조종 (5단계, 2026-11-30): 파티 중 한 명(opt.lead)에게 명령 — 지점 이동 · 적 지정 · 스킬(표적 · 범위 지점) · 수동 · 명령이 풀리면 AI · 조종 영웅이 쓰러져도 전투는 이어진다 ──
+// 명령을 넣으며 돈다: orders = [[초, 명령], …] (그 초가 된 틱 앞에 G.Battle.order) · 돌려주는 것 { ev, res: 명령마다 { ok, why } }
+const drive = (B, f, r, opt, orders = [], maxT = 30, each = null) => { const G = B.G, dt = G.Battle.TUNE.TICK, ev = [], res = []; G.Feed.clear(); G.Battle.begin(f, r, opt); const q = orders.slice();
+  while (r.bt && r.bt.t < maxT) { while (q.length && r.bt.t >= q[0][0] - 1e-9) { const [, c] = q.shift(); res.push({ t: r.bt.t, ...G.Battle.order(f, r, typeof c === 'function' ? c() : c) }); } G.Battle.step(f, r, dt); const got = G.Feed.take(); ev.push(...got); if (each && r.bt) each(r, got); }
+  return { ev, res }; };
+const sleepy = ms => { for (const m of ms) { m.hp = m.max = 1e6; m.stop = 1e9; } return ms; };
+// 지점 이동: 그 점에 닿아 선다 (잠든 적이 멀리 있어도 쫓지 않는다 — HOLD초) → 그 뒤 AI로 (다가간다)
+{ const B = boot(5), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN]]), p = r.party[0], [m] = sleepy(spawn(B, r, [['고블린 전사', 16, 9]])); p.x = 4; p.y = 7; let at = null, kept = true;
+  const o = drive(B, f, r, { lead: p.merc.uid }, [[0.2, { move: { x: 9.3, y: 4.6 } }]], 16, r => { const d = Math.hypot(p.x - 9.3, p.y - 4.6); if (at == null && d <= 0.2) at = r.bt.t; if (at != null && r.bt.t < at + 4.5 && d > 0.2) kept = false; });
+  const H = G.Battle.TUNE.ROUND; t('지점 이동: 명령이 받아지고 · 그 점(실수)에 0.2칸 안으로 닿는다', o.res[0].ok && at != null && at < 5, [o.res[0], at]);
+  t('닿은 뒤 그 자리를 지키다가 (먼 적을 쫓지 않는다) · 시간이 지나면 AI로 돌아가 적에게 다가간다', kept && Math.hypot(p.x - m.x, p.y - m.y) < 2.2 && o.ev.some(e => e.k === 'swing' && e.id === p.bid), [kept, Math.hypot(p.x - m.x, p.y - m.y).toFixed(2), H]); }
+// 벽 너머 지점: 칸 길 찾기로 돌아간다 · 길에 잠든 몸이 서 있으면 비켜 돌아 닿는다 (겹치지 않는다)
+{ const B = boot(6), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN]]), p = r.party[0]; wall(r, col(9, [10])); p.x = 4; p.y = 4; sleepy(spawn(B, r, [['고블린 전사', 16, 3]])); let at = null;
+  drive(B, f, r, { lead: p.merc.uid }, [[0, { move: { x: 12.4, y: 4 } }]], 15, r => { if (at == null && Math.hypot(p.x - 12.4, p.y - 4) <= 0.2) at = r.bt.t; });
+  const B2 = boot(6), { f: f2, r: r2 } = world(B2, [['dragoon', 5, HUMAN]]), p2 = r2.party[0]; p2.x = 4; p2.y = 7; sleepy(spawn(B2, r2, [['오우거', 8, 7], ['고블린 전사', 16, 3]])); let at2 = null, lap = false;
+  drive(B2, f2, r2, { lead: p2.merc.uid }, [[0, { move: { x: 12, y: 7 } }]], 10, r => { lap = lap || overlap(r); if (at2 == null && Math.hypot(p2.x - 12, p2.y - 7) <= 0.2) at2 = r.bt.t; });
+  t('벽 너머 지점은 틈으로 돌아가 닿는다 · 길을 막은 몸은 비켜 돌아 닿는다 (겹치지 않는다)', at != null && at2 != null && !lap, [at, at2, lap]); }
+// 적 지정: 가까운 적이 있어도 지정한 적에게 다가가 친다 · 그 적이 죽으면 AI로 (다른 적을 친다)
+{ const B = boot(7), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN]]), p = r.party[0], [a, b] = sleepy(spawn(B, r, [['고블린 전사', 8, 7], ['고블린 전사', 14, 10]])); p.x = 6; p.y = 7; b.hp = 6;
+  const o = drive(B, f, r, { lead: p.merc.uid }, [[0, () => ({ atk: b.bid })]], 20), sw = o.ev.filter(e => e.k === 'swing' && e.id === p.bid), dead = o.ev.findIndex(e => e.k === 'hit' && e.tg === b.bid && e.kill), i = o.ev.indexOf(sw.find(e => e.tg !== b.bid));
+  t('적 지정: 지정한 적만 친다 · 그 적이 죽은 뒤에 AI로 다른 적', o.res[0].ok && sw.length > 1 && sw[0].tg === b.bid && dead >= 0 && i > dead && sw.slice(0, sw.findIndex(e => e.tg !== b.bid)).every(e => e.tg === b.bid), [o.res[0].ok, sw.map(e => e.tg === b.bid ? 'B' : 'A').join(''), dead, i]); }
+// 스킬 명령: 쿨타임이 찼으면 그 자리에서 곧 나간다 (스킬 간격을 기다리지 않는다) · 쿨타임 중이면 거절 · 수동이면 AI가 그 영웅의 스킬을 쓰지 않는다
+{ const go = (man, orders) => { const B = boot(8), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']]), c = r.party[1], [m] = sleepy(spawn(B, r, [['오우거', 12, 7]])); G.Guild.active = mm => (mm === c.merc ? ['sr_gbolt'] : []);
+    const o = drive(B, f, r, { lead: c.merc.uid, man }, orders.map(([s, k]) => [s, k === 'gb' ? () => ({ sk: 'sr_gbolt', tg: m.bid }) : k]), 14); return { o, c, G, casts: o.ev.filter(e => e.k === 'cast' && e.id === c.bid) }; };
+  const A = go(true, []), Bm = go(false, []), C = go(true, [[3, 'gb'], [3.5, 'gb']]);
+  t('수동: 명령이 없으면 조종 영웅은 스킬을 안 쓴다 (자동이면 AI가 쓴다)', A.casts.length === 0 && Bm.casts.length > 0, [A.casts.length, Bm.casts.length]);
+  const c0 = C.casts[0], hit = C.o.ev.find(e => e.k === 'hit' && e.id === C.c.bid);
+  t('스킬 명령: 받아지고 0.7초 안에 나간다 · 쿨타임 중에 다시 넣으면 거절 (cd)', C.o.res[0].ok && !!c0 && c0.sk === 'sr_gbolt' && C.casts.length === 1 && C.o.res[1].ok === false && C.o.res[1].why === 'cd', [C.o.res, C.casts.length, hit && 1]);
+  const at = (() => { const B = boot(8), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']]), c = r.party[1], [m] = sleepy(spawn(B, r, [['오우거', 12, 7]])); G.Guild.active = mm => (mm === c.merc ? ['sr_gbolt'] : []); let t0 = null, t1 = null; drive(B, f, r, { lead: c.merc.uid, man: true }, [[3, () => (t0 = r.bt.t, { sk: 'sr_gbolt', tg: m.bid })]], 6, (r, ev) => { if (t1 == null && ev.some(e => e.k === 'cast' && e.id === c.bid)) t1 = r.bt.t; }); return [t0, t1]; })();
+  t('스킬 명령은 그 시점에 (명령 뒤 0.7초 안)', at[1] != null && at[1] - at[0] <= 0.7 + 1e-9, at); }
+// 범위 스킬의 지점: 적 둘이 몰린 곳이 아니라 고른 지점(외딴 적 하나)에 떨어진다 — 사거리 밖이면 다가가서
+{ const B = boot(9), G = B.G, { f, r } = world(B, [['dragoon', 9, HUMAN], ['cleric', 9, HUMAN, 'cleric']]), c = r.party[1], ms = sleepy(spawn(B, r, [['고블린 전사', 13, 3], ['고블린 전사', 13, 4], ['고블린 전사', 15, 10]])); G.Guild.active = mm => (mm === c.merc ? ['sp_flame_strike'] : []); c.x = 3; c.y = 7;
+  let hurt = null, far = null; const o = drive(B, f, r, { lead: c.merc.uid, man: true }, [[0.5, { sk: 'sp_flame_strike', at: { x: 15, y: 10 } }]], 8, (r, ev) => { if (!hurt && ev.some(e => e.k === 'cast' && e.id === c.bid)) { hurt = ms.map(m => m.hp < m.max); far = Math.hypot(15 - c.x, 10 - c.y); } }), cs = o.ev.filter(e => e.k === 'cast' && e.id === c.bid);
+  t('범위 지점: 고른 지점의 적만 맞는다 (몰린 둘은 안 맞는다) · 사거리 밖이면 다가가 사거리 안에서 쓴다', o.res[0].ok && cs.length === 1 && !!hurt && hurt[2] && !hurt[0] && !hurt[1] && far <= 6 + 1e-9 && far > 5, [o.res[0], cs.length, hurt, far]); }
+// 아군 지정: 치유 스킬을 고른 동료에게 (가장 다친 동료가 아니어도 · 스스로 쓰는 문턱 아래가 아니어도)
+{ const B = boot(10), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN], ['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']]), [a, b, c] = r.party; sleepy(spawn(B, r, [['오우거', 16, 7]])); G.Guild.active = mm => (mm === c.merc ? ['sr_cure'] : []);
+  a.hp = Math.round(a.max * 0.3); b.hp = Math.round(b.max * 0.8); b.x = c.x + 1; b.y = c.y; const ha = a.hp, hb = b.hp;
+  const o = drive(B, f, r, { lead: c.merc.uid, man: true }, [[0.3, () => ({ sk: 'sr_cure', tg: b.bid })]], 3);
+  t('아군 지정: 치유가 고른 동료에게 (더 다친 동료가 아니라)', o.res[0].ok && b.hp > hb && a.hp === ha && o.ev.some(e => e.k === 'cast' && e.sk === 'sr_cure'), [o.res[0], hb, b.hp, ha, a.hp]); }
+// 조종 영웅이 쓰러져도 전투는 이어진다 (나머지는 AI) · 쓰러진 영웅에게는 명령이 안 들어간다
+{ const B = boot(11), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN], ['dragoon', 5, HUMAN]]), [p, q] = r.party; spawn(B, r, GOB3); p.hp = 1; q.hp = q.max = 1e4;
+  const o = drive(B, f, r, { lead: p.merc.uid }, [[0, () => ({ atk: r.mons[0].bid })], [8, { move: { x: 5, y: 5 } }]], 120), down = o.ev.findIndex(e => e.k === 'down' && e.id === p.bid);
+  t('조종 영웅이 쓰러져도 전투는 끝까지 · 쓰러진 뒤 명령은 거절', down >= 0 && o.ev.slice(down).some(e => e.k === 'swing' && e.id === q.bid) && o.ev.some(e => e.k === 'fightEnd' && e.win) && (o.res[1].ok === false || o.ev.some(e => e.k === 'up' && e.id === p.bid)), [down, o.res.map(x => x.ok)]); }
+// 명령을 풀면 AI로 (auto) · 파티에 없는 lead는 아무도 조종하지 않는다
+{ const B = boot(12), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN]]), p = r.party[0]; sleepy(spawn(B, r, [['고블린 전사', 14, 7]])); p.x = 4; p.y = 7;
+  const o = drive(B, f, r, { lead: p.merc.uid }, [[0, { move: { x: 4, y: 3 } }], [0.5, { auto: true }]], 10), x = G.Battle.order(f, r, { move: { x: 5, y: 5 } });
+  const B3 = boot(12), { f: f3, r: r3 } = world(B3, [['dragoon', 5, HUMAN]]); sleepy(spawn(B3, r3, [['고블린 전사', 14, 7]])); B3.G.Battle.begin(f3, r3, { lead: 12345 });
+  t('auto로 명령을 풀면 AI가 적에게 다가간다 · 없는 영웅을 고르면 조종 없음', o.res[1].ok && o.ev.some(e => e.k === 'swing' && e.id === p.bid) && B3.G.Battle.lead(r3) === null && B3.G.Battle.order(f3, r3, { move: { x: 5, y: 5 } }).ok === false, [o.res, x]); }
+
 console.log(`battle_rules: 통과 ${ok} · 실패 ${bad}`);
 process.exit(bad ? 1 : 0);

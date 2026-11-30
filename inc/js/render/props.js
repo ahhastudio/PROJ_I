@@ -197,10 +197,17 @@ function floorCell(r, k, c, a, edge) {
 const OV_DEP = [120, 200, 255], OV_GOLD = [255, 212, 90];
 function drawRange(r) {
   const dg = window.DEP_GROUND; if (dg) { const key = ([x, y]) => y * r.map.w + x; for (const t of dg.z) floorCell(r, key(t), OV_DEP, .2, .55); for (const m of dg.me) floorCell(r, key(m), m[2] ? OV_GOLD : OV_DEP, m[2] ? .35 : .42, .9); if (dg.to) floorCell(r, key(dg.to), OV_GOLD, .5, 1); } // 전투 전 배치 칸 (dive_ui.js depWin): 구역 · 영웅이 선 칸 · 끌어다 놓을 칸
+  for (const g of window.RT_GROUND || []) floorRing(g.x, g.y, g.r, g.col); // 직접 조종 영웅의 발밑 고리 (js/app/fight.js rtBar — 인물 밑에 깔린다)
   const ov = r.turn && r.turn.ov; if (!ov) return;
   const cell = (k, c, a, edge) => floorCell(r, k, c, a, edge);
   for (const k of ov.attack) if (!ov.move.has(k)) cell(k, OV_ATK, .2, .6);
   for (const k of ov.move.keys()) cell(k, ov.attack.has(k) ? OV_ATK : OV_MOVE, ov.path.has(k) ? .4 : .16, .5);
+}
+// 바닥 위 원 (중심 x, y · 반지름 rr타일): 둘레를 따라 바닥 픽셀만 물들인다 (인물 · 벽에 가린 곳은 그대로)
+function floorRing(x, y, rr, c) {
+  const n = Math.max(40, Math.ceil(rr * 60));
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, p = project(wx(x + Math.cos(a) * rr), wy(y + Math.sin(a) * rr), 0), X = Math.round(p.sx), Y = Math.round(p.sy);
+    for (let dy = 0; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const ix = X + dx, iy = Y + dy, j = iy * VW + ix; if (ix < 0 || iy < 0 || ix >= VW || iy >= VH || !viewG[j] || zb[j] !== bakedZ[j]) continue; const d = pix[j]; pix[j] = rgb(lerp(d & 255, c[0], .85), lerp(d >> 8 & 255, c[1], .85), lerp(d >> 16 & 255, c[2], .85)); } }
 }
 // 노리는 대상: 바닥 마름모와 점선. 지형 위에만 그린다 (벽 · 인물에 가려진다)
 const AIM_COL = { foe: [255, 225, 110], atk: [255, 170, 150], heal: [170, 255, 180] }; // 범위 표시(붉은 칸) 위에서도 보이게 밝게
