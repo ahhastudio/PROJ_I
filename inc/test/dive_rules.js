@@ -105,8 +105,8 @@ t('값은 단계마다 오른다', D.TREE.every(x => x.cost.every((c, i) => i ==
   t('희귀도: 20층(용의 둥지)은 매우 희귀 · 전설이 실제로 (각 10% 넘게)', b[3] / 4000 > 0.25 && b[4] / 4000 > 0.1, b.join());
   t('정예 · 보물 방은 한 구역 깊은 표', (() => { let x = 3; const rng = () => (x = (x * 16807) % 2147483647) / 2147483647; let n = 0; for (let i = 0; i < 2000; i++) if (D.pickR(13, 'treasure', rng) >= 3) n++; return n / 2000 > 0.35; })());
   const s = D.fresh(), F = (G.newState(), G.S.w.fantasy), r = G.Fantasy.rt(F), ms = [D.member(F, 'dragoon', 5)]; D.LOOT.length = 0;
-  const g = D.POL.gear(F, ms, [{ kind: 'art', k: 'it_weapon_3' }, { kind: 'art', k: 'it_weapon_1' }], 9);
-  t('주운 것은 LOOT에 (등급 · 값) — 아무에게도 저절로 끼우지 않는다 (2026-11-27 인벤토리)', D.LOOT.length === 2 && D.LOOT[0].r === 3 && !D.LOOT[0].to && D.LOOT[1].gold > 0 && g === 0 && !G.Trinket.all(F).some(t => t.on === ms[0].uid), JSON.stringify(D.LOOT)); }
+  D.POL.gear(F, [{ kind: 'art', k: 'it_weapon_3' }, { kind: 'art', k: 'it_weapon_1' }], 9);
+  t('주운 것은 LOOT에 (등급 · 값) — 아무에게도 저절로 끼우지 않는다 (2026-11-27 인벤토리)', D.LOOT.length === 2 && D.LOOT[0].r === 3 && D.LOOT[1].gold > 0 && !G.Trinket.all(F).some(t => t.on === ms[0].uid), JSON.stringify(D.LOOT)); }
 
 { const F = (G.newState(), G.S.w.fantasy), m = D.member(F, 'cleric', 9), lv = m.lv, ab = JSON.stringify(m.ab), other = G.Builds.LIST.find(b => b.cls === 'cleric' && b.id !== m.build);
   t('빌드 바꾸기: 레벨 · 능력치는 그대로, 빌드와 스킬 칸이 바뀐다', D.rebuild(m, other.id) && m.build === other.id && m.lv === lv && JSON.stringify(m.ab) === ab && G.Builds.view(m).n === other.n && !D.rebuild(m, 'fighter')); }
@@ -212,7 +212,7 @@ t('PACE: 높은 레벨일수록 크다 (3→5 · 5→10 · 10→15 · 15→20 �
   D.finish(s, 0, 80); t('버는 금화가 먼저 빚을 갚는다', s.gold === 30);
   // 짐 칸: 기본 4 + 영웅마다 max(0, 힘 수정치) + 해금
   const sm = c0 => Math.max(0, D.strMod(s.roster[c0].m)), cap = D.TUNE.BAG_BASE + sm('dragoon') + sm('cleric');
-  t('짐 칸 = 기본 + 힘 수정치 (+ 「짐 칸」 해금)', D.bagCap(s) === cap && (s.up.bag = 1, D.bagCap(s) === cap + D.TUNE.BAG_STEP), [D.bagCap(s), cap]);
+  t('가방 칸 = 기본 + 힘 수정치 (+ 「가방 칸」 해금)', D.bagCap(s) === cap && (s.up.bag = 1, D.bagCap(s) === cap + D.TUNE.BAG_STEP), [D.bagCap(s), cap]);
   // 물자: 해금 = 최대 · 값 · 칸
   const s2 = D.fresh(); s2.up = { torch: 2, camp: 3 }; s2.gold = 1000; s2.roster = s.roster; s2.party = ['dragoon', 'cleric'];
   s2.bag = null; t('물자 최대 = 해금 · 짐 구성이 없으면(옛 저장) 최대의 절반(올림)', JSON.stringify(D.bagPlan(s2)) === JSON.stringify({ torch: 2, camp: 9 }) && JSON.stringify(D.supMax(s2)) === JSON.stringify({ torch: 3, camp: 18 }), JSON.stringify([D.bagPlan(s2), D.supMax(s2)]));
@@ -447,11 +447,11 @@ t('PACE: 높은 레벨일수록 크다 (3→5 · 5→10 · 10→15 · 15→20 �
 { const s = D.fresh(); s.party = ['dragoon']; const map = { w: 10, h: 10, c: new Array(100).fill('.') };
   G.newState(); const f0 = G.S.w.fantasy; s.roster.dragoon = { m: D.member(f0, 'dragoon', 3), tr: [] };
   const st = RUN.newRun(3, ['fighter'], 1), { f, r } = D.world(s, map); D.outfit(st, r, s); const m = r.party[0].merc, hit0 = G.Dnd.hit({ merc: m }), wk = G.SRD.eq(m).w;
-  D.POL.gear(f, [m], [{ kind: 'art', k: 'it_weapon_1', base: wk }], 3); const bi = st.loot.findIndex(e => e.x?.t?.k === 'it_weapon_1'), eqd = D.bagEquip(f, st, bi, m); const wr = G.Gear.worn(f, m).find(q => q.slot === 'w');
+  D.POL.gear(f, [{ kind: 'art', k: 'it_weapon_1', base: wk }], 3); const bi = st.loot.findIndex(e => e.x?.t?.k === 'it_weapon_1'), eqd = D.bagEquip(f, st, bi, m); const wr = G.Gear.worn(f, m).find(q => q.slot === 'w');
   t('짐의 물건을 끼운다 (bagEquip) · 짐에서 빠진다', bi >= 0 && eqd === true && !st.loot.some(e => e.x?.t?.k === 'it_weapon_1'), [bi, eqd]);
   t('규칙: 주운 +1 무기는 무기 칸 (장신구 칸이 아님) · 실제 명중 +1', /\+1/.test(wr.n) && G.Gear.worn(f, m).filter(q => /^t/.test(q.slot)).every(q => q.empty) && G.Dnd.hit({ merc: m }) === hit0 + 1, [wr.n, hit0, G.Dnd.hit({ merc: m })]);
   D.bank(s, f); const Q = D.sheetOf(s.roster.dragoon);
-  t('길드 상태창: 그 물건은 무기 칸(w) · 명중 · 기본 공격 피해에 +1 (원정 전투와 같은 값)', Q.items.length === 1 && Q.items[0].slot === 'w' && Q.hit === hit0 + 1 && G.Trinket.all(G.S.w.fantasy).every(t => t.on !== -9001), [Q.items.map(x => x.slot), Q.hit, hit0]);
+  t('길드 상태창: 그 물건은 무기 칸(w) · 명중 · 기본 공격 피해에 +1 (원정 전투와 같은 값)', Q.worn.filter(w => w.x?.kind === 'magic').map(w => w.slot).join() === 'w' && Q.hit === hit0 + 1 && G.Trinket.all(G.S.w.fantasy).every(t => t.on !== -9001), [Q.worn.map(w => [w.slot, w.x?.kind]), Q.hit, hit0]);
 }
 // 빌드는 영입할 때 고르고 고정: 고른 빌드로 들어오고 · 고르는 단계 없이 들어오면 기본 빌드
 { const F = (G.newState(), G.S.w.fantasy), L = D.soloBuilds('paladin'), b2 = L[L.length - 1];
@@ -558,5 +558,74 @@ t('PACE: 높은 레벨일수록 크다 (3→5 · 5→10 · 10→15 · 15→20 �
   // 옛 저장
   const old = D.member(F, 'paladin', 14), raw = JSON.stringify({ ...fresh1(), roster: { paladin: { m: { ...old, star: undefined, star0: undefined }, tr: [] }, rogue: { m: D.member(F, 'rogue', 3), tr: [] } }, party: ['paladin', 'rogue'], dead: { rogue: true }, form: { paladin: ['f', 0] }, start2: undefined }), s3 = D.load(raw), ids = D.heroes(s3);
   t('옛 저장: 직업 열쇠 → 번호 열쇠 · 성급 = 레벨 ÷ 4 올림 · 파티 · 진형도 번호로 · 예전 사망 표시는 지운다 (부활이 없어졌다)', ids.join() === 'h1,h2' && s3.roster.h1.m.star === 4 && s3.roster.h2.m.star === 1 && s3.party.join() === 'h1,h2' && !Object.keys(s3.dead).length && s3.form.h1[0] === 'f' && !s3.start2, JSON.stringify([ids, s3.party, s3.dead, s3.form])); }
+// ── 2026-11-30 장비 · 가방 정리: 저항 종류 고정 · 문 표지 미리보기 = 실제 굴림 · 사망 · 전멸 때 떨어지는 장비 · 굴림이 거르는 「가진 것」 · 창고 넘침 ──
+// 저항 물건(저항의 반지 · 저항의 갑옷 · 용비늘 갑옷)의 저항 종류는 물건에 고정: 화면이 다시 그려도 · 창고 ↔ 영웅 ↔ 원정을 오가도 같다 (전에는 물건 번호 % 10이라 세계에 세울 때마다 바뀌었다)
+{ const s = D.fresh(), F = (G.newState(), G.S.w.fantasy), RT = G.Trinket.RES_TABLE, word = k => `${G.Trinket.DT_N[k]} 저항`; s.roster.dragoon = { m: D.member(F, 'dragoon', 9), tr: [] }; s.party = ['dragoon'];
+  const resLine = d => D.xInfo(d).lines.filter(l => / 저항$/.test(l)).join();
+  const ring = D.entryOf({ kind: 'magic', t: { k: 'ring_resist', rand: null, base: null, lv: 3 } }), r0 = ring.x.t.res, seen = new Set(); for (let i = 0; i < 25; i++) seen.add(resLine(ring.x));
+  t('저항 종류: 물건에 적힌다 · 화면이 스물다섯 번 다시 읽어도 한 종류', RT.includes(r0) && seen.size === 1 && [...seen][0] === word(r0), [r0, [...seen]]);
+  t('화면이 물건을 다시 세워도 「이번 판에 본 물건」(f.artSeen)에 쌓이지 않는다', F.artSeen.filter(k => k === 'ring_resist').length === 1 && !G.Trinket.all(F).length, F.artSeen);
+  const arm = D.entryOf({ kind: 'magic', t: { k: 'armor_resist', rand: null, base: 'chain-mail', lv: 3 } }), a0 = arm.x.t.res; s.stash = [ring, arm];
+  const e1 = D.stashEquip(s, 'dragoon', 1), e2 = D.stashEquip(s, 'dragoon', 0), tr = k => s.roster.dragoon.tr.find(q => q.k === k), subOf = slot => D.sheetOf(s.roster.dragoon).worn.find(w => w.slot === slot).sub;
+  t('저항 종류: 창고 → 영웅 (끼워도 그대로 · 종류(base)도 그대로) · 등록증 · 창고 창의 낀 칸도 같은 종류', e1 === true && e2 === true && tr('ring_resist')?.res === r0 && tr('armor_resist')?.res === a0 && tr('armor_resist')?.base === 'chain-mail' && subOf('t1') === word(r0) && subOf('a').endsWith(word(a0)) && [1, 2, 3].every(() => D.stashWorn(s, 'dragoon').find(w => w.slot === 't1').sub === word(r0)), [e1, e2, JSON.stringify(s.roster.dragoon.tr), subOf('t1'), subOf('a')]);
+  const { f } = D.world(s, { w: 10, h: 10, c: new Array(100).fill('.') }), inRun = G.Trinket.all(f).map(q => [q.k, q.res]).sort().join(); D.bank(s, f);
+  t('저항 종류: 원정에 나갔다 와도 그대로 (세계의 물건 번호는 새로 받는다)', inRun === [['armor_resist', a0], ['ring_resist', r0]].join() && tr('ring_resist').res === r0 && tr('armor_resist').res === a0, inRun);
+  D.stashUnequip(s, 'dragoon', 't1'); t('저항 종류: 영웅 → 창고 (빼도 그대로)', s.stash.some(e => e.x?.t?.k === 'ring_resist' && e.x.t.res === r0) && resLine(s.stash.find(e => e.x?.t?.k === 'ring_resist').x) === word(r0), JSON.stringify(s.stash.map(e => e.x)));
+  // 옛 저장: 종류가 안 적힌 물건 — 낀 것은 지난 판의 번호가 가리키던 종류, 창고 · 바닥의 것은 한 번 정해지고 그 뒤로 그대로
+  const bare = k => ({ n: '옛 물건', r: 2, sl: 't', k, gold: 1, x: { kind: 'magic', t: { k, rand: null, base: k === 'ring_resist' ? null : 'scale-mail', lv: 1 } }, bag: true });
+  const raw = JSON.stringify({ ...fresh1(), start2: null, roster: { h1: { m: D.member(F, 'dragoon', 3), tr: [{ id: 7, k: 'ring_resist', lv: 1, on: null }, { id: 12, k: 'it_weapon_1', base: 'longsword', lv: 1, on: null }] } }, party: ['h1'], nextHid: 1, stash: [bare('ring_resist'), bare('dragon_scale')], drops: { 2: [{ room: 3, items: [bare('armor_resist'), { gem: 'jade', n: '옥', gold: 5, r: 0, cnt: 1 }] }] } });
+  const o1 = D.load(raw), o2 = D.load(D.dump(o1)), pins = o => [o.roster.h1.tr[0].res, ...o.stash.map(e => e.x.t.res), o.drops[2][0].items[0].x.t.res];
+  t('옛 저장: 저항 물건에 종류를 한 번 적는다 (낀 것 = 지난 번호의 종류) · 다른 물건 · 보석은 그대로 · 다시 읽어도 안 바뀐다', o1.roster.h1.tr[0].res === RT[7] && pins(o1).every(k => RT.includes(k)) && pins(o1).join() === pins(o2).join() && !o1.roster.h1.tr[1].res && o1.roster.h1.tr[1].base === 'longsword' && o1.stash.length === 2 && o1.drops[2][0].items.length === 2 && D.sheetOf(o1.roster.h1).worn.find(w => w.slot === 't1').sub === word(RT[7]), [pins(o1), pins(o2)]); }
+// 문 표지 · 지도의 등급 미리보기(reward) = 실제 굴림(pickR)이 낼 수 있는 등급 (전에는 미리보기만 층을 2로 나눠 더 깊은 줄을 보였다)
+{ const rooms = [['treasure', { type: 'treasure' }], ['treasure', { type: 'fight', chest: true }], ['elite', { type: 'elite' }], ['boss', { type: 'boss' }]], badR = [];
+  for (let fl = 1; fl <= D.LAST; fl++) for (const [ty, n] of rooms) { const can = new Set(); for (let i = 0; i < 4000; i++) can.add(D.pickR(fl, ty, () => (i + 0.5) / 4000)); const pv = D.reward(n, fl); if (pv.r.join() !== [...can].sort().join() || pv.items !== G.Gear.N_DROP[ty]) badR.push(`${fl}층 ${ty}: 미리보기 ${pv.r} · 실제 ${[...can].sort()}`); }
+  t('방에서 얻는 것 미리보기: 등급 = 실제 굴림이 낼 수 있는 등급 · 물건 수 = 실제 수 (1~20층 · 보물 · 상자 · 정예 · 우두머리)', !badR.length, badR.slice(0, 4).join(' / ')); }
+// 사망 · 전멸 때 떨어지는 장비: 주워서(POL.gear) 끼운(bagEquip) 물건 → 실제 사망 경로(맞아서 쓰러짐 → 사망 내성 실패 셋 G.Story.deathSave → G.Story.die · 전원이 쓰러지면 G.Story.wipe) → 판 끝 (화면 finish의 차례: fallen → settleRun → bank → bury)
+{ const setup = () => { const s = D.fresh(); s.deep = 4; s.start2 = null; G.newState(); const f0 = G.S.w.fantasy; ['dragoon', 'barbarian', 'rogue'].forEach((c, i) => { s.roster['h' + (i + 1)] = { m: Object.assign(D.member(f0, c, 5), { sp: 'human' }), tr: [] }; }); s.party = ['h1', 'h2', 'h3']; // 종족은 인간으로 (오크는 쓰러질 때 한 번 체력 1로 버틴다)
+    const st = RUN.newRun(D.floorSeed(s, 3), ['fighter', 'fighter', 'rogue'], 3), { f, r } = D.world(s, { w: 10, h: 10, c: new Array(100).fill('.') }); D.outfit(st, r, s); st.bagCap = 30; return { s, st, f, r }; };
+  const give = (f, st, m, d) => { D.POL.gear(f, [d], 3); return D.bagEquip(f, st, st.loot.length - 1, m); };
+  const failing = fn => { const d0 = G.Dnd.d20; G.Dnd.d20 = () => 2; try { return fn(); } finally { G.Dnd.d20 = d0; } }; // 사망 내성은 모두 실패
+  const finish = (s, st, f, r) => { const lose = st.done === 'lose', fl = D.fallen(st, r, lose); D.settleRun(s, st, f, lose, fl.ms); D.bank(s, f); D.bury(s, fl.ids); return fl; };
+  const key = e => (e.gem ? 'gem' : e.x.kind === 'magic' ? e.x.t.k : e.x.e.slot + ':' + e.x.e.k), baseKeys = (m, magicW) => { const e = G.SRD.eq(m); return [...(magicW ? [] : ['w:' + e.w]), ...(e.w2 ? ['w:' + e.w2] : []), ...(e.a && e.a !== 'none' ? ['a:' + e.a] : []), ...(e.shield ? ['s:shield'] : [])]; };
+  // ① 동료 하나가 사망 내성에 실패한다 (엔진이 내보낸다: G.Guild.dismiss → G.Trinket.free)
+  { const { s, st, f, r } = setup(), p = r.party[2], m = p.merc, g1 = give(f, st, m, { kind: 'art', k: 'it_weapon_1', base: G.SRD.eq(m).w }), g2 = give(f, st, m, { kind: 'art', k: 'ring_prot' });
+    const want = ['it_weapon_1', 'ring_prot', ...baseKeys(m, true)].sort(), bag0 = st.loot.map(key);
+    st.at = 4; r.turn = { round: 1, cur: p, downs: 0 }; G.Fantasy.hurtMember(f, r, p, 9999, null); const down = !!p.dying; failing(() => { for (let i = 0; i < 4 && p.dying; i++) G.Story.deathSave(f, r, p); }); r.turn = null;
+    t('사망 내성 실패 셋: 엔진이 그 영웅을 내보낸다 (몸이 파티에서 빠지고 명단 밖)', g1 === true && g2 === true && down && !r.party.includes(p) && !f.mercs.includes(m), [g1, g2, down]);
+    st.at = 6; const other = r.party[1].merc; give(f, st, other, { kind: 'art', k: 'ring_prot' }); D.bagUnequip(f, st, other, 't1'); D.xInfo(st.loot[0].x); // 그 뒤로 다른 방에서: 남은 영웅이 끼우고 빼고 · 화면이 물건 글을 읽는다
+    t('죽은 영웅의 마법 물건이 가방에 섞이지 않고 세계에 떠돌지도 않는다', st.loot.map(key).sort().join() === [...bag0, 'ring_prot'].sort().join() && !G.Trinket.all(f).some(q => q.on == null || q.on === m.uid), [st.loot.map(key), JSON.stringify(G.Trinket.all(f))]);
+    const fl = finish(s, st, f, r), dz = D.dropsAt(s, st.floor, 4).map(key).sort();
+    t('그 영웅의 장비(낀 마법 물건 + 기본 장비 — 마법 무기가 든 칸의 기본 무기는 빼고)가 쓰러진 방 바닥에 · 다른 방 · 창고로 새지 않는다', dz.join() === want.join() && !D.dropsAt(s, st.floor, 6).length && s.stash.map(key).sort().join() === [...bag0, 'ring_prot'].sort().join(), [dz, want, s.stash.map(key)]);
+    t('그 영웅은 사망자: 묘비에 오르고 명단에서 빠진다 (전에는 마법 물건만 잃고 살아 돌아왔다) · 남은 둘은 그대로', fl.ids.join() === 'h3' && !s.roster.h3 && s.fallen.length === 1 && s.fallen[0].n === m.name && D.heroes(s).join() === 'h1,h2', [fl.ids, D.heroes(s)]);
+    const st2 = { floor: st.floor, at: 4, loot: [], items: {}, bagCap: 30, here: {}, log: [] }; D.pickDrops(s, st2); t('다음 판에 그 방에 들어서면 줍는다', st2.loot.map(key).sort().join() === want.join() && !D.dropsAt(s, st.floor, 4).length); }
+  // ② 쓰러졌지만 버틴 채(몸이 남아) 끝난 영웅: 지금까지의 규칙 그대로 같은 범위
+  { const { s, st, f, r } = setup(), p = r.party[1], m = p.merc; give(f, st, m, { kind: 'art', k: 'ring_prot' }); const want = ['ring_prot', ...baseKeys(m, false)].sort();
+    st.at = 2; G.Fantasy.hurtMember(f, r, p, 9999, null); const fl = finish(s, st, f, r);
+    t('쓰러진 채 끝난 영웅: 같은 범위(낀 마법 물건 + 기본 장비)가 쓰러진 방에 · 사망자', r.party.includes(p) && p.dead && fl.ids.join() === 'h2' && D.dropsAt(s, st.floor, 2).map(key).sort().join() === want.join() && !s.roster.h2, [fl.ids, D.dropsAt(s, st.floor, 2).map(key)]); }
+  // ③ 전멸: 전원이 쓰러지면 엔진이 남은 사망 내성을 몰아 굴린다 (G.Story.wipe — 내보내는 사람 · 깃발을 물려받는 사람이 섞인다). 누가 어느 길로 죽든 셋의 장비 전부 + 가방이 그 방 바닥에
+  { const { s, st, f, r } = setup(), ps = r.party.slice(), ms = ps.map(p => p.merc); ms.forEach(m => give(f, st, m, { kind: 'art', k: 'ring_prot' })); give(f, st, ms[0], { kind: 'art', k: 'it_weapon_1', base: G.SRD.eq(ms[0]).w });
+    D.POL.gear(f, [{ kind: 'art', k: 'cloak_prot' }], 3); D.bagAdd(st, D.gemDrop(st, 'elite')[0]); const bag0 = st.loot.map(key), want = [...bag0, 'ring_prot', 'ring_prot', 'ring_prot', 'it_weapon_1', ...baseKeys(ms[0], true), ...baseKeys(ms[1], false), ...baseKeys(ms[2], false)].sort();
+    st.at = 5; r.turn = { round: 1, cur: ps[0], downs: 0 }; failing(() => { for (const p of ps) G.Fantasy.hurtMember(f, r, p, 9999, null); }); const wiped = r.phase === 'dead', sent = (st.fell || []).length; st.done = 'lose'; // crawl.js fightDone: 전멸
+    const fl = finish(s, st, f, r), dz = D.dropsAt(s, st.floor, 5).map(key).sort();
+    t('전멸: 엔진이 몰아 굴려 내보낸 사람이 있다 · 셋 모두 사망자 (명단이 비어 신참 둘을 기다린다)', wiped && sent >= 1 && fl.ids.join() === 'h1,h2,h3' && !D.heroes(s).length && s.fallen.length === 3 && s.start2?.length === 2, [wiped, sent, fl.ids]);
+    t('전멸: 가방(보석까지) + 세 영웅의 낀 마법 물건 · 기본 장비 전부가 그 방 바닥에 (전에는 가방만) · 겹치거나 빠진 것 없다', dz.join() === want.join() && !(s.stash || []).length, [dz, want]); } }
+// 굴림이 거르는 「파티가 이미 가진 것」: 원정의 가방(기다리는 줄까지) · 창고에 있는 것도 본다 (전에는 원정에서 늘 빈 세계의 가방과 낀 마법 물건만 봤다)
+{ const s = D.fresh(); s.deep = 4; s.start2 = null; G.newState(); const f0 = G.S.w.fantasy; ['dragoon', 'cleric', 'rogue'].forEach((c, i) => { s.roster['h' + (i + 1)] = { m: D.member(f0, c, 5), tr: [] }; }); s.party = ['h1', 'h2', 'h3'];
+  const st = RUN.newRun(D.floorSeed(s, 9), ['fighter', 'cleric', 'rogue'], 9), { f, r } = D.world(s, { w: 10, h: 10, c: new Array(100).fill('.') }); D.outfit(st, r, s); st.bagCap = 2; st.items = { torch: 0, camp: 0 };
+  // 같은 씨앗으로 다시 굴리면 같은 물건이 나온다 — 그 물건을 가방 · 기다리는 줄 · 창고에 넣고 같은 씨앗으로 다시 굴리면 다른 것이 나와야 하고, 비우면 다시 그 물건이 나온다
+  const seeded = x => () => (x = (x * 16807) % 2147483647) / 2147483647, id = d => (d.kind === 'base' ? d.slot + ':' + d.k : d.k), roll1 = (sd, ty) => G.Gear.roll(9, ty, seeded(sd), f, r.party);
+  const put = { bag: d => { st.bagCap = 9; D.POL.gear(f, [d], 9); }, pend: d => { st.bagCap = 0; D.POL.gear(f, [d], 9); }, stash: d => { st.bagCap = 9; D.POL.gear(f, [d], 9); s.stash = st.loot.splice(0); } }, clear = () => { st.loot = []; st.pend = []; s.stash = []; };
+  const seen = {}, badO = []; let n = 0; clear();
+  for (let sd = 1; sd <= 45; sd++) { const ty = ['fight', 'treasure', 'elite'][sd % 3], d0 = roll1(sd * 7919, ty); if (!d0) continue; const where = ['bag', 'pend', 'stash'][n++ % 3]; put[where](d0);
+    const held = st.loot.length + st.pend.length + s.stash.length, d1 = roll1(sd * 7919, ty); clear(); const d2 = roll1(sd * 7919, ty); seen[d0.kind + ' ' + where] = (seen[d0.kind + ' ' + where] || 0) + 1;
+    if (held !== 1 || (d1 && id(d1) === id(d0)) || !d2 || id(d2) !== id(d0)) badO.push(`${where} ${id(d0)} → ${d1 ? id(d1) : '없음'} → ${d2 ? id(d2) : '없음'}`); }
+  t('굴림: 가방 · 기다리는 줄 · 창고에 있는 것(기본 장비 · 마법 물건)은 다시 나오지 않는다 · 비우면 다시 나온다 (같은 씨앗)', !badO.length && n >= 20 && ['base ', 'art '].concat([' bag', ' pend', ' stash']).every(k => Object.keys(seen).some(q => q.includes(k))), [badO.slice(0, 5), JSON.stringify(seen)]); }
+// 창고 넘침은 한 규칙 (STASH_CAP칸 — 넘치면 그 값에 팔린다): 판이 끝날 때뿐 아니라 길드에서 바꿔 끼다 밀려난 것도
+{ const s = D.fresh(), F = (G.newState(), G.S.w.fantasy), E = k => D.entryOf({ kind: 'magic', t: { k, rand: null, base: null, lv: 3 } }), B = (slot, k) => D.entryOf({ kind: 'base', e: { slot, k } });
+  s.roster.dragoon = { m: D.member(F, 'dragoon', 3), tr: [] }; Object.assign(G.SRD.eq(s.roster.dragoon.m), { w: 'longsword', w2: null, w2init: true, shield: true }); s.party = ['dragoon'];
+  s.stash = [B('w', 'greatsword'), ...Array.from({ length: D.STASH_CAP - 1 }, () => E('it_weapon_1'))]; const g0 = s.gold, res = D.stashEquip(s, 'dragoon', 0), cnt = k => s.stash.filter(e => e.x?.e?.k === k).length;
+  t('창고가 찬 채로 양손 무기를 든다: 빈 한 칸에는 들던 무기 · 방패는 자리가 없어 그 값에 팔린다 (창고는 20칸 그대로)', res === true && s.roster.dragoon.m.eq.w === 'greatsword' && !s.roster.dragoon.m.eq.shield && s.stash.length === D.STASH_CAP && cnt('longsword') === 1 && cnt('shield') === 0 && s.gold === g0 + B('s', 'shield').gold, [res, s.stash.length, s.gold - g0, B('s', 'shield').gold]);
+  const g1 = s.gold, a0 = s.roster.dragoon.m.eq.a; D.stashUnequip(s, 'dragoon', 'a'); t('창고가 찬 채로 방어구를 벗는다: 벗은 것은 그 값에 팔린다', a0 !== 'none' && s.roster.dragoon.m.eq.a === 'none' && s.stash.length === D.STASH_CAP && s.gold === g1 + B('a', a0).gold, [s.stash.length, s.gold - g1]);
+  s.stash.length = D.STASH_CAP - 2; D.stashEquip(s, 'dragoon', s.stash.push(B('a', a0)) - 1); D.stashUnequip(s, 'dragoon', 'a'); t('자리가 있으면 창고로 (팔지 않는다)', s.stash.length === D.STASH_CAP - 1 && cnt(a0) === 1 && s.gold === g1 + B('a', a0).gold, [s.stash.length, cnt(a0)]); }
 console.log(`dive_rules: 통과 ${ok} · 실패 ${bad}`);
 process.exit(bad ? 1 : 0);

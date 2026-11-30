@@ -121,7 +121,7 @@ const MD = (() => {
       const SR = G.SRD, wpn = (k, magicId) => { const wm = WPN[k]; if (!wm) return null; const all = real(wm[0]), i = magicId != null ? pick(WPN_MAGIC[wm[0]] || [all.length - 1], hs(magicId)) : wm[1][0]; return partUrl(wm[0] + '/' + all[Math.min(all.length - 1, i)]); };
       const chest = (k, magicId) => { const a = SR.ARMOR[k]; if (!a) return null; const ak = a.cat === 'heavy' ? 'heavy' : a.cat === 'medium' ? 'medium' : a.cat === 'light' ? 'light' : 'robe'; return partUrl('Chest/' + C().Chest[magicId != null ? pick(CHEST_MAGIC[ak], hs(magicId)) : CHEST[ak][0]]); };
       if (x.kind === 'base') return x.e.slot === 'w' ? wpn(x.e.k) : x.e.slot === 'a' ? chest(x.e.k) : x.e.slot === 's' ? partUrl('Shield/' + C().Shield[0]) : null;
-      const t = x.kind === 'magic' ? x.t : x.kind === 'art' ? { k: x.k, id: 0, base: x.base } : x.kind === 'rand' ? { rand: x.rand, id: 0, base: x.base } : x, d = G.Trinket.def(t); if (!d) return null;
+      const t = G.Gear.tOf(x), d = G.Trinket.def(t); if (!d) return null;
       const kd = G.Gear.kindOf(t), en = d.en || '', id = String(t.id ?? t.k ?? t.n ?? 'a');
       if (kd === 'weapon' || kd === 'focus') { const r = artOf(FOCUS_ART, en); if (r) return partUrl(r[1] + '/' + real(r[1])[r[2]]); if (kd === 'focus') { const cat = /Wand/.test(en) ? 'Wand' : 'Staff'; return partUrl(cat + '/' + real(cat)[pick(WPN_MAGIC[cat], hs(en))]); } return wpn(t.base, id); }
       if (kd === 'armor') return chest(t.base, id);

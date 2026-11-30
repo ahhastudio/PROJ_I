@@ -1011,7 +1011,7 @@ canvas.sil { filter:brightness(.32); }
 #dv-inv .iv-h b { font-size:12px; } #dv-inv .iv-h b small { margin-left:5px; color:#a8957a; font-weight:400; font-size:10px; }
 #dv-inv .iv-h > span { display:flex; gap:3px; margin-top:3px; }
 #dv-inv .iv-s, #dv-inv .iv-c { --rc:#5a4a38; position:relative; display:grid; place-items:center; padding:0; background:#0e0907; border:2px solid var(--rc); border-radius:4px; box-shadow:inset 0 0 0 1px rgba(0,0,0,.6); cursor:pointer; color:#cdbb98; }
-#dv-inv .iv-s { width:30px; height:30px; } #dv-inv .iv-s .px { width:14px; height:14px; }
+#dv-inv .iv-s { width:30px; height:30px; } #dv-inv .iv-s .px { width:14px; height:14px; } #dv-inv .iv-s img { width:22px; height:22px; margin:0; image-rendering:pixelated; } /* 낀 칸 = 그 물건의 타일 (2026-11-30) */
 #dv-inv .iv-s.empty { border-style:dashed; opacity:.55; }
 #dv-inv .r1 { --rc:#4fae5a; } #dv-inv .r2 { --rc:#3f86d8; } #dv-inv .r3 { --rc:#9a62d8; } #dv-inv .r4 { --rc:#e0952e; box-shadow:inset 0 0 0 1px rgba(0,0,0,.6), 0 0 6px rgba(224,149,46,.6); }
 #dv-inv .iv-s.on, #dv-inv .iv-c.on { outline:2px solid #ffe08a; outline-offset:1px; }
@@ -1152,8 +1152,8 @@ body.dive #pmapbox.big { background:#0e0a08 !important; } body.dive #pmapbox .dv
 #dv-lic .lc-kn b { font-size:9px; color:#6a5038; margin-right:2px; } #dv-lic .lc-kn i { font-style:normal; color:#8a7050; }
 #dv-lic .lc-kn span { display:inline-flex; align-items:center; gap:3px; padding:1px 6px; border:1px solid #8a7050; background:rgba(255,255,255,.3); } #dv-lic .lc-kn .px { width:10px; height:10px; }
 #dv-lic .lc-eq { display:grid; grid-template-columns:1.5fr 1fr 1.2fr 1fr 1fr; gap:3px; margin-top:5px; }
-#dv-lic .lc-eq span { min-width:0; padding:1px 4px 2px; border:1px solid #8a7050; background:rgba(255,255,255,.3); font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#dv-lic .lc-eq small { display:block; font-size:8px; color:#6a5038; }
+#dv-lic .lc-eq span { position:relative; min-width:0; padding:1px 4px 2px; border:1px solid #8a7050; background:rgba(255,255,255,.3); font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#dv-lic .lc-eq small { display:block; font-size:8px; color:#6a5038; } #dv-lic .lc-eq img { position:absolute; right:2px; top:1px; width:12px; height:12px; margin:0; } /* 낀 물건의 타일 (2026-11-30): 칸 이름 줄의 오른쪽 끝 — 물건 이름의 자리를 줄이지 않게 */
 #dv-lic .lc-eq .off { opacity:.45; }
 #dv-lic .lc-eq .r1 { border-color:#3a8a3a; } #dv-lic .lc-eq .r2 { border-color:#3a6ac0; } #dv-lic .lc-eq .r3 { border-color:#8a4ac0; } #dv-lic .lc-eq .r4 { border-color:#d0802a; }
 /* 모집 연출 무대 (js/app/gacha.js) */

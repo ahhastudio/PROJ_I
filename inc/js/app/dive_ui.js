@@ -59,11 +59,11 @@ const DIVEUI = (() => {
     D.remember(S, st);
     const ex1 = D.explored(S, st.floor), maps = ex1 ? [[st.floor, ex1[0], ex1[1], ex1[0] - (run.ex0[st.floor] || 0), run.blk[st.floor] || 0]] : []; // 이 층의 탐사 (새로 밝힌 수 · 막힌 잠긴 문) — 한 판 = 한 층
     logPoll(); S.lastLog = (run.log || []).slice(-200); // 지난 판 로그 (길드에서 지난 판 결과를 펼치면)
-    // 사망: 엔진에서 죽은(dead) 영웅 · 전멸이면 전원. 살아 돌아오면 짐 속 전리품이 금화, 전멸하면 잃는다
-    const lose = st.done === 'lose', deadC = lose ? D.team(S) : R.party.filter(p => p.merc && p.dead).map(p => p.merc.hid);
+    // 사망 (G.Dive.fallen): 쓰러진 채 끝난 영웅 · 사망 내성에 실패해 엔진이 내보낸 영웅 · 전멸이면 전원. 살아 돌아오면 가방의 장비는 창고로 · 보석은 금화, 전멸하면 그 방 바닥에
+    const lose = st.done === 'lose', fell = D.fallen(st, R, lose), deadC = fell.ids;
     const deadN = Object.fromEntries(deadC.map(c => [c, S.roster[c]?.m?.name || '?'])); // 영구 사망: 보고서를 만든 뒤 명단에서 지운다 (D.bury)
-    const loot = (st.loot || []).filter(e => !e.dropped), lootG = lose ? 0 : D.lootGold(st), gemN = loot.filter(e => e.gem).reduce((a, e) => a + (e.cnt || 1), 0);
-    const stashSold = D.settleRun(S, st, G.S.w.fantasy, lose, R.party.filter(p => p.merc && p.dead && !lose).map(p => p.merc)); // 짐 → 창고 · 전멸이면 짐 → 그 방 바닥 · 죽은 영웅의 마법 물건 → 쓰러진 방 바닥 (bank 전에)
+    const loot = st.loot || [], lootG = lose ? 0 : D.lootGold(st), gemN = loot.filter(e => e.gem).reduce((a, e) => a + (e.cnt || 1), 0);
+    const stashSold = D.settleRun(S, st, G.S.w.fantasy, lose, fell.ms); // 가방 → 창고 · 전멸이면 가방 → 그 방 바닥 · 죽은 영웅의 장비(전멸이면 전원) → 쓰러진 방 바닥 (bank 전에)
     const f = G.S.w.fantasy, xp = D.bank(S, f), ups = Object.entries(S.roster).filter(([c, h]) => h.m.lv > (run.lv0[c] || 0)).map(([c, h]) => [h.m.name, run.lv0[c], h.m.lv]), won = st.done === 'win', cleared = won ? st.floor : 0, /* 한 판 = 한 층: 우두머리를 잡았으면 그 층을 깼다 · 못 잡았으면 깬 층 없음 */ earned = st.gold - (st.gold0 ?? 0) + lootG + stashSold, deep0 = S.deep, g = D.finish(S, cleared, earned, min, run.start, xp); S.seen = Date.now(); put(S);
     document.body.dataset.dive = won ? 'won' : 'result'; document.body.dataset.diveMin = min;
     const items = D.LOOT.filter(e => e.r >= 1).map(e => ({ ...e }));
@@ -85,7 +85,7 @@ const DIVEUI = (() => {
   function postDone() { const p = post; post = null; if (!p || !run || !cd) return; repWin(p.rep, true);
     if (p.auto && !cd.stop) { const t = setInterval(() => { if (!cd || cd.stop) return clearInterval(t); if (--cd.n <= 0) { clearInterval(t); depart(); } else { const el = $('dv-guild')?.querySelector('.dv-cnt'); if (el) el.textContent = cntTxt(); repCnt(); } }, 1000); } }
   // ── 결과 보고서 창: 머리(끝난 이유 색 · 아이콘 · 층 · 시간 · 밝힌 방 · 탐사율) / 얻은 것 · 잃은 것 · 쓴 물자 · 부활 값 / 영웅 표 / 확인 · 다시 출발 (자동 재출발이면 카운트다운 — 창을 누르면 멈춘다) ──
-  const WHY = { lose: ['skull', '전멸', ''], win: ['crown', '용 처치', ''], plan: ['target', '귀환', '경로 완주'], full: ['chest', '귀환', '짐 가득'], risk: ['warn', '귀환', '파티 위험'], quit: ['x', '귀환', '직접'], back: ['down', '귀환', ''] };
+  const WHY = { lose: ['skull', '전멸', ''], win: ['crown', '용 처치', ''], plan: ['target', '귀환', '경로 완주'], full: ['chest', '귀환', '가방 가득'], risk: ['warn', '귀환', '파티 위험'], quit: ['x', '귀환', '직접'], back: ['down', '귀환', ''] };
   const repCnt = () => { const b = $('dv-rep')?.querySelector('.rp-go'); if (b) b.textContent = cd && !cd.stop && cd.n > 0 ? `다시 출발 ${cd.n}` : '다시 출발'; };
   function repWin(r, now) {
     if (!r) return; const box = panel('dv-rep'), w = r.why === 'win' && r.floor < D.LAST ? ['crown', '승리', ''] : WHY[r.why] || WHY.back, hs = r.heroes || [], top = k => Math.max(1, ...hs.map(h => h[k]));
@@ -94,7 +94,7 @@ const DIVEUI = (() => {
     box.innerHTML = `<header><h2 class="rp-why rp-${r.why}">${UI.px(w[0])} ${w[1]}${w[2] ? ` <small>${w[2]}</small>` : ''}</h2></header>`
       + `<div class="dv-res rp-head"><span class="chip">${r.start === r.floor ? `${r.floor}층` : `${r.start}→${r.floor}층`}</span><span class="chip">${r.min < 1 ? `${Math.round(r.min * 60)}초` : `${r.min}분`}</span><span class="chip">방 +${r.rooms}</span><span class="chip">탐사 ${r.ex}%</span><span class="chip">전투 ${r.fights}</span><span class="chip">처치 ${r.foes}</span></div>`
       + `<h4>${r.chest ? `<img class="rp-chest" src="assets/ll/chest_${r.chest}_open.png" alt="" onerror="this.remove()">` : ''}얻은 것</h4><div class="dv-res"><span class="chip c-gold">${UI.px('coin')} +${r.g}</span>${(r.gems || []).map(([n, c, g, id]) => `<span class="chip">${ico(id ? { gem: id } : null) || UI.px('gem')} ${esc(n)} ×${c} <small>${UI.px('coin')} ${g * c}</small></span>`).join('')}${sup}</div>`
-      + ((r.items || []).length ? `<p class="dv-items">${r.items.map(e => `${ico(itemX(e))}<span class="r${e.r}">${D.RARITY[e.r]} · ${esc(e.n)}</span>${e.to ? ` → ${esc(e.to)}` : e.dropped ? ' · 두고 감' : ''}`).join('<br>')}</p>` : '')
+      + ((r.items || []).length ? `<p class="dv-items">${r.items.map(e => `${ico(itemX(e))}<span class="r${e.r}">${D.RARITY[e.r]} · ${esc(e.n)}</span>`).join('<br>')}</p>` : '')
       + ((r.lost || []).length ? `<h4 class="dv-bad">${UI.px('chest')} ${r.floor}층에 떨어뜨림</h4><p class="rp-lost">${r.lost.map(([n, c, q]) => `<span class="r${q}">${esc(n)}${c > 1 ? ` ×${c}` : ''}</span>`).join(' · ')}</p>` : '')
       + ((r.fallen || []).length ? `<p class="rp-rev">${UI.px('skull')} ${r.fallen.map(n => esc(n)).join(' · ')}</p>` : '')
       + `<ul class="rp-hs">${hs.map(h => `<li class="${h.dead ? 'dead' : ''}"><canvas width="26" height="30"></canvas><b>${esc(h.n)}</b><small>${esc(clsN(h.cls || h.c))}</small><em>${h.lv1 > h.lv0 ? `Lv ${h.lv0} → <b>${h.lv1}</b>` : `Lv ${h.lv1}`}</em><i>XP +${h.xp.toLocaleString()}</i>${h.dead ? `<i class="dv-bad">${UI.px('skull')} 사망</i>` : h.downs ? `<i class="dv-bad">${UI.px('down')} ${h.downs}</i>` : ''}`
@@ -109,7 +109,7 @@ const DIVEUI = (() => {
   const WAIT = 8;
   const cntTxt = () => (cd.stop ? '자동 재출발 멈춤' : `자동 재출발 ${cd.n} · ${D.startFloor(S)}층`);
   // 지난 판에 얻은 것: 새 스킬 · 아이템 (등급 색)
-  const gotTxt = r => (r.skills?.length ? `<p class="dv-ups">새 스킬 ${r.skills.map(([n, k]) => `<b>${esc(n)}</b> ${esc(k)}`).join(' · ')}</p>` : '') + (r.items?.length ? `<p class="dv-items">${r.items.map(e => `<span class="r${e.r}">${D.RARITY[e.r]} · ${esc(e.n)}</span>${e.to ? ` → ${esc(e.to)}` : e.dropped ? ' · 두고 감' : ` → 짐 <small>${UI.px('coin')} ${e.gold}</small>`}`).join('<br>')}</p>` : '');
+  const gotTxt = r => (r.skills?.length ? `<p class="dv-ups">새 스킬 ${r.skills.map(([n, k]) => `<b>${esc(n)}</b> ${esc(k)}`).join(' · ')}</p>` : '') + (r.items?.length ? `<p class="dv-items">${r.items.map(e => `<span class="r${e.r}">${D.RARITY[e.r]} · ${esc(e.n)}</span> → 가방 <small>${UI.px('coin')} ${e.gold}</small>`).join('<br>')}</p>` : '');
   const upsTxt = ups => (ups.length ? `<p class="dv-ups">레벨업 ${ups.map(([n, a, b]) => `<b>${esc(n)}</b> ${a}→${b}레벨`).join(' · ')}</p>` : '');
   function depart() { put(S); flag(1); location.href = location.pathname + KEEPQ; }
   // ── 길드 ──
@@ -181,23 +181,23 @@ const DIVEUI = (() => {
       if (b.classList.contains('dv-start')) depart();
     };
   }
-  // ── 파티 짐 (2026-11-23): 길드의 「짐 5/9」 줄 → 짐 챙기기 창 (칸 줄 · 물자 −/+ · 값 · 남는 칸 · 경로 끝 · 가득 차면 복귀 · 사망 시 멈춤 · 계획 횃불) ──
+  // ── 파티 가방 (2026-11-23 · 화면 말은 「가방」 2026-11-29): 길드의 「가방 5/9」 줄 → 가방 챙기기 창 (칸 줄 · 물자 −/+ · 값 · 남는 칸 · 경로 끝 · 가득 차면 복귀 · 사망 시 멈춤 · 계획 횃불) ──
   const SUP_N = { torch: ['횃불', 'spark'], camp: ['야영 물자', 'tent'] }; // 물자는 둘 (2026-11-23)
   const bagUse = () => D.bagPlan(S).torch; // 짐 칸은 횃불만 (야영 물자는 칸을 안 차지한다 — 2026-11-26)
-  const backSum = () => [S.fullBack && '짐 가득', S.risk !== false && '파티 위험'].filter(Boolean).join(' · ') || '직접';
+  const backSum = () => [S.fullBack && '가방 가득', S.risk !== false && '파티 위험'].filter(Boolean).join(' · ') || '직접';
   // 메뉴 아이콘 (흰 실루엣): CSS mask로 버튼 글자색을 입힌다
   const mi = n => `<span class="dv-mi" style="--mi:url(assets/ll/icon_${n}.png)"></span>`;
-  const bagLine = t => `<button class="dv-bagb">${mi('inventory')} 짐 ${bagUse()}/${D.bagCap(S, t)} <small>${UI.px('coin')} ${D.supCost(D.bagPlan(S))} · 귀환 ${backSum()}</small></button>`;
+  const bagLine = t => `<button class="dv-bagb">${mi('inventory')} 가방 ${bagUse()}/${D.bagCap(S, t)} <small>${UI.px('coin')} ${D.supCost(D.bagPlan(S))} · 귀환 ${backSum()}</small></button>`;
   function bagPanel() {
     const box = panel('dv-bag'), t = D.team(S), cap = D.bagCap(S, t), mx = D.supMax(S), b = D.bagPlan(S), used = bagUse(), cost = D.supCost(b);
     const cells = Array.from({ length: cap }, (_, i) => { let k = 0, acc = 0; for (const q of ['torch']) { const n = b[q]; if (i < acc + n) { k = q; break; } acc += n; } return `<i class="${k ? `on k-${k}` : ''}">${k ? UI.px(SUP_N[k][1]) : ''}</i>`; }).join('');
     const row = k => { const n = b[k], m = mx[k]; return `<div class="dv-supr"><b>${ico({ sup: k }) || UI.px(SUP_N[k][1])} ${SUP_N[k][0]}</b><button data-sup="${k}" data-d="-1"${n <= 0 ? ' disabled' : ''}>−</button><span>${n}/${m}</span><button data-sup="${k}" data-d="1"${n >= m || (k !== 'camp' && used >= cap) ? ' disabled' : ''}>+</button><small>${TUNE_SUP(k)}</small></div>`; };
-    box.innerHTML = `<header><h2>짐 ${used}/${cap}</h2><div class="dv-res"><span class="chip c-gold${S.gold < 0 ? ' neg' : ''}">${UI.px('coin')} ${S.gold}</span><button class="chip dv-x">닫기</button></div></header>`
+    box.innerHTML = `<header><h2>가방 ${used}/${cap}</h2><div class="dv-res"><span class="chip c-gold${S.gold < 0 ? ' neg' : ''}">${UI.px('coin')} ${S.gold}</span><button class="chip dv-x">닫기</button></div></header>`
       + `<div class="dv-cells">${cells}</div>`
       + D.SUP_KEYS.map(row).join('')
       + `<p class="dv-bagsum">${UI.px('coin')} ${cost}${S.gold < 0 ? ' · <span class="dv-bad">빚</span>' : S.gold < cost ? ` · <span class="dv-bad">${UI.px('coin')} ${S.gold}</span>` : ''} · 남는 칸 ${cap - used} · ${UI.px('tent')} ${b.camp + D.CAMP_FREE}</p>`
       + `<h3 class="dv-togh">자동 귀환</h3>`
-      + `<div class="dv-tog"><span>짐 가득</span><button data-full="1" class="${S.fullBack ? 'on' : ''}">켬</button><button data-full="0" class="${S.fullBack ? '' : 'on'}">끔</button></div>`
+      + `<div class="dv-tog"><span>가방 가득</span><button data-full="1" class="${S.fullBack ? 'on' : ''}">켬</button><button data-full="0" class="${S.fullBack ? '' : 'on'}">끔</button></div>`
       + `<div class="dv-tog"><span>파티 위험</span><button data-risk="1" class="${S.risk !== false ? 'on' : ''}">켬</button><button data-risk="0" class="${S.risk !== false ? '' : 'on'}">끔</button></div>`
       + `<h3 class="dv-togh">기타</h3><div class="dv-tog"><span>레벨업 카드</span><button data-card="1" class="${S.cardOn !== false ? 'on' : ''}">켬</button><button data-card="0" class="${S.cardOn !== false ? '' : 'on'}">끔</button></div>`
       + `<div class="dv-tog"><span>${UI.px('skull')} 사망 후 재출발</span><button data-ds="0" class="${S.deadStop ? '' : 'on'}">켬</button><button data-ds="1" class="${S.deadStop ? 'on' : ''}">끔</button></div>`;
@@ -258,7 +258,7 @@ const DIVEUI = (() => {
       if (ds.fall != null) { const f = S.fallen?.[+ds.fall]; if (f?.m) hero(null, { m: JSON.parse(JSON.stringify(f.m)), tr: [], fall: f }); } };
   }
   // ── 상태창 = 모험가 등록증 (2026-11-27 사용자: 「카드를 상태창으로 대체」 — 시안 card2): 신용카드 비율 가로 카드(520×328)를 가운데 고정 크기로 (좁은 화면은 줄인다).
-  //   증명사진 + 별(테두리 재질 = 성급) · 직업 · 계열 · 경험치 / 이름 · Lv 지금/최대 · 수치 넷 · 스킬 여섯 칸(잠긴 칸은 흐리게 + 여는 성급) · 탐험 재주 · 장비. 카드 아래 띠: 고를 것 · 마법 물건 · 계승. 설명 문장 없이 수치만
+  //   증명사진 + 별(테두리 재질 = 성급) · 직업 · 계열 · 경험치 / 이름 · Lv 지금/최대 · 수치 넷 · 스킬 여섯 칸(잠긴 칸은 흐리게 + 여는 성급) · 탐험 재주 · 장비 다섯 칸(낀 물건의 타일 + 이름). 카드 아래 띠: 고를 것 · 계승 (지원서는 고용 단추). 설명 문장 없이 수치만
   const RANK = { 1: ['#a8784a', '#5a3c22'], 2: ['#a8a8b0', '#4a4a52'], 3: ['#d08a42', '#5a2e10'], 4: ['#c4cee2', '#4a5470'], 5: ['#f0c040', '#6a4508'] };
   function photo(cv, m, k = 3) { // 증명사진: 머리 쪽 가운데 · 위에서 조금 띄워 k배 (등록증 3 · 명단 책 2)
     const sp = MD.pix ? MD.pix(m, 0.3, 'Idle') : null; if (!sp) return false; const u8 = new Uint8ClampedArray(sp.px.buffer, sp.px.byteOffset, sp.w * sp.h * 4), A = (X, Y) => u8[(Y * sp.w + X) * 4 + 3] > 40;
@@ -272,7 +272,7 @@ const DIVEUI = (() => {
     const cell = (c0, i) => { if (c0.s) return `<div class="lc-on" data-sk="${c0.s.k}">${SKUI.img(c0.s.k)}<span><b>${esc(c0.s.n)}</b><small>${esc(num(c0.s.k))}</small></span></div>`;
       const k = line ? core[i] : c0.will?.k, nm = line ? G.D.MSKILLS[k]?.n || k || '' : c0.will?.n || '', need0 = line ? `${UI.px('lock')}${'★'.repeat(Math.max(1, i))}` : `Lv ${c0.will?.lv || c0.open || ''}`;
       return `<div class="off"${k ? ` data-sk="${k}"` : ''}>${k ? SKUI.img(k) : '<i class="lc-nok"></i>'}<span><b>${esc(nm)}</b><small>${k ? esc(num(k)) : ''}</small></span><em>${need0}</em></div>`; };
-    const eqRow = (Q.worn || []).map(w => `<span class="${w.empty ? 'off' : ''}${w.r ? ` r${w.r}` : ''}"><small>${esc(w.slotN)}</small>${esc(w.empty ? '—' : w.n)}</span>`).join(''); // 장비 칸 (2026-11-28 사용자: 장비 현황 · 탐험 재주를 따로)
+    const eqRow = (Q.worn || []).map(w => `<span class="${w.empty ? 'off' : ''}${w.r ? ` r${w.r}` : ''}"><small>${esc(w.slotN)}</small>${w.x ? ico(w.x) : ''}${esc(w.empty ? '—' : w.n)}</span>`).join(''); // 장비 칸 (2026-11-28 사용자: 장비 현황 · 탐험 재주를 따로) · 낀 물건은 가방 목록과 같은 타일 (2026-11-30)
     const knack = D.knacksOf(m).map(g => `<span>${UI.px(D.KNACK[g].ic)}${esc(D.KNACK[g].n)}</span>`).join('');
     const box = panel('dv-lic'), no = String(1000 + (parseInt(String(c ?? h.fall?.n ?? '').replace(/\D/g, ''), 10) || 1) * 37).padStart(5, '0');
     box.innerHTML = `<div class="lc${h.fall ? ' dead' : ''}${ap ? ' ap' : ''}" style="--r:${r};--rd:${rd}"><div class="lc-in"><div class="lc-hd"><b>${ap ? '지원서' : '모험가 등록증'}</b> · 원정대 길드<span>${h.fall ? `${UI.px('skull')} ${h.fall.floor}층 · ` : ''}${ap ? '' : `No. ${no}`}</span><button class="lc-x dv-x">✕</button></div>`
@@ -302,7 +302,7 @@ const DIVEUI = (() => {
     toast(`<b>${esc(sc.title)}</b>${chk ? ` · ${esc(chk.skill)}${p} · ${chk.ok ? '성공' : '실패'}` : ''}${gold > 0 ? ` · ${UI.px('coin')} +${gold}` : ''}`, 'tk-ev');
   }
   // ── 원정 중 알림: 주운 물건(고급 이상 — 등급 색) · 레벨 업 · 새 스킬. 작은 창에서 시끄럽지 않게 셋까지 쌓이고 3초 뒤 사라진다 ──
-  // 물건 그림 (2026-11-24, itemart.js — 맞는 그림이 없거나 아직 안 실렸으면 '' → 지금 표시 그대로)
+  // 물건 그림: 장비는 DCSS 물건 타일(render/itemtile.js ITEMTILE.url) · 보석 · 물자는 인형 파츠(render/minidoll.js MD.itemUrl) — 맞는 그림이 없거나 아직 안 실렸으면 '' → 부르는 쪽의 글자 · 칸 아이콘 그대로
   const itemX = e => (e?.gem ? { gem: e.gem } : e?.x || (e?.k ? { kind: 'art', k: e.k } : null));
   const ico = (x, cls = '') => { let u = null; try { u = (x && typeof ITEMTILE !== 'undefined' ? ITEMTILE.url(x) : null) || (x && typeof MD !== 'undefined' && MD.itemUrl ? MD.itemUrl(x) : null); } catch (er) { u = null; } return u ? `<img class="dv-ico${cls ? ' ' + cls : ''}" src="${u}" alt="" onerror="this.remove()">` : ''; };
   // 얻는 순간: 그 물건 그림이 앞선 영웅 머리 위에서 떠오른다 (0.8초)
@@ -322,7 +322,7 @@ const DIVEUI = (() => {
   const snap = () => new Map(G.Party.members(G.S.w.fantasy).map(m => [m, { lv: m.lv, sk: new Set((G.Builds.view(m)?.slots || []).filter(c => c.s).map(c => c.s.n)) }]));
   let growT = 0;
   function grow(dt) {
-    for (; run.lootN < D.LOOT.length; run.lootN++) { const e = D.LOOT[run.lootN]; lootPop(e); const im = ico(itemX(e)); if (e.r >= 1 || e.bag) toast(`${im}<b class="r${e.r}">${e.gem ? (im ? '' : `${UI.px('gem')} `) : `${D.RARITY[e.r]} · `}${esc(e.n)}</b> ${e.to ? `→ ${esc(e.to)}` : e.dropped ? '· 두고 감' : '→ 가방'}`, 'r' + e.r); }
+    for (; run.lootN < D.LOOT.length; run.lootN++) { const e = D.LOOT[run.lootN]; lootPop(e); const im = ico(itemX(e)); if (e.r >= 1 || e.bag) toast(`${im}<b class="r${e.r}">${e.gem ? (im ? '' : `${UI.px('gem')} `) : `${D.RARITY[e.r]} · `}${esc(e.n)}</b> → 가방`, 'r' + e.r); }
     if ((growT += dt) < 0.5) return; growT = 0;
     const now = snap();
     for (const [m, o] of now) { const p = run.seen.get(m); if (!p) continue;
@@ -565,13 +565,14 @@ const DIVEUI = (() => {
     const full = S.fullBack && D.bagFull(st), al = st.party.filter(m => !m.dead), risk = S.risk !== false && al.length && ((al.reduce((a, m) => a + m.hp / m.max, 0) / al.length < 0.5 && !(st.items.camp > 0)) || (al.length < 2 && st.map.edges.some(e => e.a === st.at && ['boss', 'elite'].includes(st.map.nodes[e.b].type) && !st.map.nodes[e.b].visited) && !st.map.edges.some(e => e.a === st.at && !['boss', 'elite'].includes(st.map.nodes[e.b].type) && !st.map.nodes[e.b].visited && (e.kind !== 'hidden' || e.seen?.hidden)))); // 위험하면 복귀: 체력 평균 절반 아래 + 야영 물자 없음, 또는 혼자인데 남은 길이 정예 · 우두머리뿐
     if (!planDone && !full && !risk) { run.backT = 0; return; }
     if ((run.backT = (run.backT || 0) + 1) < 40) return; // 그 방 일(줍기 · 사건 알림)이 끝나게 잠깐 기다린다
-    st.log.push({ t: risk ? '파티 위험 · 귀환' : planDone ? '경로 완주 · 귀환' : '짐 가득 · 귀환', k: 'dv' }); finish(st, risk ? 'risk' : planDone ? 'plan' : 'full');
+    st.log.push({ t: risk ? '파티 위험 · 귀환' : planDone ? '경로 완주 · 귀환' : '가방 가득 · 귀환', k: 'dv' }); finish(st, risk ? 'risk' : planDone ? 'plan' : 'full');
   }
   // 원정 중 짐 목록 (위 막대의 짐 칩을 누르면): 남은 물자 · 전리품 이름과 등급 색 · 값
   // ── 인벤토리 · 창고 (2026-11-27 사용자: 「인벤토리라던가 창고 ui는 비슷한 게임들 ui참고해서 잘 만들어봐」) ──
   //   틀: 왼쪽 영웅 장비 칸(배틀 브라더스 · 다크스트 던전의 인물 칸) · 가운데 물건 격자(칸 수 = 짐 칸 · 창고 칸, 빈 칸도 보인다 — 다크스트 던전의 짐 막대) · 오른쪽 자세히 판(비교 · 영웅마다 끼우기 단추 — 모바일 RPG의 물건 상세)
   //   등급은 테두리 색 (고급 초록 · 희귀 파랑 · 매우 희귀 보라 · 전설 주황). 원정 중(bag)은 전투 밖에서만 바꾼다 · 넘친 새 물건은 격자 위 줄에 (하나를 버려야 들어온다)
-  const SLOT_IC = { w: 'sword', o: 'shield', a: 'armor', t1: 'ring', t2: 'amulet' };
+  const SLOT_IC = { w: 'sword', o: 'shield', a: 'armor', t1: 'ring', t2: 'amulet' }; // 빈 칸의 아이콘 (칸 종류)
+  const slotIc = w => (w.x && ico(w.x)) || UI.px(SLOT_IC[w.slot] || 'dots'); // 낀 칸: 그 물건의 타일 (가방 목록과 같은 그림 — G.Gear.worn의 x) · 빈 칸 · 그림 없는 것은 칸 아이콘 (2026-11-30: 보조 손은 늘 방패 · 장신구는 늘 반지 · 목걸이였다)
   let invSel = null;
   function invWin(mode, keep) {
     const run0 = mode === 'bag', st = CRAWL.st; if (run0 && !st) return; if (!keep) invSel = null;
@@ -584,7 +585,7 @@ const DIVEUI = (() => {
     const tile = (e, attr, extra = '') => `<button class="iv-c r${e.r || 0}${extra}" ${attr}>${ico(itemX(e)) || UI.px(e.gem ? 'gem' : { w: 'sword', a: 'armor', s: 'shield', t: 'ring' }[e.sl] || 'dots')}${e.gem && e.cnt > 1 ? `<em>${e.cnt}</em>` : ''}</button>`;
     const cells = [...sup.map(k => `<span class="iv-c iv-sup">${ico({ sup: k }) || UI.px(SUP_N[k][1])}<em>${st.items[k]}</em></span>`), ...items.map((e, i) => tile(e, `data-i="${i}"`, invSel?.i === i ? ' on' : ''))];
     const free = Math.max(0, cap - (run0 ? used : items.length)); for (let k = 0; k < free; k++) cells.push('<span class="iv-c iv-empty"></span>');
-    const row = h => `<div class="iv-h"><canvas data-f="${h.cls}" width="26" height="30"></canvas><b>${esc(h.n)}<small>Lv ${h.lv}</small></b><span>${h.worn.map(w => `<button class="iv-s r${w.r || 0}${w.empty ? ' empty' : ''}${invSel?.h === h.key && invSel?.slot === w.slot ? ' on' : ''}" data-h="${h.key}" data-s="${w.slot}">${UI.px(SLOT_IC[w.slot] || 'dots')}</button>`).join('')}</span></div>`;
+    const row = h => `<div class="iv-h"><canvas data-f="${h.cls}" width="26" height="30"></canvas><b>${esc(h.n)}<small>Lv ${h.lv}</small></b><span>${h.worn.map(w => `<button class="iv-s r${w.r || 0}${w.empty ? ' empty' : ''}${invSel?.h === h.key && invSel?.slot === w.slot ? ' on' : ''}" data-h="${h.key}" data-s="${w.slot}">${slotIc(w)}</button>`).join('')}</span></div>`;
     // 자세히 판
     let det = '<div class="iv-none">' + UI.px('dots') + '</div>';
     const pick = invSel?.p != null ? pend[invSel.p] : invSel?.i != null ? items[invSel.i] : null;
@@ -594,7 +595,7 @@ const DIVEUI = (() => {
         + (pick.x && invSel.p == null ? `<div class="iv-eq">${heroes.map(h => { const ft = run0 ? D.fitOf(f, h.m, pick.x) : D.stashFit(S, h.cls, pick.x); return `<button data-eq="${h.key}"${ft.ok && !fight ? '' : ' disabled'} data-at="${ft.at || ''}"><b>${esc(h.n)}</b><small>${esc(ft.ok ? ft.cmp : ft.why)}</small></button>`; }).join('')}</div>` : '')
         + `<div class="iv-act">${invSel.p != null ? '<button data-drop="pend">버리기</button>' : run0 ? `<button data-drop="${invSel.i}"${fight ? ' disabled' : ''}>버리기</button>` : `<button data-sell="${invSel.i}">팔기 ${UI.px('coin')} ${pick.gold || 0}</button>`}</div>`; }
     else if (invSel?.slot) { const h = heroes.find(q => q.key === invSel.h), w = h?.worn.find(q => q.slot === invSel.slot);
-      if (w) det = `<div class="iv-top">${UI.px(SLOT_IC[w.slot])}<b class="r${w.r || 0}">${esc(w.n)}</b><small>${esc(h.n)} · ${esc(w.slotN || '')}</small></div>${w.sub ? `<ul class="iv-ln"><li>${esc(w.sub)}</li></ul>` : ''}<div class="iv-act">${w.off ? `<button data-off="${w.slot}"${fight ? ' disabled' : ''}>빼기</button>` : ''}</div>`; }
+      if (w) det = `<div class="iv-top">${slotIc(w)}<b class="r${w.r || 0}">${esc(w.n)}</b><small>${esc(h.n)} · ${esc(w.slotN || '')}</small></div>${w.sub ? `<ul class="iv-ln"><li>${esc(w.sub)}</li></ul>` : ''}<div class="iv-act">${w.off ? `<button data-off="${w.slot}"${fight ? ' disabled' : ''}>빼기</button>` : ''}</div>`; }
     el.innerHTML = `<div class="iv-pn"><header><h3>${run0 ? `${mi('inventory')} 가방 ${used}/${cap}` : `${mi('inventory')} 창고 ${items.length}/${cap}`}</h3>${run0 ? '' : `<span class="chip c-gold">${UI.px('coin')} ${S.gold}</span>`}<button class="chip iv-x">닫기</button></header>`
       + `<div class="iv-body"><div class="iv-party">${heroes.map(row).join('')}</div><div class="iv-mid">${pend.length ? `<div class="iv-pend">${UI.px('warn')}${pend.map((e, k) => tile(e, `data-p="${k}"`, invSel?.p === k ? ' on' : '')).join('')}</div>` : ''}<div class="iv-grid">${cells.join('')}</div></div><div class="iv-det">${det}</div></div></div>`;
     el.querySelectorAll('canvas[data-f]').forEach((cv, k) => { const m = heroes[k]?.m; const draw = () => { if (cv.isConnected && m && !UI.face(cv, m)) setTimeout(draw, 400); }; draw(); });

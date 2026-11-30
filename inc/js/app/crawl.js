@@ -31,7 +31,7 @@ const CRAWL = (() => {
   // 시험용 ?auto=N: 아직 안 지나간 첫 출구로 걸어가 첫 선택지 · 첫 장면 선택을 N번 (연기 시험 · 캡처용). 화면 루프로 돈다
   let autoN = 0, autoT = 0;
   // 원정 모드 (dive.html — js/app/dive_ui.js가 CRAWL.policy로 건다): 묻는 창은 그대로 띄우고, 정책(G.Dive.POL)이 고른 단추를 잠깐 뒤에 누른다.
-  // 결과 · 장비 창은 건너뛰고(장비는 정책이 끼우거나 판다), 전투는 아무도 조종하지 않으며(quiet) 운명판 띠도 띄우지 않는다(calm). 없으면(null) 기존 그대로
+  // 결과 · 장비 창은 건너뛰고(주운 장비는 가방으로 — 끼우지도 팔지도 않는다), 전투는 아무도 조종하지 않으며(quiet) 운명판 띠도 띄우지 않는다(calm). 없으면(null) 기존 그대로
   let POL = null;
   const autoClick = (box, i) => { if (POL) box.style.display = 'none'; /* 원정: 창은 숨긴 채 고른다 */ if (POL) setTimeout(() => { if (box.isConnected) box.querySelector(`button[data-i="${i}"]`)?.click(); }, POL.wait()); };
   function autoStep(dt) {
@@ -251,7 +251,7 @@ const CRAWL = (() => {
     st.log.push({ t: `${o.kind === 'chest' ? '상자' : '바닥'}: ${o.ds.map(d => G.Gear.info(d).n).join(' · ')}.`, c: 'good' }); say(); showMarks();
     if (POL?.chest && o.kind === 'chest') POL.chest('wood'); // 원정 화면: 상자가 열리는 그림 (나무 · 은 · 금)
     if (POL?.gem && o.kind === 'chest') POL.gem(st, st.map.nodes[st.at].bonus ? 'boss' : 'treasure'); // 잠김 · 봉인을 연 방은 보석 둘 // 원정: 상자 · 보물 방의 보석
-    if (POL) { const sold = POL.gear(G.S.w.fantasy, R.party.filter(p => p.merc && !p.dead).map(p => p.merc), o.ds, st.floor); refreshHP(); if (sold) { st.gold += sold; st.log.push({ t: `쓰지 않을 장비를 팔았다 · 금화 ${sold}.` }); say(); } return; }
+    if (POL) { POL.gear(G.S.w.fantasy, o.ds, st.floor); return; } // 원정: 주운 장비는 가방으로 (끼우지도 팔지도 않는다 — G.Dive.POL.gear)
     GEARUI.found(o.ds, o.kind === 'chest' ? '상자' : '떨어진 장비', null);
   }
   function arrived() {
@@ -462,7 +462,7 @@ const CRAWL = (() => {
     };
     if (POL?.chest && (type === 'elite' || type === 'boss')) POL.chest(type === 'boss' ? 'gold' : 'silver');
     if (POL?.gem && (type === 'elite' || type === 'boss')) POL.gem(st, type, gold); // 원정: 보석 (보물로만)
-    if (POL) { const sold = POL.gear(f, R.party.filter(p => p.merc && !p.dead).map(p => p.merc), G.Gear.drops(st.floor, type, Math.random, f, R.party), st.floor); if (sold) { st.gold += sold; st.log.push({ t: `쓰지 않을 장비를 팔았다 · 금화 ${sold}.` }); say(); } return next(); } // 원정: 결과 창 · 3택1 없이 (장비는 정책이 끼우거나 판다)
+    if (POL) { POL.gear(f, G.Gear.drops(st.floor, type, Math.random, f, R.party), st.floor); return next(); } // 원정: 결과 창 · 3택1 없이 (장비는 가방으로 — G.Dive.POL.gear)
     REWARDUI.show({ title: `${n.g.label} — 이겼다 (${F.round}라운드)`, gold, xp, loot, gear: G.Gear.drops(st.floor, type, Math.random, f, R.party).map(d => G.Gear.take(f, d, st.floor)), big: type === 'fight' ? null : G.Reward.bigOffer(f, R.party, type), type, f }, next);
   }
   // 다음 층으로: 파티 · 금화 · 물자 · 기록은 그대로 들고, 층(지도 · 적 · 길)만 새로 세운다

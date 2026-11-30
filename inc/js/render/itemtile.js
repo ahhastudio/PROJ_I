@@ -65,7 +65,7 @@ const ITEMTILE = (() => {
     try {
       if (!x || x.gem || x.sup) return null;
       if (x.kind === 'base') { const { slot, k } = x.e; return at(slot === 'w' ? W[k]?.[0] : slot === 'a' ? A[k]?.[0] : SH[0]); }
-      const t = x.kind === 'magic' ? x.t : x.kind === 'art' ? { k: x.k, id: 0, base: x.base } : x.kind === 'rand' ? { rand: x.rand, id: 0, base: x.base } : x, d = G.Trinket.def(t); if (!d) return null;
+      const t = G.Gear.tOf(x), d = G.Trinket.def(t); if (!d) return null;
       if (t.k && NAMED[t.k]) return at(NAMED[t.k]);
       const kd = G.Gear.kindOf(t), r = d.r || 1, v = r >= 3 ? 2 : 1;
       if (kd === 'weapon' && W[t.base]) return at(W[t.base][v]);

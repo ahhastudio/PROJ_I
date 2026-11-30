@@ -113,7 +113,7 @@ G.Dive = (() => {
     // 탐험 해금: 탐사 규칙에 이미 있는 열쇠 — 시작 물자로 들고 간다
     { id: 'torch', br: 'supply', n: '횃불', cost: [30, 200], val: s => `${1 + s}개` },
     { id: 'camp', br: 'supply', n: '야영 물자', cost: [100, 450, 1400], val: s => `+${CAMP_FREE}+${CAMP_BUY + CAMP_STEP * s}개` }, // 공짜 몫 + 사서 챙길 수 있는 최대 (2026-11-26 방마다 1개) // 챙길 수 있는 최대 (2026-11-23 — 옛 「계단 야영」 단계를 그대로 옮김, 계단 회복은 없앴다)
-    { id: 'bag', br: 'supply', n: '짐 칸', cost: [150, 600, 1800], val: s => `+${s * TUNE.BAG_STEP}칸` }, // 파티 짐 (2026-11-23)
+    { id: 'bag', br: 'supply', n: '가방 칸', cost: [150, 600, 1800], val: s => `+${s * TUNE.BAG_STEP}칸` }, // 파티 가방 (2026-11-23 · 화면 말은 「가방」 2026-11-29)
     { id: 'spd', br: 'party', n: '배속', cost: [30, 400], val: s => `×${[1, 2, 4][s]}` }, // 화면의 ×1 · ×2 · ×4 = 엔진 배속 2 · 4 · 8 (speeds) — 작은 창으로 곁눈질해도 지루하지 않게 기본을 엔진 ×2로
   ];
   const CAMP = [0, 30, 60, 100, 100];
@@ -141,7 +141,9 @@ G.Dive = (() => {
   const firstPair = (rng = Math.random) => { const one = L => L[Math.floor(rng() * L.length)], a = one(FRONT), b = one(CLS.filter(c => !FRONT.includes(c))); return { party: [], start2: [a, b] }; }; // start2: 첫 두 영웅의 직업 (1성 — 세계가 선 뒤 ensure가 만든다)
   const fresh = () => ({ v: 3, mapSeed: newSeed(), maps: {}, plan: {}, trail: {}, fail: {}, shown: {}, gold: 0, deep: 0, runs: 0, wins: 0, up: {}, ...firstPair(), roster: {}, start: 0, last: null, rec: [], seen: 0, dex: { m: {}, h: {}, i: {} }, fv: FV, nextHid: 0, board: null, evs: {}, evPlan: {}, miss: {}, dead: {}, bag: { torch: 1, camp: 1 }, campPlan: {}, fullBack: false, deadStop: true, ...BASE });
   // v1 · v2(영웅이 판마다 새로 만들어지던 때) 저장은 구조가 달라 새로 시작한다 — 망가진 저장에도 죽지 않는다
-  const load = raw => { try { const o = JSON.parse(raw || '{}'); if (o.v !== 3) return fresh(); const s = { ...fresh(), ...o, ...(o.bh ? {} : BASE) }; /* bh 없는 옛 저장은 새 기본 설정으로 한 번 바꾼다 */ s.up = { ...s.up }; s.roster = { ...(o.roster || {}) }; s.rec = [...(o.rec || [])]; s.dex = { m: { ...(o.dex?.m || {}) }, h: { ...(o.dex?.h || {}) }, i: { ...(o.dex?.i || {}) } }; s.maps = { ...(o.maps || {}) }; s.plan = { ...(o.plan || {}) }; s.trail = { ...(o.trail || {}) }; s.fail = { ...(o.fail || {}) }; s.shown = { ...(o.shown || {}) }; if (!o.mapSeed) s.mapSeed = newSeed(); s.evs = JSON.parse(JSON.stringify(o.evs || {})); s.evPlan = JSON.parse(JSON.stringify(o.evPlan || {})); s.campPlan = {}; s.plan = {}; /* 경로 계획 · 야영 지점은 없앴다 (2026-11-26) */ s.miss = { ...(o.miss || {}) }; s.dead = { ...(o.dead || {}) }; s.bag = o.bag ? { ...o.bag } : null; /* 옛 저장: 사망자 없음 · 짐 = 해금한 만큼 다 */ if ((o.fv || 0) < FV) { for (const k of ['maps', 'plan', 'trail', 'fail', 'shown', 'evs', 'evPlan', 'campPlan', 'miss']) if (s[k]) s[k] = {}; s.fv = FV; } migrate(s, o); return s; } catch (e) { return fresh(); } };
+  const load = raw => { try { const o = JSON.parse(raw || '{}'); if (o.v !== 3) return fresh(); const s = { ...fresh(), ...o, ...(o.bh ? {} : BASE) }; /* bh 없는 옛 저장은 새 기본 설정으로 한 번 바꾼다 */ s.up = { ...s.up }; s.roster = { ...(o.roster || {}) }; s.rec = [...(o.rec || [])]; s.dex = { m: { ...(o.dex?.m || {}) }, h: { ...(o.dex?.h || {}) }, i: { ...(o.dex?.i || {}) } }; s.maps = { ...(o.maps || {}) }; s.plan = { ...(o.plan || {}) }; s.trail = { ...(o.trail || {}) }; s.fail = { ...(o.fail || {}) }; s.shown = { ...(o.shown || {}) }; if (!o.mapSeed) s.mapSeed = newSeed(); s.evs = JSON.parse(JSON.stringify(o.evs || {})); s.evPlan = JSON.parse(JSON.stringify(o.evPlan || {})); s.campPlan = {}; s.plan = {}; /* 경로 계획 · 야영 지점은 없앴다 (2026-11-26) */ s.miss = { ...(o.miss || {}) }; s.dead = { ...(o.dead || {}) }; s.bag = o.bag ? { ...o.bag } : null; /* 옛 저장: 사망자 없음 · 짐 = 해금한 만큼 다 */ if ((o.fv || 0) < FV) { for (const k of ['maps', 'plan', 'trail', 'fail', 'shown', 'evs', 'evPlan', 'campPlan', 'miss']) if (s[k]) s[k] = {}; s.fv = FV; } migrate(s, o); pinAll(s); return s; } catch (e) { return fresh(); } };
+  // 옛 저장의 저항 물건 (2026-11-30 — 저항의 반지 · 저항의 갑옷 · 용비늘 갑옷): 종류(t.res)가 안 적힌 것에 한 번 적는다. 낀 것(h.tr)은 지난 판의 번호가 가리키던 종류 그대로, 창고 · 바닥의 것은 번호가 없어 무작위로 한 번 (그 뒤로는 안 바뀐다)
+  function pinAll(s, rng = Math.random) { const pin = t => G.Gear.pinRes(t, t?.id > 0 ? t.id : rng() * 10); for (const h of Object.values(s.roster || {})) for (const t of h?.tr || []) pin(t); for (const e of (s.stash || []).concat(Object.values(s.drops || {}).flat().flatMap(q => q?.items || []))) pin(e?.x?.t); }
   // ── 개인 영웅 (2026-11-27 영웅 모델): 명단 = 영웅 번호(h1, h2 …) → { m: 엔진 사람(JSON) · tr: 낀 마법 물건 }. 같은 직업이 여럿일 수 있다 ──
   //   성급 m.star (1~5) = 최대 레벨 별 × 4 · 계열 빌드의 스킬 칸 별 + 1 (G.Builds.slots) · m.star0 = 태어난 성급 · m.inh = 계승으로 채운 칸 { 칸 번호: 스킬 }
   const STAR_MAX = 5, ROSTER_CAP = 12, maxLv = m => Math.min(LV_MAX, (m?.star || STAR_MAX) * 4), starOf = lv => Math.min(STAR_MAX, Math.max(1, Math.ceil((lv || 1) / 4)));
@@ -275,16 +277,18 @@ G.Dive = (() => {
   //   물건 하나(x) = { kind: 'base', e: { slot, k } } | { kind: 'magic', t: { k, rand, base, lv } } — 엔진 세계 밖에서 들고 다니는 꼴. 끼울 때만 세계에 만든다 (mat) · 세계의 안 낀 것은 다시 꺼낸다 (drain)
   //   짐(st.loot): 원정 중 · 가득 차면 새 물건은 st.pend에서 기다린다 (화면이 무엇을 버릴지 묻는다) · 버린 것은 그 방 바닥에 (s.drops — 다음 판에 주울 수 있다)
   //   창고(s.stash): 판이 끝나면 짐의 장비가 들어간다 (STASH_CAP칸 — 넘치면 반값에 판다) · 길드에서 끼우기 · 빼기 · 팔기
-  //   떨어진 장비(s.drops[층] = [{ room, items }]): 죽은 영웅이 낀 마법 물건 · 전멸하면 짐까지 그 방에. 그 방에 들어서면 짐으로 (arrive)
+  //   떨어진 장비(s.drops[층] = [{ room, items }]): 죽은 영웅의 장비(기본 장비 + 낀 마법 물건 — 쓰러진 방에) · 전멸하면 전원의 장비와 짐까지. 그 방에 들어서면 짐으로 (arrive)
   const STASH_CAP = 20;
+  const stashPut = (s, e) => { s.stash = s.stash || []; if (s.stash.length < STASH_CAP) { s.stash.push(e); return 0; } return e.gold || 0; }; // 창고에 넣는다 — 찼으면 그 값에 판다 (판 값을 돌려준다). 판이 끝날 때 · 길드에서 바꿔 끼울 때 같은 규칙 (2026-11-30)
   // 원정 전리품에서 빼는 마법 물건 (2026-11-27 사용자: 충전식은 「오토배틀러에서 변수로 작용하고 관리도 어려울거같아서」 · 「탐험용 물건은 이제 빼자 — 영웅이 랜덤하게 해당 스킬들을 가지고 있게 했으니까」 · 「효과 없는 아이템은 그냥 제거」)
   //   충전 · 횟수로 쓰는 것(주문 지팡이 · 완드 · 소환 · 한 번 쓰는 탄환 · 목걸이 구슬) · 탐험 판정용(은신 · 지각 · 수영 · 비행 · 어둠 눈) · 효과가 빈 것
   const BAN_CH = new Set(['castN', 'ram', 'dazzle', 'bands', 'gemBeam', 'haunt', 'rule', 'flask', 'rebuke', 'pearl', 'wither', 'invisCloak', 'beads', 'summonIt', 'slay', 'flyIt']);
   const BAN_EX = new Set(['skAdv', 'skB', 'swimSp', 'nightEyes', 'hideMe']);
   const gearBan = A => !A.props?.length || !!A.cast || !!A.sum || A.props.some(p => BAN_CH.has(p[0]) || BAN_EX.has(p[0]));
-  const xDesc = x => (x.kind === 'base' ? { kind: 'base', e: { slot: x.e.slot, k: x.e.k } } : { kind: 'magic', t: { k: x.t.k || null, rand: x.t.rand || null, base: x.t.base || null, lv: x.t.lv || 1 } });
-  const xDrop = d => (d.kind === 'base' ? { kind: 'base', slot: d.e.slot, k: d.e.k } : d.t.k ? { kind: 'art', k: d.t.k } : { kind: 'rand', rand: d.t.rand });
-  function mat(f, d) { const x = G.Gear.take(f, xDrop(d), d.t?.lv || 1); if (d.kind === 'magic' && d.t.base) x.t.base = d.t.base; return x; }
+  //   번호(id)는 세계마다 새로 받는다 — 물건에 붙어 다녀야 하는 것(종류 base · 저항 종류 res)은 여기 적어 들고 다닌다 (2026-11-30: res가 번호를 따라 바뀌던 것)
+  const xDesc = x => (x.kind === 'base' ? { kind: 'base', e: { slot: x.e.slot, k: x.e.k } } : { kind: 'magic', t: { k: x.t.k || null, rand: x.t.rand || null, base: x.t.base || null, lv: x.t.lv || 1, ...(x.t.res ? { res: x.t.res } : {}) } });
+  const xDrop = d => (d.kind === 'base' ? { kind: 'base', slot: d.e.slot, k: d.e.k } : d.t.k ? { kind: 'art', k: d.t.k, base: d.t.base, res: d.t.res } : { kind: 'rand', rand: d.t.rand, base: d.t.base });
+  function mat(f, d) { const x = G.Gear.take(f, xDrop(d), d.t?.lv || 1); if (x.t?.res && !d.t.res) d.t.res = x.t.res; return x; } // 종류 · 저항 종류는 G.Gear.take 한 곳에서 붙인다 · 처음 세울 때 정해진 저항 종류는 물건에 되적는다
   function drain(f) { const out = G.Gear.bag(f).map(xDesc); f.gearBag = []; const A = G.Trinket.all(f); for (let i = A.length - 1; i >= 0; i--) if (A[i].on == null) A.splice(i, 1); return out; }
   function entryOf(d) { const f = G.S.w.fantasy, x = mat(f, d), o = G.Gear.info(x); drain(f); return { n: o.n, r: o.r || 0, sl: G.Gear.slotOf(x), k: d.kind === 'magic' ? d.t.k : null, gold: Math.round(G.Gear.price(d.kind === 'base' ? xDrop(d) : x) / 2), x: d, bag: true }; }
   const roomFor = (st, e) => (st.bagCap || 0) - bagUsed(st) >= slotsOf(e) || (e.gem && (st.loot || []).some(q => q.gem === e.gem));
@@ -295,12 +299,22 @@ G.Dive = (() => {
   // 짐의 물건을 영웅에게: 끼울 수 없으면 까닭 (문자열) · 끼우면 빠진 것은 짐으로 (넘치면 기다리는 줄)
   function bagEquip(f, st, i, m, at = null) { const e = (st.loot || [])[i]; if (!e?.x) return '없음'; const x = mat(f, e.x), ok = G.Gear.can(m, x, f, at); if (!ok.ok) { drain(f); return ok.why; } G.Gear.equip(f, m, x, at); st.loot.splice(i, 1); for (const d of drain(f)) bagAdd(st, entryOf(d)); return true; }
   function bagUnequip(f, st, m, slot) { G.Gear.unequip(f, m, slot); for (const d of drain(f)) bagAdd(st, entryOf(d)); }
-  // 판이 끝났다 (bank 전에 — settleRun): 짐의 장비 → 창고 · 전멸이면 짐 → 그 방 바닥 · 죽은 영웅의 마법 물건 → 죽은 방 바닥. 창고가 넘치면 판 금화 (돌려준다)
+  // 판이 끝났다 (bank 전에 — settleRun): 짐의 장비 → 창고 · 전멸이면 짐 → 그 방 바닥 · 죽은 영웅의 장비 → 쓰러진 방 바닥. 창고가 넘치면 판 금화 (돌려준다)
+  //   deadMs = 죽은 채 세계에 남은 사람들 (fallen().ms) · 엔진이 이미 내보낸 사람의 장비는 st.fell에 적혀 있다 (hook의 G.Story.die)
   function settleRun(s, st, f, lose, deadMs) { let sold = 0; const gear = (st.loot || []).filter(e => !e.gem && e.x).concat((st.pend || []).filter(e => e.x));
     if (lose) floorDrop(s, st.floor, st.at, gear.concat((st.loot || []).filter(e => e.gem)));
-    else { s.stash = s.stash || []; for (const e of gear) { if (s.stash.length < STASH_CAP) s.stash.push(e); else sold += e.gold || 0; } }
-    for (const m of deadMs) { const A = G.Trinket.all(f), mine = A.filter(t => t.on === m.uid), items = baseOf(f, m).concat(mine.map(t => entryOf(xDesc({ kind: 'magic', t })))); for (const t of mine) A.splice(A.indexOf(t), 1); if (items.length) floorDrop(s, st.floor, st.died?.[m.uid] ?? st.at, items); } // 죽은 영웅의 장비 전부(기본 장비 + 마법 물건) → 쓰러진 방 바닥
-    st.loot = []; st.pend = []; return sold; }
+    else for (const e of gear) sold += stashPut(s, e);
+    for (const m of deadMs) { const mine = wornOf(f, m), items = gearOf(f, m, mine); strip(f, mine); floorDrop(s, st.floor, st.died?.[m.uid] ?? st.at, items); } // 죽은 영웅의 장비 전부(기본 장비 + 마법 물건) → 쓰러진 방 바닥
+    for (const q of st.fell || []) floorDrop(s, st.floor, st.died?.[q.uid] ?? st.at, q.items);
+    st.loot = []; st.pend = []; st.fell = []; return sold; }
+  // 죽은 영웅이 떨어뜨리는 것 = 기본 장비(baseOf) + 낀 마법 물건(mine) — 범위는 이 하나 (판 끝의 사망자 · 엔진이 내보낸 사람 · 전멸이 같이 쓴다)
+  const wornOf = (f, m) => G.Trinket.all(f).filter(t => t.on === m.uid);
+  const gearOf = (f, m, mine = wornOf(f, m)) => baseOf(f, m).concat(mine.map(t => entryOf(xDesc({ kind: 'magic', t }))));
+  const strip = (f, mine) => { const A = G.Trinket.all(f); for (const t of mine) { const i = A.indexOf(t); if (i >= 0) A.splice(i, 1); } };
+  // 이번 판의 사망자 (판이 끝날 때, bank 전에) → { ids: 영웅 번호 (묘비로 — bury), ms: 죽은 채 세계에 남아 장비를 지닌 사람 (settleRun이 떨어뜨린다) }
+  //   쓰러진 채 끝난 사람(몸이 파티에 남아 있다) + 엔진이 내보낸 사람(st.fell — 사망 내성 실패 · 전멸의 몰아 굴림) · 전멸이면 나간 사람 모두 (2026-11-30: 전멸은 가방만 떨어지고 낀 장비는 사라졌다)
+  function fallen(st, r, lose) { const fell = st.fell || [], gone = fell.map(q => q.uid), ms = (lose ? live.filter(Boolean) : r.party.filter(p => p.merc && p.dead).map(p => p.merc)).filter(m => !gone.includes(m.uid));
+    return { ids: lose ? liveIds.slice() : [...new Set(ms.map(m => m.hid).concat(fell.map(q => q.hid)).filter(Boolean))], ms }; }
   // 죽은 영웅의 기본 장비 (마법 무기 · 갑옷 · 방패가 그 칸을 차지했으면 그것이 곧 그 칸이라 빼고): 무기 · 보조 손 무기 · 갑옷 · 방패
   function baseOf(f, m) { const e = G.SRD.eq(m), h = G.Gear.held(f, m), W = G.SRD.WEAPON, L = [];
     if (e.w && W[e.w] && e.w !== 'unarmed' && !(h.w && G.Gear.kindOf(h.w) === 'weapon')) L.push({ kind: 'base', e: { slot: 'w', k: e.w } });
@@ -315,7 +329,7 @@ G.Dive = (() => {
   function stashEquip(s, cls, i, at = null) { const e = (s.stash || [])[i], h = s.roster[cls]; if (!e || !h) return '없음'; const f = G.S.w.fantasy, m = revive(f, s, cls), x = mat(f, e.x), ok = G.Gear.can(m, x, f, at); let out = ok.ok ? true : ok.why;
     if (ok.ok) { G.Gear.equip(f, m, x, at); s.stash.splice(i, 1); h.m.eq = JSON.parse(JSON.stringify(m.eq)); } return stashBack(s, f, m, h, out); }
   function stashUnequip(s, cls, slot) { const h = s.roster[cls]; if (!h) return false; const f = G.S.w.fantasy, m = revive(f, s, cls); G.Gear.unequip(f, m, slot); h.m.eq = JSON.parse(JSON.stringify(m.eq)); return stashBack(s, f, m, h, true); }
-  function stashBack(s, f, m, h, out) { const A = G.Trinket.all(f); h.tr = A.filter(t => t.on === m.uid).map(t => ({ ...t, on: null })); for (let k = A.length - 1; k >= 0; k--) if (A[k].on === m.uid) A.splice(k, 1); for (const d of drain(f)) (s.stash = s.stash || []).push(entryOf(d)); return out; }
+  function stashBack(s, f, m, h, out) { const A = G.Trinket.all(f); h.tr = A.filter(t => t.on === m.uid).map(t => ({ ...t, on: null })); for (let k = A.length - 1; k >= 0; k--) if (A[k].on === m.uid) A.splice(k, 1); for (const d of drain(f)) s.gold += stashPut(s, entryOf(d)); return out; } // 밀려난 것은 창고로 — 창고가 찼으면 그 값에 팔린다 (판이 끝날 때와 같은 규칙, stashPut)
   // 화면이 읽는 것 (세계를 잠깐 세웠다 치운다): 물건의 자세한 글 · 그 영웅이 끼울 수 있나 + 비교 · 영웅이 낀 칸들
   function xInfo(d) { const f = G.S.w.fantasy, x = mat(f, d), o = G.Gear.info(x); drain(f); return o; }
   function fitOf(f, m, d) { const x = mat(f, d), sl = G.Gear.slotOf(x), at = sl === 'w' && G.Gear.can(m, x, f).ok === false && G.Gear.can(m, x, f, 'o').ok ? 'o' : null, c = G.Gear.can(m, x, f, at), cm = c.ok ? (at === 'o' ? '보조 손' : G.Gear.cmp(m, x, f)) : ''; drain(f); return { ok: c.ok, why: c.why || '', cmp: cm, at }; }
@@ -352,8 +366,9 @@ G.Dive = (() => {
   // 원정의 희귀도 표 (시험값): 구역마다 [고급, 희귀, 매우 희귀, 전설]의 무게. 우두머리는 두 번 굴려 높은 쪽 (gear.js). 9~10층은 매우 희귀 · 전설이 실제로 나오게
   const R_TABLE = [[10, 2, 0, 0], [8, 4, 0.5, 0], [5, 5, 1.5, 0.1], [3, 5, 3, 0.5], [1, 4, 4, 1.5]];
   const R_UP = { elite: 1, treasure: 1 }; // 정예 · 보물 방은 한 구역 깊은 표로
-  function pickR(floor, type, rng = Math.random) { const w = R_TABLE[Math.min(R_TABLE.length - 1, Math.floor((floor - 1) / 4) + (R_UP[type] || 0))]; /* 구역(네 층)마다 한 줄 (20층) */ let x = rng() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < 4; i++) if ((x -= w[i]) < 0) return i + 1; return 1; }
-  const LOOT = []; // 이번 판에 주운 것들 { n, r, k, to: 낀 사람 이름 | null, gold: 판 값 } — 화면이 읽고 비운다
+  const rRow = (floor, type) => R_TABLE[Math.min(R_TABLE.length - 1, Math.floor((floor - 1) / 4) + (R_UP[type] || 0))]; // 그 층 · 방 종류의 무게 줄: 구역(네 층)마다 한 줄 (20층). 실제 굴림(pickR)과 지도의 미리보기(reward)가 이 하나를 쓴다
+  function pickR(floor, type, rng = Math.random) { const w = rRow(floor, type); let x = rng() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < 4; i++) if ((x -= w[i]) < 0) return i + 1; return 1; }
+  const LOOT = []; // 이번 판에 주운 것들: 가방에 넣은 그 줄(entryOf — { n, r, sl, k, gold, x, bag }) · 보석 { n, gem, gold, r: 0, cnt, bag } — 화면이 읽는다 (알림 · 결과 보고서), 판마다 outfit이 비운다
   const dexItems = () => Object.keys(G.D.ARTS).filter(k => !gearBan(G.D.ARTS[k])).map(k => ({ k, n: G.D.ARTS[k].n, r: G.D.ARTS[k].r || 1 })).sort((a, b) => a.r - b.r);
   const dexHeroes = () => G.Builds.LIST.filter(b => CLS.includes(b.cls) && !b.mc).map(b => ({ id: b.id, cls: b.cls, n: b.n }));
   const dexCount = s => { const M = dexMons(), H = dexHeroes(), I = dexItems(); return { got: M.filter(x => s.dex.m[x.n]?.met).length + H.filter(b => s.dex.h[b.id]).length + I.filter(x => s.dex.i[x.k]).length, all: M.length + H.length + I.length }; };
@@ -436,9 +451,9 @@ G.Dive = (() => {
   // 선공 한 줄 (첫 라운드 선공 first = 'foes' | 'party' | null · 까닭 why = crawl.js enterFight의 R.dvWhy): 결과와 반대되는 낱말이 섞이지 않게 결과로만 고른다
   const firstLineOf = (first, why) => (first === 'foes' ? (why === 'dark' ? '어둠 · 적 선공' : why === 'ambush' ? '매복 살피기 · 실패 · 기습당함 · 적 선공' : '기습당함 · 적 선공') : first === 'party' ? (why === 'look' ? '매복 살피기 · 먼저 봤다 · 우리 선공' : why === 'sleep' ? '잠든 무리 · 기습 · 우리 선공' : '기습 · 우리 선공') : '');
   // 길드 상태창의 수치 (2026-11-24): 명단의 영웅이 낀 마법 물건(h.tr)을 잠깐 이 세계의 물건 목록에 그 사람이 낀 채로 넣고 엔진 수치를 잰다 — 원정 전투(revive)와 같은 값.
-  //   물건마다 칸(G.Gear.slotOf: w 무기 · a 방어구 · s 방패 · t 장신구)을 붙여 돌려준다 — 화면은 칸대로 그린다 (전에는 마법 무기 · 갑옷도 「물건」 칸에 그렸다)
+  //   낀 것은 칸마다(worn — G.Gear.worn: 무기 · 보조 손 · 방어구 · 장신구 둘) 돌려준다 — 화면은 칸대로 그린다
   function sheetOf(h) { const f = G.S.w.fantasy, A = G.Trinket.all(f), mm = { ...h.m, uid: -9001 }, tmp = (h.tr || []).map((t, i) => ({ ...t, id: -9001 - i, on: mm.uid })); A.push(...tmp);
-    try { const e = { merc: mm }, w = G.Dnd.weapon(e), dB = G.Trinket.sum(mm, 'dmgB'), sh = G.Tavern.sheet(mm); return { sh, hp: sh.hp, ac: sh.ac, hit: G.Dnd.hit(e), dmg: { n: w.n, d: w.d, b: (w.b || 0) + dB }, items: (h.tr || []).map(t => ({ t, r: rOf({ kind: 'magic', t }), n: G.Gear.nameOf(t), slot: G.Gear.slotOf({ kind: 'magic', t }) })), worn: G.Gear.worn(f, mm) }; } // worn: 칸마다 낀 것 (등록증의 장비 줄)
+    try { const e = { merc: mm }, w = G.Dnd.weapon(e), dB = G.Trinket.sum(mm, 'dmgB'), sh = G.Tavern.sheet(mm); return { sh, hp: sh.hp, ac: sh.ac, hit: G.Dnd.hit(e), dmg: { n: w.n, d: w.d, b: (w.b || 0) + dB }, worn: G.Gear.worn(f, mm) }; } // worn: 칸마다 낀 것 (등록증의 장비 줄)
     finally { for (const t of tmp) { const i = A.indexOf(t); if (i >= 0) A.splice(i, 1); } } }
   const endWhy = (st, why) => (st.done === 'win' ? 'win' : st.done === 'lose' ? 'lose' : why || 'back'); // 끝난 이유: 용 처치 · 전멸 · 귀환(경로 끝 plan · 짐 가득 full · 위험 risk · 직접 quit)
   function hook() {
@@ -476,6 +491,12 @@ G.Dive = (() => {
     if (G.Lines) { const L = G.Builds.LIST, cls = new Set(G.Lines.LIST.map(b => b.cls)); for (let i = L.length - 1; i >= 0; i--) if (cls.has(L[i].cls) && !L[i].mc) L.splice(i, 1); L.push(...G.Lines.LIST); } // 밀리 · 원거리 직업은 계열 빌드로 (2026-11-27 — inc/SKILL_LINES.md)
     if (G.Builds?.CARD) { G.Builds.CARD.on = true; const gr0 = G.Guild.grow; G.Guild.grow = function (m) { cardInit(m); const out = gr0.apply(this, arguments); if (G.Builds.CARD.on && G.Builds.byId(m.build) && !G.Builds.byId(m.build).line) { const q = (m.cardq = m.cardq || []); if (CARD.PICK.includes(m.lv) && (m.picks || []).length + q.filter(x => x.kind === 'pick').length < G.Builds.SLOT_N) q.push({ lv: m.lv, kind: 'pick' }); else if (CARD.PICK.includes(m.lv) || CARD.SWAP.includes(m.lv)) q.push({ lv: m.lv, kind: 'swap' }); } return out; }; } // 레벨업 카드
     G.Gear.pickR = pickR; G.Gear.noRand = true; G.Gear.half = true; G.Gear.ban = gearBan; // 원정의 희귀도 표 · 랜다트(지어낸 물건) 없이 SRD 물건만
+    G.Gear.owned = () => (cur ? (cur.loot || []).concat(cur.pend || []) : []).concat(curS?.stash || []).map(e => e.x).filter(Boolean); // 굴림이 거르는 「이미 가진 것」: 원정의 가방(기다리는 줄까지) · 창고 — 세계의 가방(f.gearBag)은 원정에서 늘 비어 있다 (2026-11-30)
+    // 엔진이 영웅을 내보내는 죽음 (사망 내성 실패 셋 · 전멸의 몰아 굴림 — G.Story.die → 동료는 G.Guild.dismiss, 앞장은 승계): 엔진이 그 사람의 마법 물건을 풀어(on = null) 세계의 안 낀 물건으로 남겼다 —
+    //   다음 drain에 가방으로 섞이거나(끼우기 · 빼기) 사라졌고(화면이 물건 글을 읽을 때 · 판 끝), 몸도 파티에서 빠져 판 끝의 사망자에 안 잡혔다 (2026-11-30, 실제 경로로 확인)
+    //   죽기 직전에 지닌 장비(gearOf)를 적어 두었다가 정말 나갔으면(소생 · 첫 원정 보호로 살면 아님) cur.fell에 — settleRun이 쓰러진 방 바닥에 놓고 fallen이 사망자로 센다
+    { const die0 = G.Story.die; G.Story.die = function (f, rt, p) { const m = cur && p?.merc; if (!m) return die0.apply(this, arguments); const mine = wornOf(f, m), items = gearOf(f, m, mine), out = die0.apply(this, arguments);
+        if (f.leader !== m && !f.mercs.includes(m)) { strip(f, mine); (cur.fell = cur.fell || []).push({ hid: m.hid, uid: m.uid, items }); } return out; }; }
     // 첫 층은 더 순하게: 한 무리 둘까지 (탐사 게임은 셋). 원정 페이지에서만 바뀐다
     zoneFix(); // 20층 구역 표 (고블린 굴의 기준 인원 1 · 2 · 2 · 3도 거기서)
   }
@@ -616,10 +637,10 @@ G.Dive = (() => {
   const GEN = new Map(); const genMap = (seed, fl) => { const k = seed + ':' + fl; if (!GEN.has(k)) { if (GEN.size > 24) GEN.clear(); GEN.set(k, JSON.stringify(RUN.gen.make(seed, fl))); } return JSON.parse(GEN.get(k)); };
   // ── 곁방 · 횃불 (설계서 층): 곁방(막다른 방)에 한 번 들를 때 횃불 하나 — 큰길 · 갈래는 공짜. 층마다 다시 채운다 (해금한 개수 + 빛 소마법이나 전원 암시야면 1)
   //    횃불이 없어도 들어간다: 적이 있는 방이면 기습당하고(적이 먼저), 그 밖이면 어둠 속 함정 피해 (탐사 규칙의 함정과 같은 2d6 · 민첩 13 내성이면 절반)
-  // 방에서 얻는 것 (지도에 미리 — 실제 규칙의 값): 물건 수(G.Gear.N_DROP) · 나올 수 있는 등급(이 층 희귀도 표 R_TABLE) · 포로 구출 = 동료 +1 · 야영 = 긴 휴식(체력 100%)
+  // 방에서 얻는 것 (지도에 미리 — 실제 규칙의 값): 물건 수(G.Gear.N_DROP) · 나올 수 있는 등급(실제 굴림 pickR이 쓰는 무게 줄 rRow — 전에는 층을 2로 나눠 실제(4)보다 깊은 줄을 보였다, 2026-11-30) · 포로 구출 = 동료 +1 · 야영 = 긴 휴식(체력 100%)
   function reward(n, floor) {
     const kind = n.type === 'treasure' || n.chest ? 'treasure' : n.type === 'elite' || n.type === 'boss' ? n.type : null, o = {};
-    if (kind) { o.items = G.Gear.N_DROP[kind]; const w = R_TABLE[Math.min(R_TABLE.length - 1, Math.floor((floor - 1) / 2) + (R_UP[kind] || 0))]; o.r = w.map((x, i) => (x > 0 ? i + 1 : 0)).filter(Boolean); }
+    if (kind) { o.items = G.Gear.N_DROP[kind]; const w = rRow(floor, kind); o.r = w.map((x, i) => (x > 0 ? i + 1 : 0)).filter(Boolean); }
     if (kind) o.gem = true; // 보석이 나오는 방
     if (n.type === 'event' && n.ev === 'captive') o.ally = 1;
     if (n.type === 'camp') o.heal = 100;
@@ -837,12 +858,8 @@ G.Dive = (() => {
     // 보석 (원정 — crawl이 보물 상자 · 정예 · 우두머리를 이긴 뒤 부른다): 짐으로 (가득 차면 싼 것부터 두고 감). 정예 · 우두머리는 그 판 금화의 일부를 보석으로 돌린 셈 치고 금화에서 뺀다
     gem(st, kind, gold0 = 0) { const gs = gemDrop(st, kind); let v = 0; for (const e of gs) { v += e.gold; LOOT.push({ ...e, bag: true }); bagAdd(st, e); } if (gold0 > 0) st.gold -= Math.min(Math.round(gold0 * 0.5), v); return gs; },
     paid: (st, acts) => acts.findIndex(a => a.id === 'knock'), // 따기 · 부수기가 안 되면 열림 (쿨타임 스킬 — 물건은 없앴다)
-    // 주운 장비: 낄 사람이 있으면 끼우고(기본 장비는 가장 나아지는 사람, 마법 물건은 낄 수 있는 첫 사람), 아니면 반값에 판다 → 판 금화
-    // 마법 물건은 그 칸이 비었거나 지금 낀 것보다 등급이 높은 사람에게 (장신구는 두 칸). 주운 것은 LOOT에 적는다 (화면의 알림 · 지난 판 결과 · 아이템 도감)
-    gear(f, ms, drops, floor) {
-      for (const d of drops) { const x = G.Gear.take(f, d, floor), dd = xDesc(x); drain(f); const e = entryOf(dd); bagAdd(cur, e); LOOT.push({ ...e }); if (e.k && curS) curS.dex.i[e.k] = (curS.dex.i[e.k] || 0) + 1; } // 끼우지 않는다 — 짐으로 (가득 차면 기다리는 줄 · 화면이 묻는다)
-      return 0;
-    },
+    // 주운 장비: 끼우지 않는다 — 가방으로 (2026-11-27 자동 장착 없음 · 가득 차면 기다리는 줄, 무엇을 버릴지는 화면이 묻는다). 주운 것은 LOOT에 (화면의 알림 · 결과 보고서), 마법 물건은 아이템 도감에
+    gear(f, drops, floor) { for (const d of drops) { const x = G.Gear.take(f, d, floor), dd = xDesc(x); drain(f); const e = entryOf(dd); bagAdd(cur, e); LOOT.push({ ...e }); if (e.k && curS) curS.dex.i[e.k] = (curS.dex.i[e.k] || 0) + 1; } },
   };
   // 지도에서 야영 지점 켜고 끄기 (경로 위의 방만, 입구 빼고)
   // ── 사건은 최초 1회 (2026-11-23): 그 층의 그 방에서 한 번. s.evs[층][방] = { st: 'skip' 피함(미해결) | 'done' 해결(실패 포함), pick: 고른 선택지 이름, r: 결과 한 줄 } · s.evPlan[층][방] = 계획에서 고른 선택지 이름
@@ -858,5 +875,5 @@ G.Dive = (() => {
   function evOut(evId, choiceName) { const ev = RUN.EVENTS.find(x => x.id === evId); if (!ev) return { ok: [], no: [] }; const o = ev.opts.find(q => choiceName === q.n || choiceName.endsWith(`] ${q.n}`)); if (!o) return { ok: [], no: [] };
     const f = r => (!r ? [] : [r.gold ? `금화 +${r.gold}` : '', r.ally ? '동료 +1' : '', r.healAll ? `체력 +${r.healAll}` : '', r.hurt ? `체력 −${r.hurt}` : '', r.fight ? '싸움' : '', r.mapPiece || r.revealRow || r.scoutAhead ? '지도' : '', r.bless ? '가호' : '', r.curse ? '저주' : '', r.warn || r.alert ? '경보' : ''].filter(Boolean));
     return { ok: f(o.ok), no: o.sk ? f(o.no) : [], cost: o.cost || 0 }; }
-  return { DEP, depZone, depForm, depSave, restCost, REST, REST_CAMP, CAMP_FREE, STARVE, STASH_CAP, gearBan, bagAdd, bagDrop, bagEquip, bagUnequip, settleRun, dropsAt, xInfo, fitOf, stashWorn, stashFit, pickDrops, stashEquip, stashUnequip, stashSell, entryOf, KNACK, knacksOf, rollXsp, known, learn, KEYUSE, STATE, stateOf, passInfo, gateShut, USED, waves, waveSizes, soloBuilds, sheetOf, firstLineOf, DT_N, TY_N, affOf, affKnown, affTag, edgeOf, planFoes, mainType, tkTake, endWhy, statTick, statOf, ownerOf, GEMS, GEM_STACK, gemDrop, slotsOf, evPass, BRANCH, evOf, evMark, evOpen, evPlanSet, evDecide, evOut, CARD, cardCands, cardRec, cardOffer, cardChoose, cardAuto, cardInit, cdOf, canCamp, campHere, wantCamp, gateTxt, PARTS, EXPL, XCD, XRUN, gateInfo, TUNE, SUP_KEYS, bury, FALLEN_N, strMod, bagCap, supMax, bagPlan, supCost, pack, supN, bagUsed, bagFull, stow, lootGold, drawState, segPts, reward, SPECS, FV, KEY, ZONES, LAST, CLS, TREE, CAMP, fresh, load: loadFix, noMc, dump, step, cost, buy, total, complete, seats, heroes, teamCls: s => team(s).map(h => s.roster[h]?.m?.cls || h), camp, speeds, kit, team, toggle, bonus, bonusTo, starts, startFloor, reach, routes, toBoss, floorSeed, remember, recall, explored, view, killGold, finish, rate, xpRate, settle, AWAY_K, AWAY_CAP, XP_K, PACE_LV, PACE_K, pace, LV_MAX, CATCH, BENCH, NEW_GAP, catchK, gain, autoPick, totalXp, newLv, revive, bank, rebuild, dexMons, dexHeroes, dexItems, dexCount, RARITY, R_TABLE, pickR, rOf, LOOT, hook, member, world, outfit, POL, STAR_MAX, ROSTER_CAP, maxLv, starOf, addHero, ensure, migrate, BOARD, BIG_K, BIG_N, SMALL_N, FEE, FEE_LV, postCost, fee, post, canHire, hire, isLine, inheritOpts, inherit };
+  return { DEP, depZone, depForm, depSave, restCost, REST, REST_CAMP, CAMP_FREE, STARVE, STASH_CAP, gearBan, bagAdd, bagDrop, bagEquip, bagUnequip, settleRun, fallen, dropsAt, xInfo, fitOf, stashWorn, stashFit, pickDrops, stashEquip, stashUnequip, stashSell, entryOf, KNACK, knacksOf, rollXsp, known, learn, KEYUSE, STATE, stateOf, passInfo, gateShut, USED, waves, waveSizes, soloBuilds, sheetOf, firstLineOf, DT_N, TY_N, affOf, affKnown, affTag, edgeOf, planFoes, mainType, tkTake, endWhy, statTick, statOf, ownerOf, GEMS, GEM_STACK, gemDrop, slotsOf, evPass, BRANCH, evOf, evMark, evOpen, evPlanSet, evDecide, evOut, CARD, cardCands, cardRec, cardOffer, cardChoose, cardAuto, cardInit, cdOf, canCamp, campHere, wantCamp, gateTxt, PARTS, EXPL, XCD, XRUN, gateInfo, TUNE, SUP_KEYS, bury, FALLEN_N, strMod, bagCap, supMax, bagPlan, supCost, pack, supN, bagUsed, bagFull, stow, lootGold, drawState, segPts, reward, SPECS, FV, KEY, ZONES, LAST, CLS, TREE, CAMP, fresh, load: loadFix, noMc, dump, step, cost, buy, total, complete, seats, heroes, teamCls: s => team(s).map(h => s.roster[h]?.m?.cls || h), camp, speeds, kit, team, toggle, bonus, bonusTo, starts, startFloor, reach, routes, toBoss, floorSeed, remember, recall, explored, view, killGold, finish, rate, xpRate, settle, AWAY_K, AWAY_CAP, XP_K, PACE_LV, PACE_K, pace, LV_MAX, CATCH, BENCH, NEW_GAP, catchK, gain, autoPick, totalXp, newLv, revive, bank, rebuild, dexMons, dexHeroes, dexItems, dexCount, RARITY, R_TABLE, pickR, rOf, LOOT, hook, member, world, outfit, POL, STAR_MAX, ROSTER_CAP, maxLv, starOf, addHero, ensure, migrate, BOARD, BIG_K, BIG_N, SMALL_N, FEE, FEE_LV, postCost, fee, post, canHire, hire, isLine, inheritOpts, inherit };
 })();

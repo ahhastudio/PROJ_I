@@ -75,13 +75,13 @@ G.Trinket = (() => {
   const wpick = list => { const tot = list.reduce((a, x) => a + x[0], 0); let r = Math.random() * tot; for (const x of list) if ((r -= x[0]) <= 0) return x[1]; return list[0][1]; };
 
   const T = {
-    SLOT_KEYS, CAP, PROPS, DT_N,
+    SLOT_KEYS, CAP, PROPS, DT_N, RES_TABLE,
     all: f => f.trinkets || (f.trinkets = []),
     // 물건의 모양: 이름 · 아이콘 · 칸 · 직업 · 희귀도 · 속성
     def(t) {
       if (t.rand) return t.rand;
       const A = D.ARTS[t.k];
-      return A ? { n: A.n, en: A.en, ic: A.ic, slot: A.slot || 't', fit: A.fit, r: A.r, shield: A.shield, props: A.props.map(p => (p[0] === 'resPick' ? ['res', RES_TABLE[(t.id || 0) % RES_TABLE.length]] : p)), fixed: true } : null;
+      return A ? { n: A.n, en: A.en, ic: A.ic, slot: A.slot || 't', fit: A.fit, r: A.r, shield: A.shield, props: A.props.map(p => (p[0] === 'resPick' ? ['res', t.res || RES_TABLE[(t.id || 0) % RES_TABLE.length]] : p)), fixed: true } : null; // t.res: 물건에 적어 둔 저항 종류 (G.Gear.pinRes — 번호(id)는 세계를 옮기면 바뀐다, 2026-11-30)
     },
     name: t => T.def(t)?.n || '?',
     tags: t => T.def(t).props.map(p => { const P = PROPS[p[0]]; return P ? P.t(p[1], p[2], p[3], p[4]) : p[0]; }),

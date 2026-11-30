@@ -28,6 +28,11 @@ G.Gear = (() => {
   // ── SRD 표기: 물건의 갈래 · 될 수 있는 종류 · 조율 ──
   let SRDM = null; const srd = en => (SRDM = SRDM || new Map(G.SRD_ITEMS.magic.map(x => [x.en, x]))).get(en);
   const def = t => T().def(t);
+  // 물건 → 마법 물건 줄(t): 가방 속 물건({ kind: 'magic', t }) · 굴린 것(art · rand — 아직 번호가 없다) · t 그대로. 물건 카드(info) · 굴림(rollMagic) · 그림(ITEMTILE.url · MD.itemUrl)이 이 하나를 쓴다 (2026-11-30 — 세 군데에 따로 있었다)
+  const tOf = x => (x.kind === 'magic' ? x.t : x.kind === 'art' ? { k: x.k, id: 0, base: x.base, res: x.res } : x.kind === 'rand' ? { rand: x.rand, id: 0, base: x.base } : x);
+  // 저항 종류 (resPick — 저항의 반지 · 저항의 갑옷 · 용비늘 갑옷): 물건에 한 번 적어 둔다 (t.res, 이미 있으면 그대로). i = 고를 번호.
+  //   전에는 엔진이 물건 번호(t.id % 10)로 정해, 가방 · 창고를 오가거나 화면이 물건을 다시 세울 때마다 종류가 바뀌었다 (2026-11-30)
+  const pinRes = (t, i) => { const RT = T().RES_TABLE; if (t && !t.res && G.D.ARTS[t.k]?.props.some(p => p[0] === 'resPick')) t.res = RT[Math.abs(i | 0) % RT.length]; return t; };
   // 갈래: weapon | armor | shield | focus(지팡이 · 막대 · 완드 — 무기 칸, 주문 직업) | acc(장신구)
   const kindOf = t => { const d = def(t); if (d.shield) return 'shield'; if (d.slot === 'w') return 'weapon'; if (d.slot === 'a') return 'armor'; return /^(staff|rod|wand)/i.test(srd(d.en)?.cat || '') ? 'focus' : 'acc'; };
   const SLOT_OF = { weapon: 'w', focus: 'w', armor: 'a', shield: 's', acc: 't' };
@@ -103,9 +108,10 @@ G.Gear = (() => {
 
   // ── 굴림 ──
   const pickW = (list, w, rng) => { let x = rng() * list.reduce((a, q) => a + w(q), 0); for (const q of list) if ((x -= w(q)) < 0) return q; return list[list.length - 1] || null; };
-  // 기본 장비: 지금 파티 누군가가 숙련이 있고, 지금 든 것보다 나은 것만 (그 층의 값 상한 안)
+  // 기본 장비: 지금 파티 누군가가 숙련이 있고, 지금 든 것보다 나은 것만 (그 층의 값 상한 안). 이미 가진 것은 거른다 — 세계의 가방(f.gearBag) + 쓰는 쪽이 따로 들고 있는 것(G.Gear.owned — 원정의 가방 · 창고, js/game/dive.js)
+  const owned = () => G.Gear.owned?.() || [];
   function rollBase(floor, rng, f, party) {
-    const ms = alive(party), gp = GP_CAP[Math.max(0, Math.min(9, f10(floor) - 1))], have = new Set((f.gearBag || []).map(e => e.slot + e.k)), out = [];
+    const ms = alive(party), gp = GP_CAP[Math.max(0, Math.min(9, f10(floor) - 1))], have = new Set((f.gearBag || []).map(e => e.slot + e.k).concat(owned().filter(x => x.kind === 'base').map(x => x.e.slot + x.e.k))), out = [];
     const add = (slot, k, gpv) => { if (gpv > gp || have.has(slot + k)) return; const gain = Math.max(0, ...ms.map(m => better(m, { kind: 'base', slot, k }))); if (gain > 0) out.push({ kind: 'base', slot, k, gain }); };
     for (const k in S().WEAPON) if (!S().WEAPON[k].hidden) add('w', k, S().WEAPON[k].gp || 0);
     for (const k in S().ARMOR) if (k !== 'none') add('a', k, S().ARMOR[k].gp || 0);
@@ -122,11 +128,11 @@ G.Gear = (() => {
   }
   // 마법 물건: 희귀도를 상한 안에서 뽑고(우두머리는 두 번 뽑아 높은 쪽), 고정 물건 60% · 랜다트 40%. 파티 누군가가 쓸 수 있는 것만
   function rollMagic(floor, type, rng, f, party) {
-    const ms = alive(party), c = cap(floor, type), A = G.D.ARTS, own = new Set((f.trinkets || []).map(t => t.k).filter(Boolean));
+    const ms = alive(party), c = cap(floor, type), A = G.D.ARTS, own = new Set((f.trinkets || []).map(t => t.k).concat(owned().filter(x => x.kind === 'magic').map(x => x.t.k)).filter(Boolean));
     const rr = () => (G.Gear.pickR ? G.Gear.pickR(floor, type, rng) : pickW([1, 2, 3, 4].filter(r => r <= c), r => R_W[r], rng)), r = type === 'boss' ? Math.max(rr(), rr()) : rr(); // pickR: 쓰는 쪽의 희귀도 표 (원정 모드 — js/game/dive.js)
     // 굴린 것(drop)으로: 무기 · 갑옷이면 종류를 붙인다. 아무도 못 쓰면 null
-    const made = (d, t) => { const kd = kindOf(t); if (kd === 'weapon' || kd === 'armor') { const base = bind(def(t), ms, rng); return base ? { ...d, base } : null; } return ms.some(m => can(m, { kind: 'magic', t }, f).ok) ? d : null; };
-    const art = k => made({ kind: 'art', k }, { k, id: 0 }), rand = rd => made({ kind: 'rand', rand: rd }, { rand: rd, id: 0 });
+    const made = d => { const t = tOf(d), kd = kindOf(t); if (kd === 'weapon' || kd === 'armor') { const base = bind(def(t), ms, rng); return base ? { ...d, base } : null; } return ms.some(m => can(m, { kind: 'magic', t }, f).ok) ? d : null; };
+    const art = k => made({ kind: 'art', k }), rand = rd => made({ kind: 'rand', rand: rd });
     const tryArts = ks => { for (const k of ks.slice().sort(() => rng() - 0.5).slice(0, 24)) { const d = art(k); if (d) return d; } return null; };
     if (G.Gear.noRand || rng() < 0.6) { const d = tryArts(Object.keys(A).filter(k => (A[k].r || 1) === r && A[k].props?.length && !own.has(k) && !G.Gear.ban?.(A[k]))); if (d) return d; }
     // noRand: 랜다트(지어낸 이름의 물건) 없이 SRD 물건만 (원정 모드)
@@ -148,27 +154,27 @@ G.Gear = (() => {
   // ── 가방 ──
   function take(f, d, floor = 1) {
     if (d.kind === 'base') { const e = { id: f.gearUid = (f.gearUid || 0) + 1, slot: d.slot, k: d.k }; (f.gearBag = f.gearBag || []).push(e); return { kind: 'base', e }; }
-    const t = { id: f.trUid = (f.trUid || 0) + 1, lv: floor, on: null }; if (d.kind === 'art') { t.k = d.k; (f.artSeen = f.artSeen || []).push(d.k); } else t.rand = d.rand;
-    const kd = kindOf(t); if (kd === 'weapon' || kd === 'armor') t.base = d.base || bases(def(t))[0]; // 종류가 안 붙어 온 것(3택1 · 시험)은 첫 종류로
+    const t = { id: f.trUid = (f.trUid || 0) + 1, lv: floor, on: null }; if (d.kind === 'art') { t.k = d.k; const seen = f.artSeen = f.artSeen || []; if (!seen.includes(d.k)) seen.push(d.k); } else t.rand = d.rand; // artSeen은 한 번씩만 (원정 화면이 물건을 다시 세울 때마다 쌓였다 — 2026-11-30)
+    const kd = kindOf(t); if (kd === 'weapon' || kd === 'armor') t.base = d.base || bases(def(t))[0]; // 종류(base)는 여기 한 곳에서: 붙어 온 것 그대로, 안 붙어 온 것(3택1 · 시험)은 첫 종류로
+    if (d.res) t.res = d.res; pinRes(t, t.id); // 저항 종류: 적혀 온 것 그대로, 새 물건은 지금 번호로 한 번 정한다
     T().all(f).push(t); return { kind: 'magic', t };
   }
   const bag = f => [...(f.gearBag || []).map(e => ({ kind: 'base', e })), ...T().store(f).map(t => ({ kind: 'magic', t }))];
   const count = f => (f.gearBag || []).length + T().store(f).length;
-  const SLOT_N = { w: '주 무기', o: '보조 손', a: '갑옷', s: '방패', t: '장신구', t1: '장신구', t2: '장신구' };
+  const SLOT_N = { w: '주 무기', o: '보조 손', a: '방어구', s: '방패', t: '장신구', t1: '장신구', t2: '장신구' }; // 칸 이름은 이 표 하나 (a: 「갑옷」 → 「방어구」 2026-11-30 — info · worn의 group과 같은 말로)
   const slotOf = x => view(x).slot;
   const PROP_N = { versatile: '양용', two: '양손', light: '경량', finesse: '기교', heavy: '중량', reach: '긴 닿기', thrown: '투척', ammo: '탄약', loading: '장전' };
   const wLine = k => { const w = S().WEAPON[k], mas = S().MASTERY[w.m], pr = (w.props || []).filter(q => PROP_N[q]).map(q => PROP_N[q]); return [`${w.n} · ${w.dn}d${w.dd}${w.vd ? ` (양손 ${w.dn}d${w.vd})` : ''} · ${w.rng === 'ranged' ? '원거리' : '근접'} · ${w.cat === 'martial' ? '군용' : '단순'}`, ...(pr.length ? [pr.join(' · ')] : []), ...(mas ? [`${mas[0]}: ${mas[1]}`] : [])]; };
   const aLine = k => { const a = S().ARMOR[k]; return [`${a.n} · AC ${a.base}${a.dexMax > 0 ? ` + 민첩(최대 ${a.dexMax})` : a.dexMax === 0 ? '' : ' + 민첩'} · ${S().CAT_N?.[a.cat] || a.cat}`, ...(a.stealth ? ['은신 불리'] : [])]; };
   // 물건 카드에 적을 것: { n, ic, r, rn, slot, slotN, lines: [효과 한 줄씩] }
   function info(x) {
-    if (x.kind === 'art') return info({ kind: 'magic', t: { k: x.k, id: 0, base: x.base } });
-    if (x.kind === 'rand') return info({ kind: 'magic', t: { rand: x.rand, id: 0, base: x.base } });
+    if (x.kind === 'art' || x.kind === 'rand') return info({ kind: 'magic', t: tOf(x) });
     if (x.kind === 'magic') { const t = x.t, d = def(t), kd = kindOf(t), sl = SLOT_OF[kd], base = t.base ? (kd === 'armor' ? aLine(t.base) : wLine(t.base)) : [];
-      return { n: nameOf(t), ic: d.ic || '', r: d.r || 1, rn: R_N[d.r || 1], slot: sl, slotN: kd === 'focus' ? '무기 · 주문 직업' : kd === 'shield' ? '보조 손 · 방패' : kd === 'armor' ? '방어구' : SLOT_N[sl],
+      return { n: nameOf(t), ic: d.ic || '', r: d.r || 1, rn: R_N[d.r || 1], slot: sl, slotN: kd === 'focus' ? '무기 · 주문 직업' : kd === 'shield' ? '보조 손 · 방패' : SLOT_N[sl],
         lines: [...base, ...T().tags(t), ...(att(t) ? ['조율 필요'] : []), ...(sl === 't' && d.fit ? [`쓰는 직업: ${d.fit.map(c => G.D.F.allies[c]?.n || c).join(' · ')}`] : [])] }; }
     const v = view(x);
     if (v.slot === 's') return { n: '방패', ic: '🛡️', r: 0, rn: '', slot: 's', slotN: '보조 손 · 방패', lines: ['AC +2', '한 손을 쓴다'] };
-    if (v.slot === 'a') return { n: S().ARMOR[v.k].n, ic: '🥋', r: 0, rn: '', slot: 'a', slotN: '방어구', lines: aLine(v.k) };
+    if (v.slot === 'a') return { n: S().ARMOR[v.k].n, ic: '🥋', r: 0, rn: '', slot: 'a', slotN: SLOT_N.a, lines: aLine(v.k) };
     return { n: S().WEAPON[v.k].n, ic: S().WEAPON[v.k].rng === 'ranged' ? '🏹' : '⚔️', r: 0, rn: '', slot: 'w', slotN: SLOT_N.w, lines: wLine(v.k) };
   }
   // 끼운다 (at = 't1' | 't2' — 장신구 둘이 다 찼을 때 바꿀 자리). 들던 것은 가방으로: 기본 장비는 가방 줄로, 마법 물건은 벗긴다.
@@ -195,18 +201,18 @@ G.Gear = (() => {
     else { const t = h.t[slot === 't1' ? 0 : 1]; if (!t) return false; t.on = null; }
     T().sync?.(f); return true;
   }
-  // 그 사람이 낀 것: 칸마다 { slot, slotN, group(무기 · 방어구 · 장신구), n, sub, r, empty, off(벗을 수 있나) }
+  // 그 사람이 낀 것: 칸마다 { slot, slotN, group(무기 · 방어구 · 장신구), n, sub, r, empty, off(벗을 수 있나), x(그 칸의 물건 — 가방 속 물건과 같은 꼴, 빈 칸 · 맨손은 null. 화면이 물건 타일을 그린다) }
   function worn(f, m) {
     const e = S().eq(m), w = S().weaponOf(m), a = S().armorOf(m), h = held(f, m), q = N().gearWeapon(m), tag = t => T().tags(t).join(' · '), R = t => (t ? def(t).r || 1 : 0);
-    const row = (slot, group, n, sub, r = 0, empty = false, off = !empty) => ({ slot, slotN: SLOT_N[slot], group, n, sub, r, empty, off });
+    const row = (slot, group, n, sub, r = 0, empty = false, off = !empty, x = null) => ({ slot, slotN: SLOT_N[slot], group, n, sub, r, empty, off, x });
+    const mx = t => ({ kind: 'magic', t }), bx = (slot, k) => ({ kind: 'base', e: { slot, k } }), wx = h.w ? mx(h.w) : S().WEAPON[e.w] && e.w !== 'unarmed' ? bx('w', e.w) : null;
     const hit = `${q.n}d${q.d}${q.b ? (q.b > 0 ? '+' : '') + q.b : ''} · 명중 ${N().hit({ merc: m }) >= 0 ? '+' : ''}${N().hit({ merc: m })}`;
     const focus = h.w && kindOf(h.w) === 'focus';
     return [
-      focus ? row('w', '무기', nameOf(h.w), tag(h.w), R(h.w)) : row('w', '무기', h.w ? nameOf(h.w) : w.n, `${hit}${h.w ? ' · ' + tag(h.w) : ''}${caster(m) ? ' · 주문으로 싸운다' : ''}`, R(h.w), false, false),
-      (o2 => (o2 ? row('o', '무기', S().WEAPON[o2].n, `보조 손 · ${S().WEAPON[o2].dn}d${S().WEAPON[o2].dd}${(G.Opt?.of?.(m) || []).includes('fs_twf') ? '' : ' (능력치 없음)'}`) : row('o', '무기', h.s ? nameOf(h.s) : e.shield ? '방패' : two(e.w) ? '양손으로 든다' : '보조 손 비었다', h.s ? tag(h.s) : e.shield ? 'AC +2' : '', R(h.s), !e.shield, e.shield)))(G.Gear.off(m)),
-      row('a', '방어구', h.a ? nameOf(h.a) : a.cat === 'none' ? (m.cls === 'barbarian' || m.cls === 'monk' ? '비무장 방어' : '갑옷 없음') : a.n, `AC ${N().acBase({ merc: m })}${h.a ? ' · ' + tag(h.a) : ''}`, R(h.a), a.cat === 'none'),
-
-      ...[0, 1].map(i => (h.t[i] ? row('t' + (i + 1), '장신구', nameOf(h.t[i]), tag(h.t[i]), R(h.t[i])) : row('t' + (i + 1), '장신구', '없음', '', 0, true))),
+      focus ? row('w', '무기', nameOf(h.w), tag(h.w), R(h.w), false, true, wx) : row('w', '무기', h.w ? nameOf(h.w) : w.n, `${hit}${h.w ? ' · ' + tag(h.w) : ''}${caster(m) ? ' · 주문으로 싸운다' : ''}`, R(h.w), false, false, wx),
+      (o2 => (o2 ? row('o', '무기', S().WEAPON[o2].n, `보조 손 · ${S().WEAPON[o2].dn}d${S().WEAPON[o2].dd}${(G.Opt?.of?.(m) || []).includes('fs_twf') ? '' : ' (능력치 없음)'}`, 0, false, true, bx('w', o2)) : row('o', '무기', h.s ? nameOf(h.s) : e.shield ? '방패' : two(e.w) ? '양손으로 든다' : '보조 손 비었다', h.s ? tag(h.s) : e.shield ? 'AC +2' : '', R(h.s), !e.shield, e.shield, h.s ? mx(h.s) : e.shield ? bx('s', 'shield') : null)))(G.Gear.off(m)),
+      row('a', '방어구', h.a ? nameOf(h.a) : a.cat === 'none' ? (m.cls === 'barbarian' || m.cls === 'monk' ? '비무장 방어' : '갑옷 없음') : a.n, `AC ${N().acBase({ merc: m })}${h.a ? ' · ' + tag(h.a) : ''}`, R(h.a), a.cat === 'none', a.cat !== 'none', h.a ? mx(h.a) : a.cat !== 'none' ? bx('a', e.a) : null),
+      ...[0, 1].map(i => (h.t[i] ? row('t' + (i + 1), '장신구', nameOf(h.t[i]), tag(h.t[i]), R(h.t[i]), false, true, mx(h.t[i])) : row('t' + (i + 1), '장신구', '없음', '', 0, true))),
     ];
   }
   // 그 칸에 끼울 수 있는 가방 속 물건: [{ x, ok, why, cmp }]
@@ -222,5 +228,5 @@ G.Gear = (() => {
     if (rng() < 0.35) { const d = rollMagic(floor, 'shop', rng, f, party); if (d) out.push(d); }
     return out.map(d => ({ d, cost: price(d) }));
   }
-  return { R_CAP, R_N, GP_CAP, N_DROP, SLOT_N, cap, roll, drops, take, bag, count, info, can, cmp, better, suits, equip, unequip, worn, options, slotOf, price, stock, kindOf, bases, att, attuned, nameOf, held, off };
+  return { R_CAP, R_N, GP_CAP, N_DROP, SLOT_N, cap, roll, drops, take, bag, count, info, can, cmp, better, suits, equip, unequip, worn, options, slotOf, price, stock, kindOf, bases, att, attuned, nameOf, held, off, tOf, pinRes };
 })();
