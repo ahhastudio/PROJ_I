@@ -327,7 +327,7 @@ const CRAWL = (() => {
   function startFight(n, mod) {
     clearMarks(); closeSign(); syncToG();
     G.Encounter.spawnRoom(R, st.map._lay.room[n.id].cells.map(FL.tile), horde(n), lead(), { boss: n.type === 'boss', spots: st.map._lay.room[n.id].spawns }).forEach(wvMark); // spots: 손으로 짠 방의 몬스터 자리
-    FIGHT.start(R, { n, mod, log: t => { st.log.push({ t }); say(); }, purse, done: fightDone, quiet: !!POL, calm: !!POL });
+    FIGHT.start(R, { n, mod, log: (t, k) => { st.log.push(k ? { t, k } : { t }); say(); }, purse, done: fightDone, quiet: !!POL, calm: !!POL, rt: !!POL }); // rt: 원정은 실시간 루프 (G.Battle — fight.js startRT)
     st.log.push({ t: `${n.g.label} — 전투가 시작된다.` }); say();
   }
   // ── 문 열기 (설계 5-11): 아직 안 가 본, 적이 있는 방으로 가는 열린 길 · 잠긴 문 · 못 찾은 함정 길 (어두운 길은 안내 표지 그대로) — 문 앞에 서면 저절로 연다 ──
@@ -385,7 +385,7 @@ const CRAWL = (() => {
     R.dvDark = st.roomDark === st.at; if (R.dvDark) st.log.push({ t: '어둠 속 전투', k: 'dv' }); // 어두운 방을 빛 없이: 엔진 어둠 (G.Dive가 빛을 끈다)
     const d = dep; // 소음 증원은 원정에서 뺐다 (2026-11-27 사용자: 「소음은 빼는걸로 · 해당 방 전투에서 선공 뺏기는 정도로」 — 부수면 안쪽이 알아채는 것만 남는다). 옛 게임(doorFight)은 그대로
     const go = () => { if (FIGHT.on || dep !== d) return; form = null; dep = null; for (const [p, [x, y]] of d.slots) if (!p.dead) { p.x = x; p.y = y; } G.Tactics.snap(R);
-      FIGHT.start(R, { n, mod: {}, log: t => { st.log.push({ t }); say(); }, purse, done: fightDone, quiet: true, calm: true });
+      FIGHT.start(R, { n, mod: {}, log: (t, k) => { st.log.push(k ? { t, k } : { t }); say(); }, purse, done: fightDone, quiet: true, calm: true, rt: true }); // 실시간 루프 (G.Battle — fight.js startRT). k = 'bt': 전투 로그 한 줄
       st.log.push({ t: `${n.g.label} — 전투가 시작된다.` }); say(); };
     if (R.nextFirst !== 'foes' && POL.deploy?.(d.Z, d.slots, go)) return; // 적 선공이면 배치 없이
     go();
@@ -495,7 +495,7 @@ const CRAWL = (() => {
       if (!R) return null;
       const T = R.turn, fighting = FIGHT.on;
       const party = R.party.map((a, i) => { const rm = st?.party[i], hp = fighting || !rm ? Math.min(a.max, a.hp + (a._hpLag || 0)) /* 아직 닿지 않은 타격은 닿을 때 (boot.js SEQ) */ : Math.round(a.max * rm.hp / Math.max(1, rm.max)); return { a, m: a.merc, hp: Math.round(hp), max: a.max, dead: !!(a.dead || rm?.dead), cur: fighting && T?.cur === a }; });
-      return { title: (iso || R.map)?.title || '', sub: fighting ? `${T?.round || 1}라운드` : PREPUI.active ? (PREPUI.noDoor ? '다가간다' : '문을 연다') : st?.done ? '끝' : '탐사', fighting, gold: st ? st.gold : null, items: st ? st.items : null, party };
+      return { title: (iso || R.map)?.title || '', sub: fighting ? (FIGHT.rt ? '전투' : `${T?.round || 1}라운드`) : PREPUI.active ? (PREPUI.noDoor ? '다가간다' : '문을 연다') : st?.done ? '끝' : '탐사', fighting, gold: st ? st.gold : null, items: st ? st.items : null, party };
     },
     // 방 검수 (?scene=rooms&i=N&e=K): 손으로 짠 방(js/explore/rooms.js) 하나를 복셀로 — 적 구성 K번을 몬스터 자리에 세워 본다. 걷기 · 전투 없음
     roomStart(i) {

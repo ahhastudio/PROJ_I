@@ -16,9 +16,65 @@ const FIGHT = (() => {
     R = rt; R.turn = null; R.phase = 'explore'; G.S.w.fantasy.town = false;
     F = { log: () => {}, done: () => {}, purse: { gold: () => Infinity, pay: () => {} }, ...opts, acc: 0, round: 0, cur: null, t: 0, intro: opts.intro ? { t: 0, to: opts.intro } : null };
     const D = G.Dice; D.party = () => R.party.filter(p => !p.dead && p.hp > 0); D.roster = () => R.party; D.cur = () => R.turn?.cur || null; D.purse = F.purse;
+    if (opts.rt) return startRT(); // 원정: 실시간 루프 (운명판 · 직접 조종 · 차례 띠 없이)
     D.end(); D.sync(); // 층의 운명판은 그대로 — 새 동료의 줄만 굴린다 (판이 없으면 새로)
     // 직접 조종 (G.Ctrl): 조종하는 사람이 파티에 없으면 첫째 칸 사람을. 봇 · 알아서 하는 전투(?auto · quiet)는 아무도 조종하지 않는다
     const C = G.Ctrl; if (q.get('auto') || opts.quiet) C.clear(); else C.all(R.party.map(p => p.merc).filter(Boolean)); // 시험 (2026-11-22): 파티 전원 직접 조종
+  }
+  // ── 실시간 전투 (원정, 2026-11-30 4단계): 규칙은 G.Battle이 고정 틱으로 돌린다 — 여기는 시계(배속) · 사건 그리기 · 끝 판정뿐. 규칙은 화면을 기다리지 않는다 ──
+  //   배속: ×1 = 규칙의 진짜 초 (f.turnX / 2 — 원정의 turnX는 2 · 4 · 8). 그림의 자리는 틱 사이만 보간한다 (e._ix · _iy — actors.js settle이 읽는다)
+  //   사건(G.Feed): swing → 모으기 동작 · 원거리 탄 / cast · hit · down · up · dead → 로그 한 줄 (스킬 · 치명타 · 처치 · 쓰러짐 · 일으킴 · 죽음) / move · halt → 걷는 그림 켜고 끄기. 그 밖의 사건은 사건 그리기(FXUI)로 넘긴다
+  //   피해 숫자 · 맞는 효과 · 죽는 연출은 옛 규칙 함수가 내보내는 그대로 (boot.js J.hit · G.fx — 실시간에서는 줄 세우지 않고 바로)
+  const TICK = () => G.Battle.TUNE.TICK, BASIC_FX = { fx_holy: 'sr_sflame', fx_zap: 'sr_eb' }; // 기본 공격 소마법의 이펙트 (fantasy.js allyAttack0과 같은 표)
+  const all = () => R.party.concat(R.mons, R.sums || []), bodyOf = id => F.ids.get(id) || null; // F.ids: 사건의 id → 몸 (죽어 목록에서 빠진 몸도 이름을 읽게 틱마다 적어 둔다)
+  const note = () => { for (const e of all()) if (e.bid != null) F.ids.set(e.bid, e); };
+  const rtX = () => (G.S.w.fantasy.turnX || 2) / 2;
+  function startRT() {
+    G.Dice.end(); G.Ctrl.clear(); F.rt = true; F.quiet = true; F.calm = true; F.over = null; G.Feed.clear(); SEQ.rt = true; F.ids = new Map();
+    G.Battle.begin(G.S.w.fantasy, R, {}); note(); seat(1); F.round = 1;
+  }
+  // 그림의 자리: 마지막 틱 앞 자리(_px · _py)에서 지금 자리로 a만큼 (a = 덜 돌린 몫 ÷ 틱)
+  function seat(a) { for (const e of all()) { if (a >= 1 || e._px == null) { e._ix = e.x; e._iy = e.y; } else { e._ix = e._px + (e.x - e._px) * a; e._iy = e._py + (e.y - e._py) * a; } } }
+  const say = (t, e) => F.log(t, 'bt');
+  function ev(e) {
+    const a = e.id != null ? bodyOf(e.id) : null, n = a ? nm(a) : '';
+    switch (e.k) {
+      case 'move': if (a) a._walk = true; break;
+      case 'halt': if (a) a._walk = false; break;
+      case 'swing': { const tg = bodyOf(e.tg); if (!a || !tg) break; const ms = e.wind * 1000 / rtX(); G.J.windup(a, tg, ms, e.ranged);
+        if (e.ranged && a.merc && !a.swing) { const k = BASIC_FX[a.def?.proj]; if (k && G.SkillFx?.TABLE[k]) G.SkillFx.play(R, a, k, tg); else if (a.def?.proj) G.fx(R, { k: 'proj', key: a.def.proj, x: a.x, y: a.y, x2: tg.x, y2: tg.y, t: e.wind, _fly: ms }); } // 영웅의 원거리 기본 공격: 모으는 동안 날아가 판정 때 닿는다 (몬스터의 탄은 옛 맞는 쪽 함수가 쏜다)
+        break; }
+      case 'cast': if (a) { R.castBy = a; say(`${n} · ${G.D.MSKILLS[e.sk]?.n || e.sk}`); } break; // castBy: 치유 집계의 주인 (dive.js statTick)
+      case 'hit': { const tg = bodyOf(e.tg); if (!a || !tg) break; if (e.kill) say(`${n} → ${nm(tg)} · 처치`); else if (e.crit) say(`${n} → ${nm(tg)} · 치명타 ${e.dmg}`); break; }
+      case 'down': if (a) say(`${n} · 쓰러짐`); break;
+      case 'up': if (a) say(`${n} · 일으킴`); break;
+      case 'dead': if (a) say(`${n} · 죽음`); break;
+      case 'fightEnd': F.over = { win: e.win, wait: 0.7 }; F.round = Math.max(1, Math.ceil(e.t / G.Battle.TUNE.ROUND)); tally(e.win); break;
+      case 'fight': break;
+      default: FXUI.show(e);
+    }
+  }
+  // 전투 결과 표지 (data-fights — 시험이 읽는다): 실시간은 규칙이 끝난 틱에 (그 뒤 화면이 쓰러지는 그림을 잠깐 더 보인다)
+  const tally = win => { document.body.dataset.fights = ((parseInt(document.body.dataset.fights, 10) || 0) + 1) + (win ? 'w' : 'l'); delete document.body.dataset.fight; };
+  function frameRT(dt) {
+    const f = G.S.w.fantasy;
+    if (F.over) { // 규칙은 끝났다: 쓰러지는 그림이 다 넘어갈 동안만 (화면의 시간)
+      if ((F.over.wait -= dt) > 0) return true;
+      end(F.over.win); return true;
+    }
+    F.acc += dt * rtX(); let n = 0;
+    while (R.bt && F.acc >= TICK() - 1e-9 && n++ < 80) {
+      for (const e of all()) { e._px = e.x; e._py = e.y; }
+      G.Battle.step(f, R, TICK()); F.acc -= TICK(); note();
+      for (const e of G.Feed.take()) ev(e);
+    }
+    if (!R.bt && !F.over) { F.over = { win: R.party.some(p => !p.dead), wait: 0.7 }; tally(F.over.win); } // 사건 없이 끝났으면 (안전판)
+    if (n > 80) F.acc = 0; // 너무 밀렸다 (창이 쉬었다 왔다): 따라잡지 않는다
+    seat(R.bt ? F.acc / TICK() : 1);
+    if (R.turn) R.turn.cur = null; // 마지막으로 판정한 몸이 남는다 — 머리 위 표시 · 얼굴 방향이 읽지 않게
+    G.fxTick(R, dt); F.t += dt;
+    if (R.bt) { F.round = R.bt.round; document.body.dataset.fight = `${R.bt.t.toFixed(1)}s:${R.mons.filter(m => m.hp > 0).length}foes:${R.party.filter(p => !p.dead).length}ps`; }
+    return true;
   }
   // ── 직접 조종 (G.Ctrl): 조종하는 사람의 차례면 아래 막대(눈 · 이동력 · 기술 · 차례 끝 · 자동)와 갈 수 있는 칸을 보인다. 바닥을 누르면 걷고, 적을 누르면 친다(기술을 골랐으면 그 기술로) ──
   let pickSk = null, tipK = '';
@@ -173,6 +229,7 @@ const FIGHT = (() => {
   // 매 화면 틱. 전투 중이면 true
   function frame(dt) {
     if (!F) return false;
+    if (F.rt) return frameRT(dt);
     const T = R.turn, D = G.Dice; F.t += dt;
     // 걸어 들어오기 (그동안 전투 시계는 멈춘다)
     if (F.intro) {
@@ -215,9 +272,10 @@ const FIGHT = (() => {
   }
   function end(win) {
     const f = F; F = null; G.Dice.end(); $('fatebanners')?.remove();
-    if (win && R.turn) { G.Story.endFight(G.S.w.fantasy, R); G.Foe.endFight(R); } // 엔진의 전투 끝 정리(turn.js finish — 죽어 가던 사람 · 붙잡힘 · 삼켜짐 풀기): 보통은 화면이 엔진의 차례 쉼보다 먼저 끝내서 건너뛰었다 (2026-11-29). 엔진이 먼저 끝냈으면 R.turn이 이미 없다
+    if (f.rt) { SEQ.rt = false; R.castBy = null; for (const e of R.party.concat(R.mons)) e._walk = false; for (const m of R.mons.filter(o => o.hp > 0 && o.flee)) G.Fantasy.removeMon(R, m); G.Fantasy.refreshEnts(R); } // 달아난 적은 떠났다 (규칙은 싸울 상대가 없으면 끝낸다)
+    if (win && R.turn && !f.rt) { G.Story.endFight(G.S.w.fantasy, R); G.Foe.endFight(R); } // 엔진의 전투 끝 정리(turn.js finish — 죽어 가던 사람 · 붙잡힘 · 삼켜짐 풀기): 보통은 화면이 엔진의 차례 쉼보다 먼저 끝내서 건너뛰었다 (2026-11-29). 엔진이 먼저 끝냈으면 R.turn이 이미 없다
     R.turn = null; // 빙고 효과도 여기서 끝 (판은 남는다)
-    document.body.dataset.fights = ((parseInt(document.body.dataset.fights, 10) || 0) + 1) + (f.timeout ? 'd' : win ? 'w' : 'l'); delete document.body.dataset.fight; // d = 시간 초과 (이긴 것이 아니다)
+    if (!f.rt) { document.body.dataset.fights = ((parseInt(document.body.dataset.fights, 10) || 0) + 1) + (f.timeout ? 'd' : win ? 'w' : 'l'); delete document.body.dataset.fight; } // d = 시간 초과 (이긴 것이 아니다) · 실시간은 규칙이 끝날 때 적었다 (tally)
     f.done(win, f);
   }
 
@@ -264,7 +322,7 @@ const FIGHT = (() => {
     return t.length ? `<em class="why">${esc(t[0])}</em>` : '';
   }
   function strip() {
-    const T = F && R.turn; let el = $('turnstrip');
+    const T = F && !F.rt && R.turn; let el = $('turnstrip');
     if (!T || !T.order.length) { if (el) el.remove(); $('turnmark')?.remove(); $('turntg')?.remove(); return; }
     if (!el) { el = document.createElement('div'); el.id = 'turnstrip'; el.innerHTML = '<div class="ts-row"><span class="ts-rd"></span><div class="ts-q"><i class="ts-wrap" title="여기서부터 다음 라운드"></i></div></div><div class="ts-act"></div>'; el._n = new Map(); $('stage').append(el); }
     // 소환수(용병 기록이 없다)는 얼굴 대신 글자 — 넘기지 않으면 UI.face가 던져 화면 루프가 멈췄다
@@ -333,5 +391,5 @@ const FIGHT = (() => {
   }
   // 연계 띠: 누가 깐 것을 누가 터뜨렸나 (사건 줄의 'link' — bridge.js). 같은 차례에 같은 연계는 한 번만
   function link(e) { if (!F) return; const who = e.who.merc?.name || '동료', k = `${G.Turn.no()}|${who}|${e.set}|${e.use}`; if (F.linkK === k) return; F.linkK = k; banner(`<b>연계</b> ${esc(e.set)} → <b>${esc(e.use)}</b> <span>${esc(who)}</span>`, 'link'); }
-  return { start, frame, hud, dicePick, link, tap, hover, die: dieHTML, log: t => { if (F) F.log(t); }, get on() { return !!F; }, get quiet() { return !!(F && F.quiet); }, pick: PICK };
+  return { start, frame, hud, dicePick, link, tap, hover, die: dieHTML, log: t => { if (F) F.log(t); }, get on() { return !!F; }, get rt() { return !!(F && F.rt); }, get quiet() { return !!(F && F.quiet); }, pick: PICK };
 })();

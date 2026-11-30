@@ -42,6 +42,8 @@ const PAGES = {
   'index.html?phone=1&party=dragoon': d => game(d, 1),
   // 원정 모드: 길드(선술집 장면 · 아래 탭) · 뒤에 빈 방
   'dive.html': d => [/data-err="/.test(d) && `JS 오류: ${(d.match(/data-err="([^"]*)"/) || [])[1]}`, /data-load-err="/.test(d) && `불러오기 오류: ${(d.match(/data-load-err="([^"]*)"/) || [])[1]}`, !/id="dv-guild"/.test(d) && '길드 창이 없다', !/class="in-scene"[^>]*><canvas/.test(d) && '길드 장면(선술집)이 없다', !/data-in="/.test(d) && '장면에 영웅이 없다', !/class="dv-gtabs"/.test(d) && '길드 아래 탭이 없다', !/data-floor="ready"/.test(d) && '방을 다 굽지 못했다'].filter(Boolean),
+  // 원정 실시간 전투 (2026-11-30 4단계 — G.Battle): 방 고르기를 묻지 않고(fork=0) 가상 시간 뒤 이긴 전투가 하나 이상 남고 오류가 없다
+  'dive.html?save=max&go=1&floor=3&fork=0': d => [/data-err="/.test(d) && `JS 오류: ${(d.match(/data-err="([^"]*)"/) || [])[1]}`, /data-load-err="/.test(d) && `불러오기 오류: ${(d.match(/data-load-err="([^"]*)"/) || [])[1]}`, !/data-fights="\d+w"/.test(d) && `전투 결과가 없다 (data-fights=${(d.match(/data-fights="([^"]*)"/) || [])[1] ?? '없음'})`].filter(Boolean),
   'run.html': d => [
     count(d, /class="cand"/g) !== 5 && `후보 카드 ${count(d, /class="cand"/g)}장 (5장이어야)`,
   ].filter(Boolean),
@@ -79,7 +81,22 @@ function serve() {
 // 매 프레임 그리는 페이지(px_lab)에서 헤드리스 크롬이 가끔 가상 시간을 못 끝내고 멈춘다 — 45초에 끊고, 빈 DOM이면 한 번 더.
 const dump1 = (chrome, url) => new Promise(ok => execFile(chrome, ['--no-sandbox', '--headless', '--disable-gpu', '--hide-scrollbars', `--window-size=${/phone=1/.test(url) ? '412,900' : '1100,900'}`, '--virtual-time-budget=8000', '--dump-dom', url],
   { maxBuffer: 64 << 20, timeout: 45000 }, (e, out) => ok(out || '')));
-const dump = async (chrome, url) => (await dump1(chrome, url)) || (await dump1(chrome, url)) || dump1(chrome, url); // 전투 장면도 매 프레임 그린다 — 두 번까지 더
+const dump = async (chrome, url) => (LIVE.some(re => re.test(url)) ? live(chrome, url) : (await dump1(chrome, url)) || (await dump1(chrome, url)) || dump1(chrome, url)); // 전투 장면도 매 프레임 그린다 — 두 번까지 더
+// 진짜 시간으로 보는 페이지 (원정 출발 — 탐험 · 전투가 프레임마다 흐른다): 가상 시간 예산은 프레임 수와 따로 흘러 전투가 어디까지 갔는지가 판마다 달랐다.
+//   디버깅 포트로 열고 표지(UNTIL)가 뜰 때까지(최대 LIVE_MS) html · body 태그를 다시 읽는다
+const LIVE = [/dive\.html\?.*go=1/], UNTIL = /data-fights="\d+[wl]"|data-err="/, LIVE_MS = 90000;
+async function live(chrome, url) {
+  const port = 9300 + Math.floor(Math.random() * 600), pr = require('child_process').spawn(chrome, ['--no-sandbox', '--headless', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${port}`, '--window-size=1100,900', 'about:blank'], { stdio: 'ignore' });
+  try {
+    let t = null; for (let i = 0; i < 40 && !t; i++) { await new Promise(r => setTimeout(r, 250)); try { t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(x => x.type === 'page'); } catch (e) { /* 아직 안 떴다 */ } }
+    if (!t) return '';
+    const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => { ws.onopen = r; }); let id = 0; const P = new Map(); ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) P.get(d.id)?.(d.result); };
+    const S = (method, params = {}) => new Promise(r => { P.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+    await S('Page.enable'); await S('Page.navigate', { url });
+    let d = ''; for (const t0 = Date.now(); Date.now() - t0 < LIVE_MS;) { await new Promise(r => setTimeout(r, 500)); d = (await S('Runtime.evaluate', { expression: 'document.documentElement.cloneNode(false).outerHTML + document.body.cloneNode(false).outerHTML', returnByValue: true }))?.result?.value || ''; if (UNTIL.test(strip(d))) break; } // 표지는 html · body의 속성에만 있다 (DOM 전체는 무겁다)
+    ws.close(); return d;
+  } finally { pr.kill(); }
+}
 
 (async () => {
   const chrome = findChrome();

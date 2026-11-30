@@ -121,7 +121,7 @@ G.Dive = (() => {
   // ── 죽음의 값 · 파티 짐 (2026-11-23) — 시험값은 이 표 하나 ──
   //   BAG_BASE: 짐 기본 칸 · BAG_STEP: 「짐 칸」 해금 한 단계 · SUP: 물자 하나 값(출발 때) · 힘 수정치(0 이상)만큼 영웅마다 칸이 는다
   const TUNE = { BAG_BASE: 4, BAG_STEP: 2, SUP: { torch: 5, camp: 3 }, RAID: 0.2, HIT: { pc: 5, mon: 3 }, SMALL_ROOMS: true, ROOM_TK: 3, FIT_ROOM: true, FIT_W: 1, FIT_H: 1, PACE: 0.7, WAVE: { fight: 1.3, elite: 1.15, boss: 1.2, pay: 1.2 },
-    VIEW_K: 0.87, RT: false }; // RT: 원정 전투가 실시간 루프(G.Battle)로 도는가 — 켜면 양쪽 체력에 G.Battle.TUNE.K가 걸린다 (G.Battle.K — 아래 hook). 화면이 아직 옛 턴 엔진이라 꺼 둔다: 화면을 새 루프에 물릴 때 이 값 하나만 켠다 (시험 · 랩은 켜고 돈다)
+    VIEW_K: 0.87, RT: false }; // RT: 원정 전투가 실시간 루프(G.Battle)로 도는가 — 켜면 양쪽 체력에 G.Battle.TUNE.K가 걸린다 (G.Battle.K — 아래 hook). 원정 화면(js/app/dive_ui.js world)이 켠다 · 시험 · 랩은 켜고 돈다
     /* VIEW_K: 작은 방 모드의 화면 배율 (2026-11-24 사용자: 「캐릭터는 조금 더 줄여야」 — 인형 45px → 39px쯤, 예전 전투 33px와의 사이) */ // SMALL_ROOMS: 작은 방 · PACE: ×1의 빠르기 배율 (2026-11-24 — 0.7 = 30% 느리게) // HIT: 원정의 명중 보정 (d20에 더함) — 실측 영웅 60% · 몬스터 40%라 빗나감이 절반이었다 (2026-11-24, 시험값) // 물자는 야영 물자 · 횃불 둘 (치유 물약은 원정에서 없앴다) · RAID: 안전하지 않은 방에서 야영할 때 이웃한 안 치운 적 무리마다 습격 확률 // 도둑 도구 · 열림 두루마리는 없앴다 (자물쇠 따기 = 로그의 스킬, 열림 = 주문 스킬)
   const SUP_KEYS = ['torch', 'camp']; // 계단 야영: 살아 있는 사람의 최대 체력 대비 회복 (4단계는 주문 슬롯 · 기술 횟수도 — 긴 휴식)
   const byId = id => TREE.find(t => t.id === id);
@@ -432,7 +432,7 @@ G.Dive = (() => {
   const statInit = st => { st.stat = { h: {}, fights: 0, foes: 0, inFight: false }; for (const m of st.party || []) if (m.cls) statOf(st, m.hero?.hid || m.cls); return st.stat; };
   function statTick(st, rt) {
     const S0 = st?.stat; if (!S0 || !rt) return; const T = rt.turn; if (!!T !== S0.inFight) { S0.inFight = !!T; if (T) { S0.fights++; G.Syn?.apply(rt); } } // 시너지: 전투마다 살아 있는 영웅으로 다시 센다 (game/synergy.js)
-    const who = T ? ownerOf(T.cur) : null;
+    const who = T ? ownerOf(T.cur || rt.castBy) : null; // 실시간 전투는 마지막으로 스킬을 쓴 몸 (rt.castBy — 화면이 cast 사건에서 적는다)
     for (const p of rt.party || []) { if (!p.merc) continue; const l = hpSeen.get(p), h = Math.max(0, p.hp); if (l && T && h > l.hp && p.max === l.max) statOf(st, who || hk(p.merc)).heal += h - l.hp; hpSeen.set(p, { hp: h, max: p.max }); }
   }
   // ── 몬스터 상성 (2026-11-23, DIVE_PLAN 5장): 엔진 능력치표(SRD)의 유형 · 취약 · 저항 · 면역. 싸워 본 몬스터는 도감에 적힌다(af) · 레인저(사냥꾼의 지식)가 파티에 있으면 만난 것만으로 ──

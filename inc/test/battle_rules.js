@@ -61,12 +61,13 @@ const dummy = (buff, at = 7, w = 'longsword') => { const B = boot(11), G = B.G, 
 { const n = w => { const { B, f, r, p } = dummy(null, 7, w); return run(B, f, r, { maxT: 30 }).ev.filter(e => e.k === 'swing' && e.id === p.bid).length; }, T = boot(1).G.Battle.TUNE, a = n('shortsword'), b = n('greatsword');
   t('30초 휘두름: 쇼트소드 30 × W_LIGHT · 그레이트소드 30 × W_HEAVY (± 1)', Math.abs(a - 30 * T.W_LIGHT) <= 1 && Math.abs(b - 30 * T.W_HEAVY) <= 1 && a > b, [a, b]); }
 
-// 걷는 빠르기 (4단계 자유 좌표): 이동력 6칸 = 초당 2칸, 틱마다 그만큼 — 칸 사이(실수)를 지난다. 7칸 떨어진 (잠든) 허수아비에 사거리 1.5칸이 되는 순간 선다: (7 − 1.5) ÷ 2 = 2.75초 ± 1틱에 휘두른다
+// 걷는 빠르기 (4단계 자유 좌표): 이동력 6칸 = 초당 2칸, 틱마다 그만큼 — 칸 사이(실수)를 지난다. 7칸 떨어진 (잠든) 허수아비에 사거리 1.5칸이 되는 순간 선다: (7 − 1.5) ÷ 2 = 2.75초 ± 1틱에 휘두른다 — 그 뒤 몸을 붙인다 (그림)
 //   사거리 판정은 실수 거리 — 선 자리는 허수아비에서 1.5칸 안이고 한 틱 걸음(0.1칸)보다 더 들어가지 않는다
-{ const { B, G, f, r, m, p } = dummy(null, 13), dt = G.Battle.TUNE.TICK, xs = []; let at = null, lap = false, d = null;
-  const o = run(B, f, r, { maxT: 6, each: (r, got) => { lap = lap || overlap(r); if (at == null) xs.push(p.x); if (at == null && got.some(e => e.k === 'swing' && e.id === p.bid)) { at = r.bt.t - dt; d = Math.hypot(p.x - m.x, p.y - m.y); } } }), mv = o.ev.filter(e => e.k === 'move' && e.id === p.bid), hl = o.ev.filter(e => e.k === 'halt' && e.id === p.bid);
+{ const { B, G, f, r, m, p } = dummy(null, 13), dt = G.Battle.TUNE.TICK, xs = []; let at = null, lap = false, d = null, dEnd = null;
+  const o = run(B, f, r, { maxT: 6, each: (r, got) => { lap = lap || overlap(r); if (r.bt) dEnd = Math.hypot(p.x - m.x, p.y - m.y); if (at == null) xs.push(p.x); if (at == null && got.some(e => e.k === 'swing' && e.id === p.bid)) { at = r.bt.t - dt; d = Math.hypot(p.x - m.x, p.y - m.y); } } }), mv = o.ev.filter(e => e.k === 'move' && e.id === p.bid), hl = o.ev.filter(e => e.k === 'halt' && e.id === p.bid);
   t('이동력 6 · 초당 2칸 · 틱마다 0.1칸씩 칸 사이를 지난다 · move 사건의 빠르기', G.Battle.moveOf(p) === 6 && mv.length >= 5 && mv.every(e => near(e.v, 2, 1e-9)) && xs.some(x => Math.abs(x - Math.round(x)) > 0.2) && xs.every((x, i) => !i || near(x - xs[i - 1], 0.1, 1e-6) || x === xs[i - 1]), [G.Battle.moveOf(p), mv.length, xs.slice(0, 6).join()]);
-  t('7칸 밖에서 2.75초 ± 1틱에 사거리 1.5칸 안(1.4칸 밖)에 서서 휘두른다 · halt 사건', at != null && near(at, 2.75, dt) && d <= 1.5 + 1e-9 && d > 1.4 - 1e-9 && hl.length === 1 && near(hl[0].dur, at, 2 * dt) && !lap, [at, d, hl.length && hl[0].dur]); }
+  t('7칸 밖에서 2.75초 ± 1틱에 사거리 1.5칸 안(1.4칸 밖)에 서서 휘두른다 · halt 사건', at != null && near(at, 2.75, dt) && d <= 1.5 + 1e-9 && d > 1.4 - 1e-9 && hl.length >= 1 && near(hl[0].dur, at, 2 * dt) && !lap, [at, d, hl.length && hl[0].dur]);
+  t('그 뒤 공격 시계를 기다리는 동안 몸을 붙인다: 몸 사이 틈 0.2칸 안 (사거리 판정은 그대로)', dEnd != null && dEnd - 2 * G.Battle.RAD <= 0.2 && !lap, [dEnd]); }
 
 // ── 4단계: 자유 좌표 · 몸끼리 막기 ──
 // 방에 벽을 세운다: walls = [[x, y], …] (칸 길 찾기의 거리 지도 캐시도 비운다)
@@ -307,6 +308,13 @@ const twin = build => { const { B, G, f, r, p, m, S } = duel(8, ['dragoon', 5, H
 // 일으킨 체력도 K배: 쓰러진 영웅(최대 체력 넉넉히)을 치유의 말로 일으키면 끈 채로 일으킨 체력의 K배로 선다 (주사위 최대 눈)
 { const up = on => { let got = null; const { G } = fell(3, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']], [0], { hp: 600, tend: true, maxT: 30, save: 0, pre: (G, w) => { G.Dive.TUNE.RT = on; G.Dnd.dice = (n, d) => n * d; w.r.party[0].max = 1e6; G.Guild.active = (a0 => mm => a0(mm).filter(k => !G.Skill.SK[k]?.heal || k === 'sr_hword'))(G.Guild.active); }, each: (r, ev) => { if (got == null && ev.some(e => e.k === 'up')) got = r.party[0].hp; } }); return { got, K: G.Battle.TUNE.K }; }, a = up(true), b = up(false);
   t('치유 스킬로 일으킨 체력도 K배 (치유의 말 2d4 최대 8 + 능력치 …)', a.got != null && b.got >= 8 && b.got <= 20 && near(a.got, b.got * a.K, 1e-6), [a.got, b.got]); }
+
+// 붙잡힘은 닿는 거리를 벗어나면 풀린다 (4단계, SRD): 붙잡은 고블린이 곁에 있으면 그대로 · 멀어지면 그 틱에 풀린다 (탈출 내성은 못 넘게 둔다)
+{ const B = boot(2), G = B.G, { f, r } = world(B, [['dragoon', 5]]), [m] = spawn(B, r, [['고블린 전사', 7.5, 7]]), p = r.party[0];
+  p.x = 6; p.y = 7; m.stop = 1e9; m.hp = m.max = 1e6; G.Feed.clear(); G.Battle.begin(f, r);
+  G.Dnd.give(r, p, 'grappled', 99); p.grabBy = m; p.grabDC = 99; for (let i = 0; i < 20; i++) G.Battle.step(f, r, G.Battle.TUNE.TICK); const held = !!p.grabBy && G.Dnd.has(p, 'grappled');
+  m.x = 12; G.Battle.step(f, r, G.Battle.TUNE.TICK);
+  t('붙잡힘: 곁에 있으면 그대로 · 붙잡은 쪽이 닿는 거리를 벗어나면 풀린다', held && !p.grabBy && !G.Dnd.has(p, 'grappled'), [held, !!p.grabBy]); }
 
 console.log(`battle_rules: 통과 ${ok} · 실패 ${bad}`);
 process.exit(bad ? 1 : 0);

@@ -46,6 +46,7 @@ function settle(r, dt) {
   for (const e of es) {
     if (e._dx == null) { e._dx = e.x; e._dy = e.y; }
     e._ldx = e._dx; e._ldy = e._dy;
+    if (r.bt && e._ix != null) { e._dx = e._ix; e._dy = e._iy; continue; } // 실시간 전투: 몸의 실수 좌표 그대로 (틱 사이만 보간 — fight.js seat). 겹침은 규칙이 막는다
     const k0 = off.get(e) || 0, tx = e.x + k0, ty = e.y - k0, dx = tx - e._dx, dy = ty - e._dy, d = Math.hypot(dx, dy);
     if (d > SNAP_D) { e._dx = tx; e._dy = ty; continue; } // 층 이동 · 소환 같은 진짜 이동만
     if (d < .001) continue;
@@ -56,7 +57,7 @@ function settle(r, dt) {
     via.x = e._dx; via.y = e._dy; GR.moveTo(m, via, e.x, e.y, step / dt, dt); e._dx = via.x; e._dy = via.y;
   }
   const place = (e, x, y) => { if (clear(e._dx, e._dy, x, y)) { e._dx = x; e._dy = y; } else if (clear(e._dx, e._dy, x, e._dy)) e._dx = x; else if (clear(e._dx, e._dy, e._dx, y)) e._dy = y; };
-  for (let pass = 0; pass < 3; pass++) for (let i = 0; i < es.length; i++) for (let j = i + 1; j < es.length; j++) {
+  if (!r.bt) for (let pass = 0; pass < 3; pass++) for (let i = 0; i < es.length; i++) for (let j = i + 1; j < es.length; j++) {
     const a = es[i], b = es[j]; let dx = a._dx - b._dx, dy = a._dy - b._dy, dd = Math.hypot(dx, dy);
     if (dd >= MIN_D) continue;
     { const ma = Math.hypot(a.x - a._dx, a.y - a._dy) > .05, mb = Math.hypot(b.x - b._dx, b.y - b._dy) > .05; if ((a.kind === 'mon') === (b.kind === 'mon') && (r.turn ? ma || mb : ma !== mb)) continue; } // 같은 편이 지나가면 밀지 않고 겹쳐 지나간다. 탐험 중 함께 걸을 때는 간격을 유지한다
@@ -74,7 +75,7 @@ const LUNGE_MS = QPX.on ? 430 : 300, LUNGE_0 = .22;
 // 쓰러지는 적 (2026-11-27 사용자: 「죽였을때 적이 너무 빨리 사라져」): 엔진은 죽은 적을 목록에서 바로 지운다 → 화면이 붙잡아 무기가 닿을 때까지 서 있다가 · 움찔 · 넘어지고 · 누웠다가 · 점점이 사라진다.
 //   마지막 적이면 전투 끝(G.Turn.hold → turn.js finish)도 넘어질 때까지 기다린다
 const DIE_FLINCH = 170, DIE_FALL = 280, DIE_LIE = 950, DIE_FADE = 450, DYING = [];
-{ const F = G.Fantasy, rm = F.removeMon; F.removeMon = function (rt, m) { if (!G.quiet && m && m.hp <= 0 && m.spotted && rt === G.Fantasy.rt(G.S.w.fantasy)) { m._dieT = now() + 6e4; m._diePend = true; DYING.push({ e: m, map: rt.map }); SEQ.arm(); } /* 쓰러지기 시작하는 때는 이 타가 닿는 시각 — 엔진 틱이 끝난 뒤 정해진다 (boot.js SEQ.flush). 그때까지 서 있다 */ return rm.apply(this, arguments); };
+{ const F = G.Fantasy, rm = F.removeMon; F.removeMon = function (rt, m) { if (!G.quiet && m && m.hp <= 0 && m.spotted && rt === G.Fantasy.rt(G.S.w.fantasy)) { if (SEQ.rt) m._dieT = now(); /* 실시간 전투: 판정이 곧 그 순간 */ else { m._dieT = now() + 6e4; m._diePend = true; SEQ.arm(); } DYING.push({ e: m, map: rt.map }); } /* 쓰러지기 시작하는 때는 이 타가 닿는 시각 — 엔진 틱이 끝난 뒤 정해진다 (boot.js SEQ.flush). 그때까지 서 있다 */ return rm.apply(this, arguments); };
   G.Turn.hold = () => DYING.some(d => now() - d.e._dieT < DIE_FLINCH + DIE_FALL + 150) || SEQ.busy(); }
 const hpShown = e => Math.min(e.max, e.hp + (e._hpLag || 0)); // 체력 막대: 아직 닿지 않은 타격의 피해는 닿을 때 깎인다 (boot.js J.hit · hitNow)
 function prepDying(r, t, dt) { const n = now(); for (let i = DYING.length - 1; i >= 0; i--) if (DYING[i].map !== r.map || n - DYING[i].e._dieT > DIE_LIE + DIE_FADE) DYING.splice(i, 1); return DYING.map(d => prep(d.e, r, t, dt)).filter(Boolean); }
@@ -93,7 +94,7 @@ function prep(e, r, t, dt) {
   if (e._dx == null) { e._dx = e.x; e._dy = e.y; }
   const pr = e._ldx == null ? e._dx : e._ldx, pq = e._ldy == null ? e._dy : e._ldy; e._rx = e._dx; e._ry = e._dy;
   if (e.kind === 'mon' && r.seen && !r.seen[Math.round(e.y) * r.map.w + Math.round(e.x)]) return null;
-  const vx = e._rx - pr, vy = e._ry - pq, moving = (e._spd || 0) > .7, st = r.turn;
+  const vx = e._rx - pr, vy = e._ry - pq, moving = r.bt ? !!e._walk : (e._spd || 0) > .7, st = r.turn; // 실시간 전투: 걷기 그림은 move · halt 사건으로 (fight.js)
   const off = G.Dnd.cells(e) % 2 ? 0 : .5, wxp = wx(e._rx + off), wyp = wy(e._ry + off); // 짝수 칸 몸은 칸 사이가 가운데
   // 바라보는 쪽: 화면 좌우 기준
   let tx = null, near = null;

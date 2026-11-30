@@ -8,11 +8,11 @@
 const JU = { tr: 0, kx: 0, ky: 0, stop: 0, stopCd: 0, off: q.has('noshake') || matchMedia('(prefers-reduced-motion: reduce)').matches,
   add(a) { if (!this.off) this.tr = Math.min(1, this.tr + a); },
   push(dx, dy, px) { if (this.off) return; const l = Math.hypot(dx, dy) || 1; this.kx += dx / l * px; this.ky += dy / l * px; const m = Math.hypot(this.kx, this.ky); if (m > 10) { this.kx *= 10 / m; this.ky *= 10 / m; } },
-  freeze(ms) { const n = now(); if (this.off || n < this.stopCd) return; this.stop = Math.max(this.stop, n + ms); this.stopCd = n + ms + 220; }, // 멈춤끼리 붙지 않게
+  freeze(ms) { const n = now(); if (this.off || n < this.stopCd) return; if (typeof SEQ !== 'undefined' && SEQ.rt) ms = Math.round(ms * 0.4); /* 실시간 전투: 짧게 (게임 시간을 멈춘다 — 타격이 잦다) */ this.stop = Math.max(this.stop, n + ms); this.stopCd = n + ms + 220; }, // 멈춤끼리 붙지 않게
   frozen() { return now() < this.stop; },
   // 느려짐 (처치 · 우두머리): ms 동안 게임 시간 × k. 화면 번쩍임: 무대 위 흰 막을 a만큼 켰다가 바로 끈다 (2026-11-23 — 일반 전투에도 약하게)
   slowT: 0, slowK: 1,
-  slow(ms, k) { if (this.off) return; const n = now(); this.slowK = n < this.slowT ? Math.min(this.slowK, k) : k; this.slowT = Math.max(this.slowT, n + ms); },
+  slow(ms, k) { if (this.off) return; if (typeof SEQ !== 'undefined' && SEQ.rt) ms = Math.round(ms * 0.4); const n = now(); this.slowK = n < this.slowT ? Math.min(this.slowK, k) : k; this.slowT = Math.max(this.slowT, n + ms); },
   timeK() { if (now() >= this.slowT) { this.slowK = 1; return 1; } return this.slowK; },
   flash(a) { if (this.off) return; let el = document.getElementById('jflash'); if (!el) { el = document.createElement('div'); el.id = 'jflash'; el.style.cssText = 'position:absolute;inset:0;background:#fff6e0;pointer-events:none;opacity:0;z-index:6;mix-blend-mode:screen'; $('stage').append(el); }
     el.style.transition = 'none'; el.style.opacity = Math.max(+el.style.opacity || 0, a); void el.offsetWidth; el.style.transition = 'opacity .16s ease-out'; el.style.opacity = 0; },
@@ -30,7 +30,8 @@ const J = G.J, now = () => performance.now();
 //   그 타에서 나온 것은 모두 닿는 시각에 보인다: 피해 숫자 · 빗나감 · 맞는 효과(J.hit) · 체력 막대(_hpLag) · 쓰러짐(_dieT — actors.js). 쏘는 그림(탄 · 광선 · 기술 이펙트)은 시작 시각에.
 //   엔진의 효과(rt.fx)에는 보일 시각만 적어 두고(_wait · _at) 그리는 쪽(fxlayer.js drawFx)이 그때 꺼낸다. 시각은 한 프레임의 엔진 틱이 다 끝난 뒤(마이크로태스크 flush) 정한다 — 탄의 그림이 타보다 먼저 올 수도 있어서.
 //   엔진은 화면이 다 보여 줄 때까지 다음 차례 · 전투 끝을 기다린다 (G.Turn.busy · G.Turn.hold).
-const SEQ = { open: [], fxs: [], hits: [], orphans: [], free: 0, end: 0, armed: false, R: () => G.Fantasy.rt(G.S.w.fantasy),
+//   실시간 전투(원정 — fight.js startRT)에서는 SEQ.rt: 줄 세우지 않는다. 규칙의 판정이 곧 그 순간이라 타격 · 효과 · 쓰러짐을 바로 보인다 (모으기 동작은 swing 사건이 미리 시작한다 — J.windup)
+const SEQ = { rt: false, open: [], fxs: [], hits: [], orphans: [], free: 0, end: 0, armed: false, R: () => G.Fantasy.rt(G.S.w.fantasy),
   X: () => G.Turn.speed(G.S.w.fantasy) || 1,
   flyT: () => clamp(280 / SEQ.X(), 130, 280), // 탄이 날아가는 시간 (ms) — 배속만큼 짧아지되 바닥을 둔다 (휘두름과 같은 박자)
   arm() { if (!SEQ.armed) { SEQ.armed = true; queueMicrotask(SEQ.flush); } },
@@ -87,11 +88,12 @@ const SEQ = { open: [], fxs: [], hits: [], orphans: [], free: 0, end: 0, armed: 
     for (const d of typeof DYING !== 'undefined' ? DYING : []) if (d.e._diePend) { d.e._diePend = false; d.e._dieT = Math.max(n, d.e._hitDue || 0); } // 쓰러지는 연출은 마지막 타가 닿을 때부터 (actors.js)
     SEQ.open.length = SEQ.fxs.length = SEQ.hits.length = SEQ.orphans.length = 0;
   } };
-{ const fx0 = G.fx; G.fx = function (R, o) { const n0 = R.fx ? R.fx.length : 0; fx0.apply(this, arguments); if (R.fx && R.fx.length > n0 && o.k !== 'emote') SEQ.onFx(o); };
-  const cast0 = G.SkillFx.cast; G.SkillFx.cast = function (R, a, k, seen, n0) { const m0 = R.fx ? R.fx.length : 0; cast0.apply(this, arguments); const c = R.fx && R.fx.length > m0 ? R.fx[R.fx.length - 1] : null; if (c && c.k === 'cast' && c.who === a) SEQ.cast(R, a, c, n0 || 0); };
+{ const fx0 = G.fx; G.fx = function (R, o) { const n0 = R.fx ? R.fx.length : 0; fx0.apply(this, arguments); if (R.fx && R.fx.length > n0 && o.k !== 'emote' && !SEQ.rt) SEQ.onFx(o); };
+  const cast0 = G.SkillFx.cast; G.SkillFx.cast = function (R, a, k, seen, n0) { const m0 = R.fx ? R.fx.length : 0; cast0.apply(this, arguments); const c = R.fx && R.fx.length > m0 ? R.fx[R.fx.length - 1] : null; if (c && c.k === 'cast' && c.who === a && !SEQ.rt) SEQ.cast(R, a, c, n0 || 0); };
   G.Turn.busy = () => SEQ.busy(); }
 // 타격: 그 공격의 타가 닿을 때 보인다 (열린 타가 없으면 바로). 체력 막대는 그때까지 맞기 전 값으로 (_hpLag — actors.js hpShown)
 J.hit = (id, e, power = 0, from, dmg = 0, dtype = null) => {
+  if (SEQ.rt) return hitNow(id, e, power, from, dmg, dtype);
   const L = SEQ.open; let b = null; if (from) for (let i = L.length - 1; i >= 0 && !b; i--) if (L[i].a === from && !L[i].cast) b = L[i];
   if (!b && L.length) b = L[L.length - 1]; // 맞은 쪽의 반응(화염 방패 · 질책)도 그 타가 닿을 때
   const kill = e.kind === 'mon' ? e.hp <= 0 : dmg >= e.hp; // 이 타가 끝냈나 (엔진: 몬스터는 깎은 뒤 · 동료는 깎기 전에 부른다)
@@ -127,14 +129,22 @@ const hitNow = (id, e, power = 0, from, dmg = 0, dtype = null, kill0) => { e._hi
 const IMPACT_EL = { fire: [null, 'fire'], cold: [null, 'cold'], lightning: ['lightning/zap-hit', 'shock'], thunder: [null, 'shock'], acid: [null, 'acid'], poison: [null, 'poison'], necrotic: [null, 'necro'], radiant: [null, 'holy'], force: [null, 'arcane'], psychic: [null, 'arcane'] };
 J.shake = (id, amp = 4) => JU.add(Math.min(1, amp / 12)); // 함정 · 미믹 · 전멸: 세기(px)를 흔들림 값으로
 J.finish = () => { JU.add(.6); JU.freeze(200); JU.flash(.32); JU.slow(800, .3); }; // 우두머리 처치: 크게 흔들고 · 번쩍 · 잠깐 멈췄다가 느리게
+// 근접 공격의 궤적: 모으기가 끝날 때 (그때 그림이 선 자리에서)
+const slashFx = (a, tg) => { const flip = (tg.x - tg.y) < (a.x - a.y), ax = wx(a._dx == null ? a.x : a._dx), ay = wy(a._dy == null ? a.y : a._dy); if (a.kind === 'mon') { const beast = STYLE(a.n || '') === 'quad'; return pfx(beast ? 'melee/claw-swipe' : 'melee/sword-slash', ax, ay, 0, { flip, k: 1.5, palette: FOE_SLASH }); }
+  const id2 = SWING[(a.merc || f.leader).cls] || 'melee/sword-slash'; return pfx(id2, ax, ay, 0, { flip, k: id2 === 'melee/heavy-cleave' ? 2.2 : 1.4 }); };
+// 실시간 전투의 휘두름 (fight.js swing 사건): 판정까지 ms — 근접은 모으기 동작이 그때 끝나 휘두름이 시작되게 늦춰 시작한다 · 원거리는 바로 (쏘는 자세)
+J.windup = (a, tg, ms, ranged) => {
+  a._wuT = now(); const dx = tg.x - a.x, dy = tg.y - a.y, l = Math.hypot(dx, dy) || 1, go = () => { a._lu = now(); a._lx = dx / l; a._ly = dy / l; };
+  if (ranged) return go();
+  const A = lungeT()[0]; setTimeout(() => { go(); setTimeout(() => slashFx(a, tg), A); }, Math.max(0, ms - A));
+};
 J.lunge = (id, a, tg) => {
+  if (SEQ.rt) { if (now() - (a._wuT ?? -1e9) < 700) return; return J.windup(a, tg, 0, a.kind === 'mon' ? !!G.Foe.ranged(a) : !!isRanged(a) || Math.hypot(tg.x - a.x, tg.y - a.y) > 3.5); } // 실시간: 휘두름 사건이 이미 동작을 시작했다 (몬스터의 맞는 쪽 함수가 판정 때 또 부른다). 스킬 안의 무기 공격은 바로
   const dx = tg.x - a.x, dy = tg.y - a.y, l = Math.hypot(dx, dy) || 1, tx = tg.x, ty = tg.y;
   const go = () => { a._lu = now(); a._lx = dx / l; a._ly = dy / l; };
   if (!win.map || a.kind !== 'mon' && tg.kind !== 'mon') return go(); // 같은 편에게 쓰는 치유: 동작만 (타를 열지 않는다)
-  const ranged = a.kind === 'mon' ? !!G.Foe.ranged(a) : !!isRanged(a), far = ranged || l > 3.5, b = SEQ.beat(a, tg, far), flip = (tg.x - tg.y) < (a.x - a.y);
-  // 근접 공격의 궤적: 모으기가 끝날 때 (그때 그림이 선 자리에서)
-  const swing = () => { const ax = wx(a._dx == null ? a.x : a._dx), ay = wy(a._dy == null ? a.y : a._dy); if (a.kind === 'mon') { const beast = STYLE(a.n || '') === 'quad'; return pfx(beast ? 'melee/claw-swipe' : 'melee/sword-slash', ax, ay, 0, { flip, k: 1.5, palette: FOE_SLASH }); }
-    const id2 = SWING[(a.merc || f.leader).cls] || 'melee/sword-slash'; return pfx(id2, ax, ay, 0, { flip, k: id2 === 'melee/heavy-cleave' ? 2.2 : 1.4 }); };
+  const ranged = a.kind === 'mon' ? !!G.Foe.ranged(a) : !!isRanged(a), far = ranged || l > 3.5, b = SEQ.beat(a, tg, far);
+  const swing = () => slashFx(a, tg);
   const start = () => { go(); if (far) return; setTimeout(swing, lungeT()[0]);
     const n = now(); while (SWUNG.length && n - SWUNG[0].t > 600) SWUNG.shift(); SWUNG.push({ x: tx, y: ty, t: n }); }; // 이 휘두름을 그렸다 — 같은 타격의 픽셀 호(엔진의 'slash')는 겹쳐 그리지 않는다 (fxlayer drawFx)
   const d = b.start - now(); if (d > 4) setTimeout(start, d); else start();
