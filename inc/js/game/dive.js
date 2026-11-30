@@ -452,8 +452,10 @@ G.Dive = (() => {
   const firstLineOf = (first, why) => (first === 'foes' ? (why === 'dark' ? '어둠 · 적 선공' : why === 'ambush' ? '매복 살피기 · 실패 · 기습당함 · 적 선공' : '기습당함 · 적 선공') : first === 'party' ? (why === 'look' ? '매복 살피기 · 먼저 봤다 · 우리 선공' : why === 'sleep' ? '잠든 무리 · 기습 · 우리 선공' : '기습 · 우리 선공') : '');
   // 길드 상태창의 수치 (2026-11-24): 명단의 영웅이 낀 마법 물건(h.tr)을 잠깐 이 세계의 물건 목록에 그 사람이 낀 채로 넣고 엔진 수치를 잰다 — 원정 전투(revive)와 같은 값.
   //   낀 것은 칸마다(worn — G.Gear.worn: 무기 · 보조 손 · 방어구 · 장신구 둘) 돌려준다 — 화면은 칸대로 그린다
+  //   aspd = 공격 속도 (든 무기 — G.Battle.aspd) · skTxt = 계열 스킬의 설명 글 { 스킬: 글 } — 피해 범위에 마법 무기 +N이 들어가므로 낀 채로 여기서 읽어 둔다 (2026-11-30, 등록증 칸과 스킬 설명이 같은 글을 쓴다)
   function sheetOf(h) { const f = G.S.w.fantasy, A = G.Trinket.all(f), mm = { ...h.m, uid: -9001 }, tmp = (h.tr || []).map((t, i) => ({ ...t, id: -9001 - i, on: mm.uid })); A.push(...tmp);
-    try { const e = { merc: mm }, w = G.Dnd.weapon(e), dB = G.Trinket.sum(mm, 'dmgB'), sh = G.Tavern.sheet(mm); return { sh, hp: sh.hp, ac: sh.ac, hit: G.Dnd.hit(e), dmg: { n: w.n, d: w.d, b: (w.b || 0) + dB }, worn: G.Gear.worn(f, mm) }; } // worn: 칸마다 낀 것 (등록증의 장비 줄)
+    try { const e = { merc: mm }, w = G.Dnd.weapon(e), dB = G.Trinket.sum(mm, 'dmgB'), sh = G.Tavern.sheet(mm); const skTxt = {}; for (const k of new Set((G.Builds.byId(mm.build)?.core || []).concat(G.Builds.slots(mm)))) if (G.D.MSKILLS[k]?.line) skTxt[k] = G.Skill.text(mm, k);
+      return { sh, hp: sh.hp, ac: sh.ac, hit: G.Dnd.hit(e), dmg: { n: w.n, d: w.d, b: (w.b || 0) + dB }, aspd: G.Battle.aspd(e), skTxt, worn: G.Gear.worn(f, mm) }; } // worn: 칸마다 낀 것 (등록증의 장비 줄)
     finally { for (const t of tmp) { const i = A.indexOf(t); if (i >= 0) A.splice(i, 1); } } }
   const endWhy = (st, why) => (st.done === 'win' ? 'win' : st.done === 'lose' ? 'lose' : why || 'back'); // 끝난 이유: 용 처치 · 전멸 · 귀환(경로 끝 plan · 짐 가득 full · 위험 risk · 직접 quit)
   function hook() {

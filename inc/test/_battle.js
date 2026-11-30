@@ -17,7 +17,7 @@ function room() { const c = new Array(W * H).fill('#'); for (let y = 2; y < 12; 
 // 세계: party = [[직업, 레벨, 덮어쓸 것, 빌드 id], …] — 첫 사람이 앞장. 빌드가 없으면 그 직업의 빌드 중 무게대로 뽑힌다. 근접(앞줄 · 유격)은 x = 6, 나머지는 x = 4에 위아래로 선다 (왼쪽이 우리 · 오른쪽이 적)
 //   floor · mapSeed = 탐사 기록(st)의 층과 지도 씨앗 — 그 층의 적 무리는 st.map.nodes[i].g (battle_lab이 쓴다)
 function world(B, party = [['dragoon', 5], ['cleric', 5]], floor = 1, mapSeed = 3) {
-  const { G, RUN } = B, D = G.Dive; G.newState();
+  const { G, RUN } = B, D = G.Dive; D.hook(); G.newState(); // 고리 먼저 (2026-11-30): 계열 빌드는 원정 고리가 빌드 목록에 넣는다 — 그 전에 뽑은 첫 세계의 영웅은 지정한 빌드(monk_flow …)를 못 찾아 그 직업의 옛 빌드로 나왔다
   const f0 = G.S.w.fantasy, s = D.fresh(); s.roster = {}; s.start2 = null; s.deep = 9; s.up = { seat: 0, cls: 1 };
   party.forEach(([c, lv, over, build], i) => { s.roster[c + i] = { m: Object.assign(D.member(f0, c, lv, B.ctx.Math.random, build || null), over), tr: [] }; }); s.party = Object.keys(s.roster);
   const { f, r } = D.world(s, room()), st = RUN.newRun(mapSeed, party.map(() => 'fighter'), floor); D.outfit(st, r, s); // 세계 먼저: 5층부터의 구역 표는 원정 고리(D.world → hook)가 탐사 규칙에 더한다

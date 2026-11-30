@@ -27,7 +27,8 @@ G.Battle = (() => {
   // 손잡이 (초): ROUND = SRD 한 라운드 (쿨타임 · 지속 · 맥박의 단위) · S = SRD 공격 한 번을 휘두름 몇으로 쪼개나 (휘두름당 피해 1/S) · ATK_MIN = 주기의 바닥 · WIND = 모으기 (끝에 판정)
   //   WALK_K = 걷는 빠르기 (이동력 × WALK_K칸을 ROUND에 — 2면 이동력 6이 초당 2칸) · CAST = 스킬을 쓴 뒤 굳음 · SK_GAP = 스킬 사이 간격 (유닛별 — 없으면 시작 몇 초에 다 쏟아진다) · SK_RETRY = 쓸 것이 없었을 때 다시 볼 때까지 · IDLE = 할 일이 없을 때(표적 없음 · 길 막힘) 다시 볼 때까지
   //   ACT_GAP = 몬스터가 맥박에서 특수 행동(숨결 · 주문 …)을 쓴 뒤 평타가 쉬는 시간 (SRD는 그 라운드의 공격을 통째로 바꾼다 = ROUND — 절반은 시험값)
-  const TUNE = { TICK: 0.05, ROUND: 6, S: 3, ATK_MIN: 0.4, WIND: 0.3, WALK_K: 2, CAST: 0.6, SK_GAP: 6, SK_RETRY: 1, IDLE: 0.25, ACT_GAP: 3 };
+  //   W_LIGHT · W_HEAVY · W_LOAD = 무기별 공격 속도의 배율 (경량 · 중량이나 양손 · 장전 — 아래 wSpd가 SRD 무기 속성에서 유도한다)
+  const TUNE = { TICK: 0.05, ROUND: 6, S: 3, ATK_MIN: 0.4, WIND: 0.3, WALK_K: 2, CAST: 0.6, SK_GAP: 6, SK_RETRY: 1, IDLE: 0.25, ACT_GAP: 3, W_LIGHT: 1.2, W_HEAVY: 0.85, W_LOAD: 0.85 };
   const EPS = 1e-6, MELEE_R = 1.5, FAR = 99, OLD_R = 6, INIT_TOP = 25; // OLD_R: 몬스터 기절 · 정지와 이어지는 효과(G.Skill.persist)는 6 = 한 라운드 (버프 · 상태는 G.Res_ROUND 10 = 한 라운드 — 단위가 둘이다) · INIT_TOP: 선제권 합이 이만큼이면 지연 0
   let RNG = Math.random; // 이 루프가 직접 굴리는 것(쪼갠 피해의 소수) — begin이 받는다. 옛 규칙의 주사위는 그쪽 난수(Math.random) 그대로
   const BODY = new Map(); // id → 몸 (상태가 아니라 찾아보기 — 전투마다 새로)
@@ -80,8 +81,14 @@ G.Battle = (() => {
 
   // ── 기본 공격의 시계 ──
   // 공격 속도 (2026-11-30 사용자: 「공격속도도 고려해야 한다」): 기본 1.0인 배율 — 유닛의 능력치다. 읽는 곳은 여기 하나.
-  //   지금은 잠깐 효과의 합(e.bf의 aspd — 시너지 bf.syn과 같은 키 체계)만 본다. 값을 주는 쪽(무기별 속도 · 시너지 · 장비 · 가속/둔화 번역)이 생기면 여기서 더한다 — 무기는 지금 전부 1.0
-  const aspd = e => Math.max(0.1, 1 + DN.bsum(e, 'aspd')); // 느려져도 0.1배 아래로는 안 간다 (주기가 끝없이 길어지지 않게)
+  //   든 무기의 속도 × (1 + 잠깐 효과의 합 — e.bf의 aspd, 시너지 bf.syn과 같은 키 체계). 값을 주는 쪽(시너지 · 장비 · 가속/둔화 번역)이 더 생기면 여기서 더한다
+  // 무기별 공격 속도 (2026-11-30 사용자: 「무기별 공격속도 차이를 줘」): 표를 따로 두지 않고 SRD 무기 속성(G.SRD.WEAPON의 props)에서 유도한다 — 무게(경량 W_LIGHT · 중량이나 양손 W_HEAVY · 그 밖 1) × 장전(W_LOAD).
+  //   속성이 겹치면 곱한다: 무게와 장전은 서로 다른 축이다 (중량 석궁 = 중량 × 장전 · 손 석궁 = 경량 × 장전). 중량 + 양손은 같은 축이라 한 번만. 양용 무기는 두 손으로 들어도 1 (방패를 내렸다고 느려지면 안 든 쪽이 무조건 낫다).
+  //   마법 무기는 그 종류(t.base = m.eq.w)의 속도. 쌍수의 둘째 무기는 스킬 시계(fs_twf — 추가 행동 스킬)로 따로 나가므로 여기서는 주 무기만 본다
+  const wSpd = k => { const p = G.SRD.WEAPON[k]?.props || []; return (p.includes('light') ? TUNE.W_LIGHT : p.includes('heavy') || p.includes('two') ? TUNE.W_HEAVY : 1) * (p.includes('loading') ? TUNE.W_LOAD : 1); };
+  // 그 몸이 든 무기의 속도: 무기로 기본 공격을 하는 영웅만. 맨손(몽크 — 속성이 없다) · 소마법이 기본 공격인 주문 직업 · 몬스터 · 소환수는 1
+  const wOf = e => (e.merc && !DN.cantrip(e.merc) ? wSpd(G.SRD.eq(e.merc).w) : 1);
+  const aspd = e => Math.max(0.1, wOf(e) * (1 + DN.bsum(e, 'aspd'))); // 느려져도 0.1배 아래로는 안 간다 (주기가 끝없이 길어지지 않게)
   // 주문 직업이 곁의 적을 무기로 치나: 무기가 소마법보다 세면 (fantasy.js allyAttack — 무기 표 · 무기 능력 · 한 번)
   const wields = (a, tg) => { const cp = a.merc && DN.cantrip(a.merc); return !!cp && !!tg && GR.dist(a, tg) <= 1.8 && DN.avg(DN.gearWeapon(a.merc)) >= DN.avg(DN.weapon(a)) * DN.tier(a); };
   // SRD 공격 한 번에 몇 타인가 (allyAttack0와 같은 식): 추가 공격 · 섬뜩한 폭발의 광선 수 · 몬스터와 소환수는 연속 공격 목록
@@ -365,7 +372,7 @@ G.Battle = (() => {
   }
 
   const B = {
-    TUNE, aspd, period, moveOf, part: 0,
+    TUNE, wSpd, aspd, period, moveOf, part: 0,
     refill: null, // (f, rt) => 다음 무리를 세웠으면 true. 부르는 쪽이 건다 (원정: 방에 남은 무리 — 4단계에서 crawl이)
     // 전투 시작: 싸울 상대(aggro)는 이미 방에 서 있다. opt.rng = 이 루프가 직접 굴리는 난수 (없으면 Math.random)
     begin(f, rt, opt = {}) {

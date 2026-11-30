@@ -450,7 +450,9 @@ t('PACE: 높은 레벨일수록 크다 (3→5 · 5→10 · 10→15 · 15→20 �
   D.POL.gear(f, [{ kind: 'art', k: 'it_weapon_1', base: wk }], 3); const bi = st.loot.findIndex(e => e.x?.t?.k === 'it_weapon_1'), eqd = D.bagEquip(f, st, bi, m); const wr = G.Gear.worn(f, m).find(q => q.slot === 'w');
   t('짐의 물건을 끼운다 (bagEquip) · 짐에서 빠진다', bi >= 0 && eqd === true && !st.loot.some(e => e.x?.t?.k === 'it_weapon_1'), [bi, eqd]);
   t('규칙: 주운 +1 무기는 무기 칸 (장신구 칸이 아님) · 실제 명중 +1', /\+1/.test(wr.n) && G.Gear.worn(f, m).filter(q => /^t/.test(q.slot)).every(q => q.empty) && G.Dnd.hit({ merc: m }) === hit0 + 1, [wr.n, hit0, G.Dnd.hit({ merc: m })]);
+  const lk = G.Builds.byId(m.build).core.find(k => G.Skill.SK[k] && /피해 ×/.test(G.D.MSKILLS[k]?.d || '')), txRun = G.Skill.text(m, lk); // 계열 스킬의 글: 원정 중(낀 채로) 읽은 것
   D.bank(s, f); const Q = D.sheetOf(s.roster.dragoon);
+  t('길드 상태창: 공격 속도 = 든 무기의 속도 · 계열 스킬의 피해 범위에 낀 +1 무기가 들어간다 (원정에서 읽은 글과 같고 · 안 낀 사람과 다르다)', Q.aspd === G.Battle.wSpd(wk) && /피해 \d+~\d+/.test(Q.skTxt[lk] || '') && Q.skTxt[lk] === txRun && Q.skTxt[lk] !== G.Skill.text({ ...s.roster.dragoon.m, uid: -5 }, lk), [Q.aspd, lk, Q.skTxt[lk], txRun]);
   t('길드 상태창: 그 물건은 무기 칸(w) · 명중 · 기본 공격 피해에 +1 (원정 전투와 같은 값)', Q.worn.filter(w => w.x?.kind === 'magic').map(w => w.slot).join() === 'w' && Q.hit === hit0 + 1 && G.Trinket.all(G.S.w.fantasy).every(t => t.on !== -9001), [Q.worn.map(w => [w.slot, w.x?.kind]), Q.hit, hit0]);
 }
 // 빌드는 영입할 때 고르고 고정: 고른 빌드로 들어오고 · 고르는 단계 없이 들어오면 기본 빌드

@@ -100,6 +100,15 @@
   // 등록: 이름 · 설명 · 아이콘 (G.D.MSKILLS) + 몸 (G.Skill.SK). 계열 스킬은 칸 차례가 정하니 직업 레벨은 1
   for (const s of L) { D.MSKILLS[s.id] = { n: s.n, t: s.t, d: s.d, lv: 1, ...(s.p ? { passive: true } : {}), line: true }; if (!s.p) { const run0 = s.body.run; SK[s.id] = { ...s.body, cd: s.cd, run(c, x) { swung = false; return run0.call(this, c, x); } }; } }
 
+  // ── 표기 (2026-11-30 사용자: 「파이터는 들고있는 무기에 따라 기술수치가 다 달라져야」 → 「계열 스킬 표기는 알맞게 수정」) ──
+  // 설명의 「피해 ×k」(패시브는 「×k 반격」)를 그 영웅이 지금 든 무기의 피해 범위로 바꿔 읽는다 — hitK가 굴리는 것 그대로: (무기 주사위 + 고정 보정(능력치 · 마법 무기 +N)) × 공격 횟수 × k, 소수는 내림 (피해 함수가 내린다). 치명타 · 저항 · 다른 패시브는 뺀 값
+  //   「N번」은 한 번의 범위 뒤에 ×N (피해 5~14 ×5). 영웅 없이 스킬만 보여 주는 자리(m 없음)는 배수 그대로. 화면(등록증 칸 · 레벨업 카드 · 스킬 설명)은 모두 G.Skill.text를 거치므로 여기 한 곳에서 바꾼다
+  const HOW = { ln_knives: () => [1, 1], ln_bladestorm: c => [1, DN.attacks(c)] }; // hitK를 once · mul로 부르는 스킬: [공격 횟수 n, 곱 mul]
+  const TIMES = { 두: 2, 세: 3, 다섯: 5 };
+  function rangeOf(m, k, mul) { const c = { merc: m, def: G.Guild.def(m) }, w = DN.weapon(c), [n, mul2] = HOW[k]?.(c) || [DN.attacks(c), 1], b = (w.b + H().wpnB(c)) * n; return [w.n * n, w.n * n * w.d].map(v => Math.floor(Math.max(1, v + b) * mul * mul2)); }
+  { const text0 = G.Skill.text; G.Skill.text = function (m, k) { const s = text0.apply(this, arguments); if (!m || !D.MSKILLS[k]?.line) return s; const rg = mul => rangeOf(m, k, +mul).join('~');
+      return SK[k] ? s.replace(/피해 ×([\d.]+)(?: (두|세|다섯) 번)?/, (_, mul, t) => `피해 ${rg(mul)}${t ? ` ×${TIMES[t]}` : ''}`) : s.replace(/×([\d.]+) 반격/, (_, mul) => `반격 ${rg(mul)}`); }; }
+
   // 이펙트: 비슷한 기술의 것을 빌려 쓴다 (이펙트 표 js/rules/skill_fx.js는 건드리지 않는다)
   { const T = G.SkillFx?.TABLE, LIKE = { w_bow: 'sr_ensnare', m_wolf: 'sr_cleave', b_monk: 'sr_stun', q_herb: 'sr_entangle', b_rage: 'sr_intim', c_invis: 'sr_cunning', u_god: 'sr_smite', d_shield: 'sr_topple', a_escape: 'sr_cleave' }; if (T) for (const s of L) if (!s.p && !T[s.id]) T[s.id] = T[LIKE[s.t] || 'sr_cleave'] || T.sr_cleave; }
   // ── 패시브 · 상태가 엔진에 거는 것 ──
@@ -127,20 +136,23 @@
       if (mo && dmg > 0) {
         if (mo.bf?.disarm?.until > now() || mo.bf?.nerve?.until > now()) dmg *= 0.7;
         if (mo.bf?.duel?.until > now() && mo.bf.duel.duelT === p) dmg *= 1.5;
-        const melee = dist(mo, p) <= 1.9, T = rt.turn?.round ?? -1;
-        if (melee) { const cov = rt.party.find(q => q !== p && !q.dead && q.hp > 0 && has(q, 'ln_cover') && q._coverR !== T && dist(q, p) <= 1.6); if (cov) { cov._coverR = T; G.fx(rt, { k: 'text', x: cov.x, y: cov.y - 1.2, s: '가로막기', col: '#9fd8ff', t: 0.9, sz: 0.85, pop: true }); p = cov; } }
-        if (melee && has(p, 'ln_parry') && p._parryR !== T) { p._parryR = T; dmg *= 0.7; }
+        // 라운드 1회 = SRD 공격 한 번 몫: 실시간의 쪼갠 휘두름(G.Battle.part)은 한 라운드에 S번까지 (2026-11-30 — 패시브를 켜 보니 휘두름 하나만 세어 효과가 1/S이었다). 옛 턴 엔진은 그대로 한 번
+        const melee = dist(mo, p) <= 1.9, T = rt.turn?.round ?? -1, N = G.Battle?.part ? G.Battle.TUNE.S : 1, left = (e, k) => e[k + 'R'] !== T || e[k + 'N'] < N, use = (e, k) => { if (e[k + 'R'] !== T) { e[k + 'R'] = T; e[k + 'N'] = 0; } return ++e[k + 'N']; };
+        if (melee) { const cov = rt.party.find(q => q !== p && !q.dead && q.hp > 0 && has(q, 'ln_cover') && left(q, '_cover') && dist(q, p) <= 1.6); if (cov) { if (use(cov, '_cover') === 1) G.fx(rt, { k: 'text', x: cov.x, y: cov.y - 1.2, s: '가로막기', col: '#9fd8ff', t: 0.9, sz: 0.85, pop: true }); p = cov; } }
+        if (melee && has(p, 'ln_parry') && left(p, '_parry')) { use(p, '_parry'); dmg *= 0.7; }
         if (p.bf?.hide?.until > now()) dmg *= p.bf.hide.dmgK;
       }
       return hm0.call(this, f, rt, p, dmg, mo); }; }
   // 도발 · 철벽: 곁(taunt칸)의 적은 그 사람을 친다
   { const tg0 = G.Foe.target; G.Foe.target = function (rt, e) { const t = rt.party.find(p => !p.dead && p.hp > 0 && p.bf?.taunt?.until > now() && dist(p, e) <= (p.bf.taunt.taunt || 1.8) + 0.4); return t || tg0.apply(this, arguments); }; }
   // 받아치기 · 되받아치기: 적의 근접 공격이 빗나가면 반격 (라운드 1회)
+  //   실시간의 쪼갠 휘두름은 결정타가 빗나갔을 때만 (2026-11-30 — 패시브를 켜 보니 결정타가 아닌 휘두름에서 「반격」만 뜨고 피해는 사라졌다: 때린 몬스터에게 돌아가는 피해는 결정타에만 지나간다, js/game/battle.js)
   { const at0 = DN.attack; DN.attack = function (att, tg) { const r = at0.apply(this, arguments);
-      try { if (r && !r.hit && att?.kind === 'mon' && tg?.merc && dist(att, tg) <= 1.9) { const k = has(tg, 'ln_counter') ? 1 : has(tg, 'ln_riposte') ? 0.7 : 0, rt = G.RT?.fantasy, T = rt?.turn?.round ?? -1; if (k && rt && tg._ripR !== T && live(att)) { tg._ripR = T; const x = { f: G.S.w.fantasy, rt, seen: [att], c: tg }; G.fx(rt, { k: 'text', x: tg.x, y: tg.y - 1.2, s: '반격', col: '#ffe08a', t: 0.8, sz: 0.85, pop: true }); hitK(x, tg, att, k, { sure: true }); } } } catch (e) { /* 반격 실패는 무시 */ }
+      try { if (r && !r.hit && att?.kind === 'mon' && tg?.merc && dist(att, tg) <= 1.9 && G.Battle?.part !== 1) { const k = has(tg, 'ln_counter') ? 1 : has(tg, 'ln_riposte') ? 0.7 : 0, rt = G.RT?.fantasy, T = rt?.turn?.round ?? -1; if (k && rt && tg._ripR !== T && live(att)) { tg._ripR = T; const x = { f: G.S.w.fantasy, rt, seen: [att], c: tg }; G.fx(rt, { k: 'text', x: tg.x, y: tg.y - 1.2, s: '반격', col: '#ffe08a', t: 0.8, sz: 0.85, pop: true }); hitK(x, tg, att, k, { sure: true }); } } } catch (e) { /* 반격 실패는 무시 */ }
       return r; }; }
-  // 야수 동료: 전투가 시작될 때 (첫 라운드 그 사람 차례에) 늑대 하나
-  { const tick0 = G.Skill.tick; G.Skill.tick = function (f, rt, a) { if (a?.merc && rt?.turn && has(a, 'ln_beast') && a._beastT !== rt.turn) { a._beastT = rt.turn; wolf(f, rt, a, 100); } return tick0.apply(this, arguments); }; }
+  // 야수 동료: 전투가 시작될 때 (첫 라운드 그 사람 차례에 · 실시간은 첫 스킬 시계에) 늑대 하나
+  //   지난 전투의 동료 늑대(pet)가 살아 있으면 새로 부르지 않는다 (2026-11-30 — 패시브를 켜 보니 전투마다 한 마리씩 불어났다: 늑대는 100라운드를 살고 층이 바뀔 때까지 따라다닌다)
+  { const tick0 = G.Skill.tick; G.Skill.tick = function (f, rt, a) { if (a?.merc && rt?.turn && has(a, 'ln_beast') && a._beastT !== rt.turn) { a._beastT = rt.turn; if (!(rt.sums || []).some(s => s.hp > 0 && s.by === a && s.pet)) { const w = wolf(f, rt, a, 100); if (w) w.pet = true; } } return tick0.apply(this, arguments); }; }
 
   // ── 계열 빌드 (SKILL_LINES.md): core = 여섯 칸 성급 차례 ──
   const LINE_LV = [1, 1, 5, 9, 13, 17];
@@ -167,5 +179,5 @@
     B('paladin_shield', 'paladin', '수호', ['sr_sof', 'sr_lay', 'sr_aura', 'sr_bless', 'sp_death_ward', 'sr_nimbus'], { fs: ['fs_defense'] }),
     B('paladin_judge', 'paladin', '심판', ['sr_smite', 'sp_command', 'wm_vex', 'ft_abjure', 'sp_banishment', 'sp_dispel_evil_and_good'], { fs: ['fs_gwf'] }),
   ];
-  G.Lines = { LIST: LINES, LINE_LV, SKILLS: L.map(s => s.id), hitK, wolf };
+  G.Lines = { LIST: LINES, LINE_LV, SKILLS: L.map(s => s.id), hitK, wolf, rangeOf };
 })();

@@ -268,10 +268,12 @@ const DIVEUI = (() => {
   function hero(c, h0) { // h0 = 묘비 카드 (읽기만)
     const h = h0 || S.roster[c]; if (!h) return; const ro = !!h0, ap = h.hire != null, m = D.cardInit(h.m), sh = G.Tavern.sheet(m), v = G.Builds.view(m), need = G.Guild.needOf(m), mx = D.maxLv(m), st = m.star || 1, inh = ro ? [] : D.inheritOpts(S, c), line = D.isLine(m) && m.star;
     const Q = D.sheetOf(h), atk = `${Q.dmg.n + Q.dmg.b}~${Q.dmg.n * Q.dmg.d + Q.dmg.b}`, sg = n => (n >= 0 ? '+' : '') + n, [r, rd] = RANK[Math.min(5, st)], xp = m.lv >= mx ? 100 : Math.round(100 * Math.min(1, (m.xp || 0) / need));
-    const core = G.Builds.byId(m.build)?.core || [], num = k => { const n0 = G.SkillNum_of?.(k, m) /* 무기 스킬의 주사위는 그 영웅이 지금 든 무기로 (2026-11-30) */, cdn = G.Res.cdOf ? G.Res.cdOf(k) : 0; return [skTag(m, k) || n0?.d, cdn ? `쿨 ${cdn}` : ''].filter(Boolean).join(' · '); };
-    const cell = (c0, i) => { if (c0.s) return `<div class="lc-on" data-sk="${c0.s.k}">${SKUI.img(c0.s.k)}<span><b>${esc(c0.s.n)}</b><small>${esc(num(c0.s.k))}</small></span></div>`;
+    const core = G.Builds.byId(m.build)?.core || [], num = k => { const n0 = G.SkillNum_of?.(k, m) /* 무기 스킬의 주사위는 그 영웅이 지금 든 무기로 (2026-11-30) */, cdn = G.Res.cdOf ? G.Res.cdOf(k) : 0; return [skTag(m, k, Q.skTxt[k]) || n0?.d, cdn ? `쿨 ${cdn}` : ''].filter(Boolean).join(' · '); }; // 계열 스킬의 글은 낀 물건까지 넣어 잰 것(Q.skTxt — D.sheetOf)
+    // 칸이 좁다 (2026-11-30): 글이 넘치면 범위 · 조건을 덜고 피해 · 쿨만 남긴다 (data-s — 그린 뒤 실제 폭으로 재서 바꾼다, 아래 fitSk). 전체 글은 눌러서 보는 설명에
+    const numS = k => { const d = skDmg(m, k, Q.skTxt[k]), cdn = G.Res.cdOf ? G.Res.cdOf(k) : 0; return d ? [d, cdn ? `쿨 ${cdn}` : ''].filter(Boolean).join(' · ') : ''; }, sm = k => { const a = num(k), b = numS(k); return `<small${b && b !== a ? ` data-s="${esc(b)}"` : ''}>${esc(a)}</small>`; };
+    const cell = (c0, i) => { if (c0.s) return `<div class="lc-on" data-sk="${c0.s.k}">${SKUI.img(c0.s.k)}<span><b>${esc(c0.s.n)}</b>${sm(c0.s.k)}</span></div>`;
       const k = line ? core[i] : c0.will?.k, nm = line ? G.D.MSKILLS[k]?.n || k || '' : c0.will?.n || '', need0 = line ? `${UI.px('lock')}${'★'.repeat(Math.max(1, i))}` : `Lv ${c0.will?.lv || c0.open || ''}`;
-      return `<div class="off"${k ? ` data-sk="${k}"` : ''}>${k ? SKUI.img(k) : '<i class="lc-nok"></i>'}<span><b>${esc(nm)}</b><small>${k ? esc(num(k)) : ''}</small></span><em>${need0}</em></div>`; };
+      return `<div class="off"${k ? ` data-sk="${k}"` : ''}>${k ? SKUI.img(k) : '<i class="lc-nok"></i>'}<span><b>${esc(nm)}</b>${k ? sm(k) : '<small></small>'}</span><em>${need0}</em></div>`; };
     const eqRow = (Q.worn || []).map(w => `<span class="${w.empty ? 'off' : ''}${w.r ? ` r${w.r}` : ''}"><small>${esc(w.slotN)}</small>${w.x ? ico(w.x) : ''}${esc(w.empty ? '—' : w.n)}</span>`).join(''); // 장비 칸 (2026-11-28 사용자: 장비 현황 · 탐험 재주를 따로) · 낀 물건은 가방 목록과 같은 타일 (2026-11-30)
     const knack = D.knacksOf(m).map(g => `<span>${UI.px(D.KNACK[g].ic)}${esc(D.KNACK[g].n)}</span>`).join('');
     const box = panel('dv-lic'), no = String(1000 + (parseInt(String(c ?? h.fall?.n ?? '').replace(/\D/g, ''), 10) || 1) * 37).padStart(5, '0');
@@ -279,15 +281,16 @@ const DIVEUI = (() => {
       + `<div class="lc-ph"><i class="lc-rar">${'★'.repeat(st)}</i><canvas width="112" height="136"></canvas></div><div class="lc-cls">${esc(sh.cls)}<small>${esc([G.SRD.SPECIES[G.Res.species(m)]?.n, G.Builds.byId(m.build)?.n].filter(Boolean).join(' · '))}</small></div>`
       + `<div class="lc-xp"><small>${m.lv >= mx ? 'MAX' : `경험치 ${xp}%`}</small><i><em style="width:${xp}%"></em></i></div>`
       + `<div class="lc-main"><div class="lc-name"><b>${esc(m.name)}</b><em>Lv ${m.lv} / ${mx}</em></div>`
-      + `<div class="lc-st"><span><b>${Q.hp}</b>체력</span><span><b>${sg(Q.hit)}</b>명중</span><span><b>${atk}</b>공격</span><span><b>${Q.ac}</b>방어</span></div>`
+      + `<div class="lc-st"><span><b>${Q.hp}</b>체력</span><span><b>${sg(Q.hit)}</b>명중</span><span><b>${atk}</b>공격</span><span><b>${G.Gear.spdTxt(Q.aspd)}</b>공격 속도</span><span><b>${Q.ac}</b>방어</span></div>`
       + `<div class="lc-sk">${v.slots.slice(0, 6).map((c0, i) => cell(c0, i)).join('')}</div>`
       + `<div class="lc-kn"><b>탐험</b>${knack || '<i>—</i>'}</div><div class="lc-eq">${eqRow}</div></div><div class="lc-sig">길드장</div></div></div>`
       + (ap ? (() => { const why = D.canHire(S, h.hire); return `<div class="lc-more lc-hire"><button class="rc-hire" data-hire="1"${why === true ? '' : ' disabled'}>고용 · ${UI.px('coin')} ${h.fee}${why === true ? '' : ` · ${why === '명단' ? `명단 ${D.ROSTER_CAP}/${D.ROSTER_CAP}` : `${UI.px('coin')} ${S.gold}`}`}</button></div>`; })() : '') + (!ro && (m.cardq || []).length || inh.length ? `<div class="lc-more">${(m.cardq || []).length ? `<button class="chip dv-pickb">${UI.px('star')} ${m.cardq.length}</button>` : ''}`
         + (inh.length ? `<div class="lc-inh"><b>계승 ${stars(st + 1)}</b>${inh.map(o => { const g = S.roster[o.hid].m; return `<div><span>${esc(g.name)} ${stars(g.star)} Lv ${g.lv}</span>${o.sk.map(k => `<button class="chip" data-inh="${o.hid}" data-k="${k}">${SKUI.img(k)}${esc(G.D.MSKILLS[k]?.n || k)}</button>`).join('')}</div>`; }).join('')}</div>` : '') + '</div>' : '');
     const fitK = () => { const el = box.querySelector('.lc'), more = box.querySelector('.lc-more'), H0 = 328 + (more ? more.offsetHeight + 10 : 0), k = Math.min(1, (innerWidth - 16) / 520, (innerHeight - 24) / H0); box.style.setProperty('--k', k.toFixed(3)); }; fitK();
+    { const rg = document.createRange(); box.querySelectorAll('.lc-sk small[data-s]').forEach(e => { rg.selectNodeContents(e); if (rg.getBoundingClientRect().width > e.getBoundingClientRect().width + 0.05) e.textContent = e.dataset.s; }); } // fitSk: 넘치는 칸만 짧은 글로 (scrollWidth는 정수로 깎여 반 픽셀 넘침을 놓친다 — 글의 실제 폭으로)
     const cv = box.querySelector('.lc-ph canvas'), draw = () => { if (box.isConnected && !photo(cv, m)) setTimeout(draw, 400); }; draw();
     const shut = () => { box.remove(); if ($('dv-book')) book(); }; // 책에서 열었으면 책을 다시 (계승으로 사라진 영웅)
-    box.onclick = ev => { if (ev.target === box) return shut(); const sl = ev.target.closest('[data-sk]'); if (sl) return skPop(m, sl.dataset.sk); const b = ev.target.closest('button'); if (!b) return; if (b.classList.contains('dv-x')) return shut();
+    box.onclick = ev => { if (ev.target === box) return shut(); const sl = ev.target.closest('[data-sk]'); if (sl) return skPop(m, sl.dataset.sk, Q.skTxt[sl.dataset.sk]); const b = ev.target.closest('button'); if (!b) return; if (b.classList.contains('dv-x')) return shut();
       if (b.dataset.hire) { const id = D.hire(S, h.hire); if (id) { inC = id; put(S); box.remove(); recruit(); } return; }
       if (b.classList.contains('dv-pickb')) return cardWin(m, () => { put(S); hero(c); }, false); // 길드에서 고를 것
       if (b.dataset.inh) { const g = S.roster[b.dataset.inh]?.m, k = b.dataset.k; if (!g) return; if (b.dataset.sure) { const r0 = D.inherit(S, c, b.dataset.inh, k); if (r0 === true) { put(S); return hero(c); } b.textContent = r0 === '창고' ? '창고 가득' : '불가'; return; }
@@ -513,16 +516,19 @@ const DIVEUI = (() => {
   const SK_DROP = /집중|슬롯|^무기 공격$|^(근력|민첩|건강|지혜|지능|매력) 내성( 절반| 무효)?$|^절반$|^무효$|경량 무기|중 하나|^$/;
   const SK_RW = [[/^무기 공격 \+ /, ''], [/^(무기로 )?맞히면 |^명중하면 |^내가 맞히면 /, ''], [/^명중 (?=\d)/, ''], [/^자신 |^멀리서 |^반드시 맞는 |^체력 절반 아래 |^절반 아래 |^이번 차례에 |^이번 라운드 |^라운드마다 |^가장 다친 동료 |^기습 /, ''], [/ ?(차례|라운드)마다 /, ' '],
     [/^(근력|민첩|건강|지혜|지능|매력) 내성 /, ''], [/ (근력|민첩|건강|지혜|지능|매력) 내성$/, ''], [/나를 노리는 공격 불리/, '피격 불리'], [/공격 행동 한 번 더/, '공격 +1회'], [/incapacitated/, '무력'], [/unconscious/, '기절'],
-    [/^곁의 (다른 )?적(에게)? /, '1칸 범위 '], [/^(?:반경|곁) (\d+)칸( |$)/, '$1칸 범위$2'], [/^(\d+)칸( (?!범위|밀침)|$)/, '$1칸 범위$2'], [/^(\d+칸 범위) (?!·)/, '$1 · '], [/^넷에게 /, '4명 '], [/^셋에게 /, '3명 '], [/^여섯 /, '6명 '], [/^셋 /, '3명 '], [/강한 적 표식/, '표식'],
+    [/^곁의 (다른 )?적(에게)? /, '1칸 범위 '], [/^(?:반경|곁) (\d+)칸( |$)/, '$1칸 범위$2'], [/^(\d+)칸( (?!범위|밀침|일직선)|$)/, '$1칸 범위$2'], [/^(\d+칸 범위) (?!·)/, '$1 · '], [/^넷에게 /, '4명 '], [/^셋에게 /, '3명 '], [/^여섯 /, '6명 '], [/^셋 /, '3명 '], [/강한 적 표식/, '표식'],
     [/ (화염|광휘|사령|관통|베기|둔기|역장|냉기|번개|천둥|정신)(?= |$)/, ''], [/^먼 적 곁으로 뛰어든다$/, '돌진'], [/^위험하면 순간 이동$/, '순간 이동'], [/(\d+)라운드/g, '$1턴'], [/^\s+|\.$/g, '']];
   const dr = (n, m, k = 0) => `${n + k}~${n * m + k}`; // 주사위 → 범위
   const skDice = t => t.replace(/(\d+)d(\d+)\s*([+−-])\s*(\d+)(?![d\d])/g, (_, n, m, sg, k) => dr(+n, +m, (sg === '+' ? 1 : -1) * +k)).replace(/(\d+)d(\d+)/g, (_, n, m) => dr(+n, +m)).replace(/\+d(\d+)(?![~\d])/g, (_, m) => `+1~${m}`).replace(/(\d+~\d+) \+ (\d+)~(\d+)/g, (_, a, b, c) => { const [x, y] = a.split('~').map(Number); return `${x + +b}~${y + +c}`; });
   const skParts = (t, heal) => { let P = skDice(String(t || '').replace(/\s*\([^)]*\)/g, '')).split(' · ').map(p => SK_RW.reduce((q, [a, b]) => q.replace(a, b), p.trim())).filter(p => !SK_DROP.test(p));
     return P.map(p => (/^\+?\d+~\d+$|^\d+$/.test(p) ? `${heal ? '회복' : /^\+/.test(p) ? '추가 피해' : '피해'} ${p.replace(/^\+/, '')}` : p.replace(/^(\d+칸 범위 ·|\d+명|일직선|파티(?: \d+명)?) (\d+~\d+|\d+)$/, `$1 · ${heal ? '회복' : '피해'} $2`).replace(/ · · /g, ' · '))); };
   const skShort = (t, heal) => { const P = skParts(t, heal); let o = P.slice(0, 2).join(' · '); if (o.length > 22) o = P[0] || ''; return o.length > 22 ? o.slice(0, 21) + '…' : o; };
-  const skHeal = k => !!G.Skill.SK[k]?.heal || /회복|체력 절반 아래/.test(G.D.MSKILLS[k]?.d || ''), skTag = (m, k) => { let t = ''; try { t = G.Skill.text(m, k) || ''; } catch (e) { t = ''; } return skShort(t, skHeal(k)) || skShort(G.D.MSKILLS[k]?.d, skHeal(k)) || (/소환/.test(G.D.MSKILLS[k]?.n || '') ? '소환' : ''); };
-  // 스킬 자세히 (영웅 창에서 누르면): 종류 · 쿨 · 규칙 글 전체
-  const skPop = (m, k) => { let t = ''; try { t = G.Skill.text(m, k) || ''; } catch (e) { t = G.D.MSKILLS[k]?.d || ''; } const kd = G.Skill.kindOf(k), cd = G.Res.cdOf ? G.Res.cdOf(k) : 0;
+  const skHeal = k => !!G.Skill.SK[k]?.heal || /회복|체력 절반 아래/.test(G.D.MSKILLS[k]?.d || ''), skTag = (m, k, t0) => { let t = t0 || ''; if (!t) try { t = G.Skill.text(m, k) || ''; } catch (e) { t = ''; } return skShort(t, skHeal(k)) || skShort(G.D.MSKILLS[k]?.d, skHeal(k)) || (/소환/.test(G.D.MSKILLS[k]?.n || '') ? '소환' : ''); };
+  // 좁은 칸용 짧은 글: 피해(회복 · 반격) 숫자 하나만 — 「피해 a~b · 추가 피해 c~d」는 더해서 하나로 (skDice의 범위 더하기와 같은 뜻). 숫자가 없는 스킬은 ''
+  const skDmg = (m, k, t0) => { let t = t0 || ''; if (!t) try { t = G.Skill.text(m, k) || ''; } catch (e) { t = ''; }
+    return (/(?:추가 피해|피해|회복|반격) \d+(?:~\d+)?(?: ×\d+)?/.exec(skParts(t, skHeal(k)).join(' · ').replace(/(피해 )(\d+)~(\d+) · 추가 피해 (\d+)~(\d+)/, (_, w, a, b, c, d) => `${w}${+a + +c}~${+b + +d}`)) || [''])[0]; };
+  // 스킬 자세히 (영웅 창에서 누르면): 종류 · 쿨 · 규칙 글 전체. t0 = 미리 읽어 둔 글 (skTag도 — 등록증은 낀 물건까지 넣어 잰 D.sheetOf의 skTxt를 넘긴다)
+  const skPop = (m, k, t0) => { let t = t0 || ''; if (!t) try { t = G.Skill.text(m, k) || ''; } catch (e) { t = G.D.MSKILLS[k]?.d || ''; } const kd = G.Skill.kindOf(k), cd = G.Res.cdOf ? G.Res.cdOf(k) : 0;
     pop(`<h4>${SKUI.img(k)} ${esc(G.D.MSKILLS[k]?.n || k)}</h4><p class="gp-row">${esc(kd === '늘 적용' ? '패시브' : '스킬')}${cd ? ` · 쿨 ${cd}` : ''}</p><p>${esc(skParts(t, skHeal(k)).join(' · ') || t)}</p>`); };
   // ── 레벨업 카드 창 (2026-11-23): 카드 셋(이름 · 주사위 · 쿨 N) — 칸이 다 찼으면 고른 뒤 바꿀 칸 또는 넘김. 원정 중에는 CARD.WAIT초 안에 답이 없으면 추천 · 떠 있는 동안 원정은 멈춘다
   function cardWin(m, done, timed) {

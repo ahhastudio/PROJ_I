@@ -154,7 +154,8 @@ G.Builds = (() => {
   const timeline = b => { if (typeof b === 'string') b = byId(b); if (!b) return []; return SLOT_LV.map((lv, i) => ({ i, open: lv, core: !!b.core[i], k: b.core[i] || null, n: b.core[i] ? D.MSKILLS[b.core[i]]?.n || b.core[i] : null, lv: b.core[i] ? coreLv(b, i) : lv })); };
   // ── 엔진에 잇기 ──
   // 칸 걸러내기: 빌드를 가진 사람은 고르는 기술(행동 · 추가 행동)을 칸에 든 것만 쓴다. 늘 적용되는 기능 · 고정 기능(전투 방식 · 영창 · 초마법)은 그대로
-  { const active0 = GD().active; GD().active = m => { const out = active0(m), b = base(m); if (!byId(b?.build)) return out; const s = new Set(slotted(b)); return out.filter(k => !GD().isPick(k) || s.has(k) || ITEMS.has(k)).concat([...s].filter(k => !out.includes(k) && G.Skill.SK[k]?.run)); }; }
+  //   칸에 들었는데 엔진 목록에 없는 것은 더한다: 몸(run)이 있는 스킬, 그리고 계열 패시브 (2026-11-30 — 계열 패시브(js/rules/lines.js의 ln_parry · ln_beast …)는 몸이 없어 여기서 빠졌고, 등록증에는 보이는데 G.Fantasy.sk가 늘 false라 한 번도 발동하지 않았다)
+  { const active0 = GD().active; GD().active = m => { const out = active0(m), b = base(m); if (!byId(b?.build)) return out; const s = new Set(slotted(b)); return out.filter(k => !GD().isPick(k) || s.has(k) || ITEMS.has(k)).concat([...s].filter(k => !out.includes(k) && (G.Skill.SK[k]?.run || (D.MSKILLS[k]?.line && D.MSKILLS[k].passive)))); }; }
   // 레벨이 올랐다: 다중 직업 빌드는 그 레벨을 계획한 직업으로, 그 뒤 칸을 다시 든다 · 레벨업 카드 (새 필수 기술 알림 · 열린 자유 칸 고르기)
   { const grow0 = GD().grow; GD().grow = function (m) {
     const b = byId(m.build);

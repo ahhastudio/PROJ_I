@@ -55,6 +55,8 @@ G.Gear = (() => {
   }
 
   // ── 그 사람이 그 장비를 끼면 ──
+  // 무기 종류의 공격 속도 (2026-11-30): 값 · 유도는 실시간 전투 쪽 한 곳(G.Battle.wSpd — SRD 무기 속성에서), 여기는 읽어서 적기만. spdTxt: 1.2 · 0.85 · 1.0 꼴
+  const spdOf = k => G.Battle?.wSpd(k) ?? 1, spdTxt = v => v.toFixed(2).replace(/0$/, '');
   const avg = (w, shield) => { const dd = !shield && w.vd ? w.vd : w.dd; return w.dn * (dd + 1) / 2 + (w.flat || 0); };
   const dmgTxt = (w, shield) => `${w.dn}d${!shield && w.vd ? w.vd : w.dd}`;
   const caster = m => { const q = N().weapon({ merc: m }), g = N().gearWeapon(m); return q.d !== g.d || q.t !== g.t || q.n !== g.n; }; // 기본 공격이 소마법이다 (든 무기를 안 쓴다)
@@ -94,8 +96,8 @@ G.Gear = (() => {
     if (v.slot === 's') return e.shield ? (x.kind === 'magic' ? '방패와 바꾼다' : '') : `AC ${N().acBase({ merc: m })} → ${acWith(m, { shield: true })}`;
     if (v.slot === 't') return h.t.length >= 2 ? '하나와 바꾼다' : '빈 칸';
     if (v.kind === 'focus') return h.w ? `${nameOf(h.w)}와 바꾼다` : '무기 대신 든다';
-    const w = S().WEAPON[v.k], cur = S().weaponOf(m);
-    return `${cur.n} ${dmgTxt(cur, e.shield)} → ${w.n} ${dmgTxt(w, e.shield && !two(v.k))}${two(v.k) && e.shield ? ' · 방패를 내린다' : ''}${caster(m) ? ' (주문으로 싸운다)' : ''}`;
+    const w = S().WEAPON[v.k], cur = S().weaponOf(m), s0 = spdOf(e.w), s1 = spdOf(v.k); // 공격 속도는 달라질 때만 (기본 공격이 소마법인 사람은 무기 속도를 안 쓴다 — js/game/battle.js)
+    return `${cur.n} ${dmgTxt(cur, e.shield)} → ${w.n} ${dmgTxt(w, e.shield && !two(v.k))}${s0 !== s1 && !caster(m) ? ` · 공격 속도 ${spdTxt(s0)} → ${spdTxt(s1)}` : ''}${two(v.k) && e.shield ? ' · 방패를 내린다' : ''}${caster(m) ? ' (주문으로 싸운다)' : ''}`;
   }
   // 더 나아지나 (기본 장비의 굴림 · 추천용): 무기는 평균 피해, 갑옷 · 방패는 AC
   function better(m, x) {
@@ -164,7 +166,7 @@ G.Gear = (() => {
   const SLOT_N = { w: '주 무기', o: '보조 손', a: '방어구', s: '방패', t: '장신구', t1: '장신구', t2: '장신구' }; // 칸 이름은 이 표 하나 (a: 「갑옷」 → 「방어구」 2026-11-30 — info · worn의 group과 같은 말로)
   const slotOf = x => view(x).slot;
   const PROP_N = { versatile: '양용', two: '양손', light: '경량', finesse: '기교', heavy: '중량', reach: '긴 닿기', thrown: '투척', ammo: '탄약', loading: '장전' };
-  const wLine = k => { const w = S().WEAPON[k], mas = S().MASTERY[w.m], pr = (w.props || []).filter(q => PROP_N[q]).map(q => PROP_N[q]); return [`${w.n} · ${w.dn}d${w.dd}${w.vd ? ` (양손 ${w.dn}d${w.vd})` : ''} · ${w.rng === 'ranged' ? '원거리' : '근접'} · ${w.cat === 'martial' ? '군용' : '단순'}`, ...(pr.length ? [pr.join(' · ')] : []), ...(mas ? [`${mas[0]}: ${mas[1]}`] : [])]; };
+  const wLine = k => { const w = S().WEAPON[k], mas = S().MASTERY[w.m], pr = (w.props || []).filter(q => PROP_N[q]).map(q => PROP_N[q]); return [`${w.n} · ${w.dn}d${w.dd}${w.vd ? ` (양손 ${w.dn}d${w.vd})` : ''} · ${w.rng === 'ranged' ? '원거리' : '근접'} · ${w.cat === 'martial' ? '군용' : '단순'}`, [`공격 속도 ${spdTxt(spdOf(k))}`, ...pr].join(' · '), ...(mas ? [`${mas[0]}: ${mas[1]}`] : [])]; }; // 둘째 줄: 공격 속도 + 그 값을 정하는 속성 (2026-11-30)
   const aLine = k => { const a = S().ARMOR[k]; return [`${a.n} · AC ${a.base}${a.dexMax > 0 ? ` + 민첩(최대 ${a.dexMax})` : a.dexMax === 0 ? '' : ' + 민첩'} · ${S().CAT_N?.[a.cat] || a.cat}`, ...(a.stealth ? ['은신 불리'] : [])]; };
   // 물건 카드에 적을 것: { n, ic, r, rn, slot, slotN, lines: [효과 한 줄씩] }
   function info(x) {
@@ -228,5 +230,5 @@ G.Gear = (() => {
     if (rng() < 0.35) { const d = rollMagic(floor, 'shop', rng, f, party); if (d) out.push(d); }
     return out.map(d => ({ d, cost: price(d) }));
   }
-  return { R_CAP, R_N, GP_CAP, N_DROP, SLOT_N, cap, roll, drops, take, bag, count, info, can, cmp, better, suits, equip, unequip, worn, options, slotOf, price, stock, kindOf, bases, att, attuned, nameOf, held, off, tOf, pinRes };
+  return { R_CAP, R_N, GP_CAP, N_DROP, SLOT_N, cap, roll, drops, take, bag, count, info, can, cmp, better, suits, equip, unequip, worn, options, slotOf, price, stock, kindOf, bases, att, attuned, nameOf, held, off, tOf, pinRes, spdTxt };
 })();

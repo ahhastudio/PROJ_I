@@ -35,6 +35,10 @@ const mk = seed => { const B = boot(seed), G = B.G, f = G.S.w.fantasy; G.Reward.
   const sh = X.bag(f).find(x => x.e?.slot === 's');
   t('양손 무기를 든 채로는 방패를 못 든다', !X.can(fi, sh).ok && X.can(fi, sh).why === '양손 무기');
   t('무기를 바꾸면 피해가 바로 바뀐다', N.gearWeapon(fi).d === 6 && N.gearWeapon(fi).n === 2);
+  // 무기별 공격 속도 (2026-11-30): 물건 카드의 속성 줄 맨 앞에 · 비교 줄에는 달라질 때만 (값은 G.Battle.wSpd — SRD 무기 속성에서)
+  { const TU = G.Battle.TUNE, sp = X.spdTxt, card = k => X.info({ kind: 'base', slot: 'w', k }).lines, ss2 = { kind: 'base', slot: 'w', k: 'shortsword' }, mau = { kind: 'base', slot: 'w', k: 'maul' };
+    t('무기 카드에 공격 속도 (경량 · 보통 · 중량 · 중량 + 장전)', card('shortsword')[1].startsWith(`공격 속도 ${sp(TU.W_LIGHT)} · `) && card('mace')[1] === '공격 속도 1.0' && card('greatsword')[1].startsWith(`공격 속도 ${sp(TU.W_HEAVY)} · 중량`) && card('heavy-crossbow')[1].startsWith(`공격 속도 ${sp(TU.W_HEAVY * TU.W_LOAD)} · `) && sp(1.2) === '1.2' && sp(0.85) === '0.85' && sp(0.7225) === '0.72', [card('shortsword')[1], card('mace')[1], card('greatsword')[1], card('heavy-crossbow')[1]]);
+    t('비교 줄: 공격 속도가 달라지면 「공격 속도 a → b」 · 같으면 없다 · 주문으로 싸우는 사람에게는 없다', X.cmp(fi, ss2).includes(`공격 속도 ${sp(TU.W_HEAVY)} → ${sp(TU.W_LIGHT)}`) && !/공격 속도/.test(X.cmp(fi, mau)) && !/공격 속도/.test(X.cmp(wi, { kind: 'base', slot: 'w', k: 'quarterstaff' })), [X.cmp(fi, ss2), X.cmp(fi, mau), X.cmp(wi, { kind: 'base', slot: 'w', k: 'quarterstaff' })]); }
   t('로그에게 권하는 무기는 기교 · 원거리뿐 (암습)', X.better(ro, { kind: 'base', slot: 'w', k: 'greatsword' }) === 0 && X.better(ro, { kind: 'base', slot: 'w', k: 'rapier' }) > 0);
   t('주문으로 싸우는 사람에게는 무기를 권하지 않는다', X.better(wi, { kind: 'base', slot: 'w', k: 'quarterstaff' }) === 0 && X.better(wi, { kind: 'base', slot: 'w', k: 'dagger' }) === 0);
   t('방패를 벗으면 가방으로', (S.eq(cl).shield = true) && X.unequip(f, cl, 's') && !S.eq(cl).shield && X.bag(f).filter(x => x.e?.slot === 's').length === 2);
@@ -56,6 +60,7 @@ const mk = seed => { const B = boot(seed), G = B.G, f = G.S.w.fantasy; G.Reward.
   // 마법 무기
   const ft = X.take(f, { kind: 'art', k: key('Flame Tongue'), base: 'longsword' }, 5), w0 = (S.eq(fi).w = 'battleaxe');
   t('마법 무기는 종류가 붙은 한 물건이다 (화염의 혀 · 롱소드)', ft.t.base === 'longsword' && /롱소드/.test(X.info(ft).n) && X.info(ft).lines.some(l => /1d8/.test(l)) && X.info(ft).lines.includes('조율 필요'), JSON.stringify(X.info(ft)));
+  t('마법 무기의 공격 속도는 그 종류의 것 (카드 · 든 뒤의 속도)', X.info(ft).lines.some(l => l.startsWith('공격 속도 1.0')) && X.info(X.take(f, { kind: 'art', k: 'it_weapon_1', base: 'greataxe' })).lines.some(l => l.startsWith(`공격 속도 ${X.spdTxt(G.Battle.TUNE.W_HEAVY)}`)), JSON.stringify(X.info(ft).lines));
   t('SRD가 허락하는 종류만: 화염의 혀는 근접 무기 · 드워프의 투척 망치는 워해머', X.bases(A[key('Flame Tongue')]).every(k => S.WEAPON[k].rng === 'melee') && X.bases(A[key('Dwarven Thrower')] || { slot: 'w', en: 'Dwarven Thrower' }).join() === 'warhammer');
   t('그 종류의 숙련이 있어야 든다 (위저드는 롱소드를 못 쓴다 · 직업 묶음이 아니라 숙련)', !X.can(wi, ft).ok && X.can(wi, ft).why === '숙련 없음' && X.can(fi, ft).ok && X.can(cl, ft).ok === S.canW(cl, 'longsword'));
   t('들면 들던 무기를 내려놓는다 (그 종류가 곧 든 무기)', X.equip(f, fi, ft) && S.eq(fi).w === 'longsword' && T.worn(f, fi.uid).includes(ft.t) && X.bag(f).some(x => x.e?.k === w0) && X.worn(f, fi)[0].n === X.info(ft).n);
