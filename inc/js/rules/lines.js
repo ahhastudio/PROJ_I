@@ -22,8 +22,9 @@
     if (!live(o)) return { hit: false };
     if (!swung) { swung = true; G.J.lunge('fantasy', c, o); }
     const r = DN.attack(c, o); if (!r.hit && !opt.sure) { DN.miss(x.rt, o); return r; }
-    const w = DN.weapon(c), n = opt.once ? 1 : DN.attacks(c), s = [w.n * n, w.d, (w.b + DN.bsum(c, 'dmgB')) * n];
+    const w = DN.weapon(c), n = opt.once ? 1 : DN.attacks(c), s = [w.n * n, w.d, (w.b + H().wpnB(c)) * n], K = n * k * (opt.mul || 1); // wpnB: 마법 무기 +N도 (2026-11-30 — 기본 공격에만 들어가고 스킬 피해에는 빠져 있었다)
     F().hurt(x.f, x.rt, o, H().dmg(x, c, s, r.crit) * k * (opt.mul || 1), r.crit ? 'crit' : 'hit', c);
+    if (live(o)) G.Trinket.onHit(x.f, x.rt, c, o, H().G0(x, c) * K, r.nat); // 마법 무기의 맞을 때 효과 (추가 주사위 …)도 같은 배율로
     if (live(o)) G.Skill.onHit(x.f, x.rt, c, o);
     return { ...r, hit: true };
   }
@@ -105,14 +106,15 @@
   const turnOf = rt => rt.turn, myTurn = (rt, e) => rt.turn?.cur === e;
   { const hurt0 = F().hurt; F().hurt = function (f, rt, o, d, src, from) {
       if (from && d > 0 && (src === 'hit' || src === 'crit')) {
-        if (has(from, 'ln_assassin') && rt.turn && !rt.turn.order.slice(0, rt.turn.i + 1).some(q => q.e === o)) d *= 2; // 아직 차례가 안 온 적
+        if (has(from, 'ln_assassin') && rt.turn && !(rt.bt ? o.acted : rt.turn.order.slice(0, rt.turn.i + 1).some(q => q.e === o))) d *= 2; // 아직 한 번도 행동하지 않은 적 (실시간 전투 rt.bt: 첫 휘두름 · 특수 행동 전 — js/game/battle.js가 o.acted를 적는다 / 옛 턴 엔진: 아직 차례가 안 온 적)
         if (has(from, 'ln_pressure') && downed(o)) d *= 1.5;
         if (from.bf?.vanish?.ambushK && from.bf.vanish.until > now()) { d *= from.bf.vanish.ambushK; from.bf.vanish.until = 0; } // 은신 뒤 첫 공격
         if (from.bf?.duel?.until > now() && from.bf.duel.duelT === o) d *= 1.5;
         const T = rt.turn?.round ?? -1, x0 = { f, rt }, G0 = () => H().G0(x0, from);
         if (has(from, 'ln_flank') && from._flankR !== T && rt.party.some(p => p !== from && !p.dead && dist(p, o) <= 1.6)) { from._flankR = T; d += DN.dice(2, 6) * G0(); }
-        if (has(from, 'ln_pack') && (rt.sums || []).some(s => s.hp > 0 && s.by === from && dist(s, o) <= 1.6)) d += DN.dice(1, 6) * G0();
-        if (from.bf?.poison?.until > now()) d += DN.dice(2, 6) * G0();
+        const whole = G.Battle?.part !== 1; // 명중마다 붙는 주사위는 SRD 공격 한 번에 하나: 실시간의 쪼갠 휘두름은 결정타에만 (js/game/battle.js)
+        if (whole && has(from, 'ln_pack') && (rt.sums || []).some(s => s.hp > 0 && s.by === from && dist(s, o) <= 1.6)) d += DN.dice(1, 6) * G0();
+        if (whole && from.bf?.poison?.until > now()) d += DN.dice(2, 6) * G0();
       }
       if (from && o?.merc == null && from.bf) { /* 적의 피해 −30% (무장 해제 · 급소 찌르기)는 hurtMember 쪽 */ }
       const was = live(o), out = hurt0.call(this, f, rt, o, d, src, from);

@@ -14,12 +14,12 @@ function boot(seed = 1) {
 // 전투 방 하나: 20 × 14, 벽 안쪽 16 × 10 (x 2~17 · y 2~11)
 const W = 20, H = 14;
 function room() { const c = new Array(W * H).fill('#'); for (let y = 2; y < 12; y++) for (let x = 2; x < 18; x++) c[y * W + x] = '.'; const RM = { id: 'A', x: 2, y: 2, w: 16, h: 10, cx: 10, cy: 7, tags: ['hall'] }; return { w: W, h: H, c, kindAt: new Uint8Array(W * H), poi: {}, passChars: '.>,', ver: 1, dist: {}, rooms: [RM], start: RM, end: RM, fixed: true }; }
-// 세계: party = [[직업, 레벨, 덮어쓸 것], …] — 첫 사람이 앞장. 근접(앞줄 · 유격)은 x = 6, 나머지는 x = 4에 위아래로 선다 (왼쪽이 우리 · 오른쪽이 적)
+// 세계: party = [[직업, 레벨, 덮어쓸 것, 빌드 id], …] — 첫 사람이 앞장. 빌드가 없으면 그 직업의 빌드 중 무게대로 뽑힌다. 근접(앞줄 · 유격)은 x = 6, 나머지는 x = 4에 위아래로 선다 (왼쪽이 우리 · 오른쪽이 적)
 //   floor · mapSeed = 탐사 기록(st)의 층과 지도 씨앗 — 그 층의 적 무리는 st.map.nodes[i].g (battle_lab이 쓴다)
 function world(B, party = [['dragoon', 5], ['cleric', 5]], floor = 1, mapSeed = 3) {
   const { G, RUN } = B, D = G.Dive; G.newState();
   const f0 = G.S.w.fantasy, s = D.fresh(); s.roster = {}; s.start2 = null; s.deep = 9; s.up = { seat: 0, cls: 1 };
-  party.forEach(([c, lv, over], i) => { s.roster[c + i] = { m: Object.assign(D.member(f0, c, lv), over), tr: [] }; }); s.party = Object.keys(s.roster);
+  party.forEach(([c, lv, over, build], i) => { s.roster[c + i] = { m: Object.assign(D.member(f0, c, lv, B.ctx.Math.random, build || null), over), tr: [] }; }); s.party = Object.keys(s.roster);
   const { f, r } = D.world(s, room()), st = RUN.newRun(mapSeed, party.map(() => 'fighter'), floor); D.outfit(st, r, s); // 세계 먼저: 5층부터의 구역 표는 원정 고리(D.world → hook)가 탐사 규칙에 더한다
   const row = [0, 0]; for (const p of r.party) { const back = ['ranged', 'healer'].includes(G.Tactics.roleOf(p.merc)) ? 1 : 0, k = row[back]++; p.x = back ? 4 : 6; p.y = 7 + (k % 2 ? 1 : -1) * 2 * Math.ceil(k / 2); }
   G.Syn.apply(r); // 시너지 (화면에서는 전투가 시작될 때 statTick이 단다)

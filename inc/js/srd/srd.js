@@ -42,9 +42,11 @@
     F().hurt(x.f, x.rt, o, dmg(x, c, s, r.crit), r.crit ? 'crit' : src, c);
     return r;
   };
-  // 무기 공격 (추가 공격 횟수만큼): extra = 맞을 때마다 더하는 주사위 · then = 맞은 뒤
+  // 무기 한 대에 더하는 고정 피해 — 기본 공격(G.Dnd.rollK)과 같은 것: 잠깐 효과 · 마법 무기 +N · 마법 탄환 · 흉터 (2026-11-30: 스킬 피해에는 잠깐 효과만 들어가 마법 무기가 스킬을 안 올렸다)
+  const wpnB = c => DN.bsum(c, 'dmgB') + (c.merc ? G.Trinket.sum(c.merc, 'dmgB') + G.Story.scarSum(c.merc, 'dmgB') + (!DN.melee(c) && !DN.spellAtk(c) && G.Items.ammoOK?.(c.merc) ? G.Trinket.sum(c.merc, 'dmgR') : 0) : 0);
+  // 무기 공격 (추가 공격 횟수만큼): extra = 맞을 때마다 더하는 주사위 · then = 맞은 뒤. 맞히면 마법 무기의 맞을 때 효과(G.Trinket.onHit)도 붙는다
   const weaponAtk = (x, c, o, extra, then) => {
-    const w = DN.weapon(c), base = [w.n, w.d, w.b + DN.bsum(c, 'dmgB')]; let any = null;
+    const w = DN.weapon(c), base = [w.n, w.d, w.b + wpnB(c)]; let any = null;
     for (let i = 0; i < DN.attacks(c) && o.hp > 0; i++) {
       if (Math.hypot(o.x - c.x, o.y - c.y) > Math.max(G.Dnd.rng(c) || 0, 1.5) + 0.3) break; // 밀려나 닿지 않으면 남은 공격은 못 한다
       G.J.lunge('fantasy', c, o); // 공격 하나 = 휘두름 하나 (화면이 타마다 나눠 보인다 — js/app/boot.js SEQ)
@@ -53,6 +55,7 @@
       DN.dieMin = DN.melee(c) && F().sk(c, 'fs_gwf') && G.SRD.styleOn(c.merc, 'fs_gwf') ? 3 : 0; let d = dmg(x, c, base, r.crit) + DN.bdice(c, 'dmgD') * G0(x, c) /* 확대 1d4 (SRD) */; DN.dieMin = 0; if (extra) d += dmg(x, c, extra, r.crit);
       const sn = Math.max(0, DN.sneak(x.rt, c, o, r.adv) - (c.snMinus || 0)); if (sn) d += DN.dice(sn * (r.crit ? 2 : 1), 6) * G0(x, c); d += DN.frenzy(c) * G0(x, c);
       F().hurt(x.f, x.rt, o, d, r.crit ? 'crit' : 'hit', c);
+      if (o.hp > 0) G.Trinket.onHit(x.f, x.rt, c, o, G0(x, c), r.nat); // 추가 주사위 · 20의 효과 (2026-11-30)
       if (o.hp > 0) G.Skill.onHit(x.f, x.rt, c, o);
       if (then && o.hp > 0) then(r);
     }
@@ -267,7 +270,7 @@
   // 슬롯 한 레벨 위마다 늘어나는 양 (lvUp · 지속 효과의 e.slot과 같은 값. test/desc_rules.js가 대조한다)
   G.Skill.UP = { sp_animate_dead: '2마리', sr_cure: '2d8', sr_hword: '2d4', sr_mhw: '1d4', sr_fireball: '1d6', sr_smite: '1d8', sr_searing: '1d6', sr_gbolt: '1d6', sr_whisper: '1d6', sr_tw: '1d8', sr_shatter: '1d8', sr_vtouch: '1d6', sr_cone: '1d8', sr_chroma: '1d8', sr_lbolt: '1d6', sr_guard: '1d8', sr_moon: '1d10', sr_call: '1d10', sr_ice: '1d10', sr_mm: '1발', sr_sray: '1발', sr_sweapon: '1d8', sr_ensnare: '1d6', sr_rebuke: '1d10', sr_chain: '1번', sr_bless: '1명', sr_hold: '1명' };
   G.Skill.revivify = (f, rt, p) => { if (!p.merc || (f.gold || 0) < 300) return false; const c = rt.party.find(q => q !== p && q.merc && !q.dead && !q.dying && !DN.out(q) && G.Guild.picks(q.merc).includes('sr_revive') && G.Res.can(q.merc, 'sr_revive', { slot: 3 }) && Math.hypot(q.x - p.x, q.y - p.y) <= 12); if (!c) return false; G.Res.pay(c.merc, 'sr_revive', { slot: 3 }); f.gold -= 300; p.dying = null; p.dead = false; p.stable = false; p.hp = 1; G.fx(rt, { k: 'tile', key: 'fx_holy', x: p.x, y: p.y, t: 0.8 }); G.Turn.dm?.(rt, `${c.merc.name}의 소생 · ${p.merc.name} 돌아왔다`); (c.skLog = c.skLog || []).push('sr_revive'); return true; }; // 소생 (SRD): 1분 안에 죽은 동료, 체력 1
-  G.Skill.H = { wNear, wReach, AREA, isMon, isFoe, sculptOf, weaponAtk, roll, dmg, G0, near, pick, strong, alive, alive2, lowest, heal, strike, saveHit, cond, W, persist, R6, lvUp, tierS, ring, beam, push, pmod, nearest };
+  G.Skill.H = { wNear, wReach, AREA, isMon, isFoe, sculptOf, weaponAtk, wpnB, roll, dmg, G0, near, pick, strong, alive, alive2, lowest, heal, strike, saveHit, cond, W, persist, R6, lvUp, tierS, ring, beam, push, pmod, nearest };
   // 이어지는 효과: 시전자의 차례마다 한 번
   // 차례를 마칠 때 (SRD): 영혼 수호자 · 월광 안에서 차례를 끝낸 적은 내성 — 실패하면 피해, 성공하면 절반
   G.Skill.endTurn = (f, rt, o) => {
