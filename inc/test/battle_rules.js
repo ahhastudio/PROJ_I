@@ -7,21 +7,28 @@
 //   이 시험은 체력 배율을 켜고 돈다 (G.Dive.TUNE.RT — _battle.js boot)
 const { boot, world, spawn, run, room } = require('./_battle.js');
 let ok = 0, bad = 0; const t = (name, v, extra = '') => { if (v) ok++; else { bad++; console.log('  실패:', name, extra); } };
+const HUMAN0 = { sp: 'human' };
 const GOB3 = [['고블린 전사', 14, 5], ['고블린 전사', 14, 7], ['고블린 전사', 14, 9]];
 const near = (a, b, e) => Math.abs(a - b) <= e + 1e-9;
-// 한 칸에 두 몸이 있나 (살아 있는 몸끼리)
-const overlap = r => { const s = new Set(); for (const e of r.party.filter(p => !p.dead).concat(r.mons.filter(o => o.hp > 0))) { const k = e.x + ',' + e.y; if (s.has(k) || e.x !== Math.round(e.x) || e.y !== Math.round(e.y)) return true; s.add(k); } return false; };
+// 몸끼리 겹쳤나 (4단계 자유 좌표 — 서 있는 영웅 · 몬스터 · 소환수의 가운데 거리가 반지름 합보다 가깝다. 삼켜진 몸 · 에테르로 빠진 몸은 빼고)
+const RAD = boot(1).G.Battle.RAD, mid = e => { const c = ((e.cells || 1) - 1) % 2 / 2; return [e.x + c, e.y + c]; };
+const live = r => r.party.filter(p => !p.dead).concat(r.mons.filter(o => o.hp > 0), (r.sums || []).filter(s => s.hp > 0)).filter(e => !e.swallowBy && !e.ethereal);
+const overlap = r => { const L = live(r); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const [ax, ay] = mid(L[i]), [bx, by] = mid(L[j]); if (Math.hypot(ax - bx, ay - by) < RAD * ((L[i].cells || 1) + (L[j].cells || 1)) - 1e-6) return true; } return false; };
+// 칸 사이(실수 좌표)에 선 몸이 있나 · 모두 칸 위에 한 몸씩인가 (전투 끝)
+const between = r => live(r).some(e => e.x !== Math.round(e.x) || e.y !== Math.round(e.y));
+const onCells = r => { const s = new Set(); for (const e of r.party.filter(p => !p.dead).concat((r.sums || []).filter(q => q.hp > 0))) { const k = e.x + ',' + e.y; if (s.has(k) || e.x !== Math.round(e.x) || e.y !== Math.round(e.y)) return false; s.add(k); } return true; };
 
 // 고블린 전사 셋 대 5레벨 파이터 · 클레릭
-const fight = seed => { const B = boot(seed), { f, r } = world(B); spawn(B, r, GOB3); const c0 = B.G.Res.clock; let lap = false; const o = run(B, f, r, { each: r => { lap = lap || overlap(r); } }); return { B, f, r, o, lap, clock: B.G.Res.clock - c0, hp: r.party.map(p => p.hp).join() + '|' + r.mons.map(m => m.hp).join() }; };
+const fight = seed => { const B = boot(seed), { f, r } = world(B); spawn(B, r, GOB3); const c0 = B.G.Res.clock; let lap = false, mid = false; const o = run(B, f, r, { each: r => { lap = lap || overlap(r); mid = mid || (!!r.bt && between(r)); } }); return { B, f, r, o, lap, mid, clock: B.G.Res.clock - c0, hp: r.party.map(p => p.hp).join() + '|' + r.mons.map(m => m.hp).join() }; };
 { const a = fight(7), b = fight(7), c = fight(8), ks = new Set(a.o.ev.map(e => e.k));
   t('고블린 전사 셋 대 5레벨 파이터 · 클레릭: 이기고 끝난다', a.o.win && !a.o.timeout && a.r.mons.every(m => m.hp <= 0), [a.o.win, a.o.t, a.o.timeout]);
   t('끝난 뒤 rt.turn · rt.bt는 null', a.r.turn === null && a.r.bt === null);
   t('같은 씨앗이면 걸린 시간 · 남은 체력이 글자 그대로 같다', String(a.o.t) === String(b.o.t) && a.hp === b.hp && a.o.ev.length === b.o.ev.length, [a.o.t, b.o.t, a.hp, b.hp]);
   t('씨앗이 다르면 다른 전투', String(a.o.t) !== String(c.o.t) || a.hp !== c.hp, [a.o.t, c.o.t]);
-  t('매 틱 한 칸에 두 몸이 없다 · 모두 정수 칸', !a.lap && !c.lap);
+  t('매 틱 몸이 겹치지 않는다 · 전투 중에는 칸 사이(실수 좌표)에 선다', !a.lap && !c.lap && a.mid && c.mid);
+  t('전투가 끝나면 모두 칸 위로 돌아온다 (한 칸에 한 몸)', onCells(a.r) && onCells(c.r), a.r.party.map(p => [p.x, p.y]).join(' '));
   t('쿨타임 시계(G.Res.clock)가 t / 6만큼 늘었다', near(a.clock, a.o.t / 6, 1e-6), [a.clock, a.o.t / 6]);
-  t('사건: fight · step · swing · hit · cast · fightEnd', ['fight', 'step', 'swing', 'hit', 'cast', 'fightEnd'].every(k => ks.has(k)), [...ks].join());
+  t('사건: fight · move · halt · swing · hit · cast · fightEnd', ['fight', 'move', 'halt', 'swing', 'hit', 'cast', 'fightEnd'].every(k => ks.has(k)), [...ks].join());
   t('사건에는 숫자 · id만 (몸 객체가 실리지 않는다)', a.o.ev.every(e => Object.values(e).every(v => v === null || typeof v !== 'object')));
   { const sw = a.o.ev.filter(e => e.k === 'swing').length, hit = a.o.ev.filter(e => e.k === 'hit').length; t('모은 휘두름은 판정되거나 취소된다 (hit ≤ swing)', hit > 0 && hit <= sw, [sw, hit]); } }
 
@@ -30,10 +37,10 @@ const fight = seed => { const B = boot(seed), { f, r } = world(B); spawn(B, r, G
   const o = run(B, f, r, { each: r => { lap = lap || overlap(r); } });
   t('다섯 대 여섯: 끝나고 · 겹치지 않는다', !o.timeout && !lap, [o.win, o.t, o.timeout, lap]); }
 
-// 옛 규칙이 몸을 칸 밖으로 옮겨도(몽크의 바람의 발걸음 sr_wind — 적 곁 0.8칸으로 붙는다) 그 틱 안에 다시 칸 위에 선다
+// 옛 규칙이 몸을 옮겨도(몽크의 바람의 발걸음 sr_wind — 적 곁 0.8칸으로 붙는다) 그 틱 안에 겹침이 풀린다
 { const B = boot(1), { f, r } = world(B, [['monk', 5, null, 'monk'], ['cleric', 5]]); spawn(B, r, GOB3.concat([['홉고블린', 16, 6], ['홉고블린', 16, 8]])); let lap = false;
   const o = run(B, f, r, { each: r => { lap = lap || overlap(r); } });
-  t('칸 밖으로 옮기는 기술을 써도 모두 정수 칸', o.ev.some(e => e.k === 'cast' && e.sk === 'sr_wind') && !lap && !o.timeout, [lap, o.ev.filter(e => e.k === 'cast').map(e => e.sk).join()]); }
+  t('몸을 옮기는 기술을 써도 겹치지 않는다', o.ev.some(e => e.k === 'cast' && e.sk === 'sr_wind') && !lap && !o.timeout, [lap, o.ev.filter(e => e.k === 'cast').map(e => e.sk).join()]); }
 
 // 휘두름 주기: 체력 1만짜리 (잠든) 허수아비 곁에서 30초 (스킬 없이). 5레벨 파이터 = 추가 공격 2 → 주기 6 / (3 × 2 × 공격 속도) — 롱소드(공격 속도 1)면 1초. w = 든 무기
 const dummy = (buff, at = 7, w = 'longsword') => { const B = boot(11), G = B.G, { f, r } = world(B, [['dragoon', 5, { sp: 'human' }]]), [m] = spawn(B, r, [['고블린 전사', at, 7]]), p = r.party[0]; Object.assign(G.SRD.eq(p.merc), { w, shield: false, w2: null }); m.hp = m.max = 10000; m.stop = 1e9; G.Guild.active = () => []; if (buff) G.Dnd.buff(p, 'test', 1e9, buff); return { B, G, f, r, m, p }; };
@@ -54,11 +61,30 @@ const dummy = (buff, at = 7, w = 'longsword') => { const B = boot(11), G = B.G, 
 { const n = w => { const { B, f, r, p } = dummy(null, 7, w); return run(B, f, r, { maxT: 30 }).ev.filter(e => e.k === 'swing' && e.id === p.bid).length; }, T = boot(1).G.Battle.TUNE, a = n('shortsword'), b = n('greatsword');
   t('30초 휘두름: 쇼트소드 30 × W_LIGHT · 그레이트소드 30 × W_HEAVY (± 1)', Math.abs(a - 30 * T.W_LIGHT) <= 1 && Math.abs(b - 30 * T.W_HEAVY) <= 1 && a > b, [a, b]); }
 
-// 걷는 빠르기: 이동력 6칸 = 초당 2칸. 여섯 걸음 떨어진 (잠든) 허수아비에 3.0초 ± 1틱에 붙는다
-{ const { B, G, f, r, m, p } = dummy(null, 13), dt = G.Battle.TUNE.TICK; let at = null, lap = false;
-  const o = run(B, f, r, { maxT: 6, each: (r, got) => { lap = lap || overlap(r); if (at == null && got.some(e => e.k === 'swing' && e.id === p.bid)) at = r.bt.t - dt; } }), st = o.ev.filter(e => e.k === 'step' && e.id === p.bid);
-  t('이동력 6 · 여섯 걸음 · 걸음마다 0.5초', G.Battle.moveOf(p) === 6 && st.length === 6 && st.every(e => near(e.dur, 0.5, 1e-9) && Math.hypot(e.x1 - e.x0, e.y1 - e.y0) < 1.5), [G.Battle.moveOf(p), st.length]);
-  t('6칸 밖에서 3.0초 ± 1틱에 붙어 휘두른다', at != null && near(at, 3, dt) && Math.hypot(p.x - m.x, p.y - m.y) < 1.5 && !lap, at); }
+// 걷는 빠르기 (4단계 자유 좌표): 이동력 6칸 = 초당 2칸, 틱마다 그만큼 — 칸 사이(실수)를 지난다. 7칸 떨어진 (잠든) 허수아비에 사거리 1.5칸이 되는 순간 선다: (7 − 1.5) ÷ 2 = 2.75초 ± 1틱에 휘두른다
+//   사거리 판정은 실수 거리 — 선 자리는 허수아비에서 1.5칸 안이고 한 틱 걸음(0.1칸)보다 더 들어가지 않는다
+{ const { B, G, f, r, m, p } = dummy(null, 13), dt = G.Battle.TUNE.TICK, xs = []; let at = null, lap = false, d = null;
+  const o = run(B, f, r, { maxT: 6, each: (r, got) => { lap = lap || overlap(r); if (at == null) xs.push(p.x); if (at == null && got.some(e => e.k === 'swing' && e.id === p.bid)) { at = r.bt.t - dt; d = Math.hypot(p.x - m.x, p.y - m.y); } } }), mv = o.ev.filter(e => e.k === 'move' && e.id === p.bid), hl = o.ev.filter(e => e.k === 'halt' && e.id === p.bid);
+  t('이동력 6 · 초당 2칸 · 틱마다 0.1칸씩 칸 사이를 지난다 · move 사건의 빠르기', G.Battle.moveOf(p) === 6 && mv.length >= 5 && mv.every(e => near(e.v, 2, 1e-9)) && xs.some(x => Math.abs(x - Math.round(x)) > 0.2) && xs.every((x, i) => !i || near(x - xs[i - 1], 0.1, 1e-6) || x === xs[i - 1]), [G.Battle.moveOf(p), mv.length, xs.slice(0, 6).join()]);
+  t('7칸 밖에서 2.75초 ± 1틱에 사거리 1.5칸 안(1.4칸 밖)에 서서 휘두른다 · halt 사건', at != null && near(at, 2.75, dt) && d <= 1.5 + 1e-9 && d > 1.4 - 1e-9 && hl.length === 1 && near(hl[0].dur, at, 2 * dt) && !lap, [at, d, hl.length && hl[0].dur]); }
+
+// ── 4단계: 자유 좌표 · 몸끼리 막기 ──
+// 방에 벽을 세운다: walls = [[x, y], …] (칸 길 찾기의 거리 지도 캐시도 비운다)
+const wall = (r, walls) => { for (const [x, y] of walls) r.map.c[y * r.map.w + x] = '#'; r.map.ver++; r.map.dist = {}; };
+const col = (x, open) => Array.from({ length: 10 }, (_, i) => [x, 2 + i]).filter(([, y]) => !open.includes(y));
+// 한 칸 너비의 틈 (x = 10, y = 7): 근접 넷이 줄지어 빠져나가 건너편의 (잠든) 적에게 모두 닿는다 · 깨어 있는 적과 틈에서 맞붙어도 끝난다 — 어느 틱에도 겹치지 않는다
+for (const awake of [false, true]) {
+  const B = boot(4), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN0], ['barbarian', 5, HUMAN0], ['rogue', 5, HUMAN0], ['paladin', 5, HUMAN0]]); wall(r, col(10, [7]));
+  const ms = spawn(B, r, awake ? [['고블린 전사', 14, 5], ['홉고블린', 14, 7], ['고블린 전사', 14, 9]] : [['고블린 전사', 14, 6], ['고블린 전사', 14, 8]]); if (!awake) for (const m of ms) { m.hp = m.max = 300; m.stop = 1e9; }
+  let lap = false; const o = run(B, f, r, { maxT: 120, each: r => { lap = lap || overlap(r); } }), sw = new Set(o.ev.filter(e => e.k === 'swing').map(e => e.id));
+  t(`한 칸 틈 (${awake ? '깨어 있는 적과 맞붙는다' : '잠든 적'}): 시간 안에 끝난다 · 겹치지 않는다${awake ? '' : ' · 넷이 모두 건너가 휘두른다'}`, !o.timeout && o.win && !lap && (awake || r.party.every(p => sw.has(p.bid) && p.x > 10)), [o.t, o.timeout, lap, r.party.map(p => sw.has(p.bid) + '@' + p.x + ',' + p.y).join(' ')]); }
+// 전열이 길을 막는다: 두 칸 너비의 길(y = 6 · 7)을 근접 둘이 막고 서면 후열(위저드)을 노리는 근접 적이 후열에 닿지 못하고 막아선 전열을 친다 (셋 다 제자리에 묶어 둔다)
+{ const B = boot(6), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN0], ['dragoon', 5, HUMAN0], ['mage', 5, HUMAN0]]), [a, b, c] = r.party; wall(r, [9, 10, 11].flatMap(x => col(x, [6, 7])));
+  a.x = 10; a.y = 6; b.x = 10; b.y = 7; c.x = 5; c.y = 7; for (const p of r.party) p.hp = p.max = 1e6; const ms = spawn(B, r, [['고블린 전사', 15, 5], ['고블린 전사', 15, 7], ['고블린 전사', 15, 9]]); for (const m of ms) m.hp = m.max = 1e6;
+  const h0 = G.Dnd.held; G.Dnd.held = e => r.party.includes(e) || h0(e); G.Foe.target = () => c;
+  const mel = ms.filter(m => G.Foe.reach(m) <= 1.5); let lap = false, gap = 99; // 근접 적만 본다 (고블린 전사 가운데 투척병은 멀리서 던진다)
+  const o = run(B, f, r, { maxT: 20, each: r => { lap = lap || overlap(r); for (const m of mel) gap = Math.min(gap, Math.hypot(m.x - c.x, m.y - c.y)); } }), hit = o.ev.filter(e => e.k === 'hit' && mel.some(m => m.bid === e.id));
+  t('전열이 길을 막으면 근접 적이 후열에 닿지 못하고 · 막아선 전열을 친다 · 겹치지 않는다', mel.length >= 2 && gap > 3 && hit.length >= 5 && hit.every(e => e.tg === a.bid || e.tg === b.bid) && !lap, [mel.length, gap, hit.length, lap]); }
 
 // 한 전투의 적은 한 번에 (2026-11-30): 무리 보충이 없다 — 선 적이 다 쓰러지면 끝난다. 보충 고리(옛 G.Battle.refill)를 걸어 두어도 부르지 않고 wave 사건도 없다
 { const B = boot(5), G = B.G, { f, r } = world(B); spawn(B, r, GOB3); let asked = 0; G.Battle.refill = () => { asked++; spawn(B, r, GOB3); return true; };
@@ -73,7 +99,7 @@ const tAt = r => Math.round((r.bt.t - 0.05) * 100) / 100; // 그 틱이 시작�
 // 기회 공격: 곁에 붙어 있던 원거리 적 둘이 같은 틱에 물러난다 — 파이터는 하나만 치고, 그 뒤로도 ROUND에 한 번. 크기는 쪼개지 않은 SRD 공격 하나 (평균 그대로)
 { const { B, G, f, r, p, R } = duel(21, ['dragoon', 5, { sp: 'human' }], [['산적', 7, 6, { role: 'artillery' }], ['산적', 7, 8, { role: 'artillery' }]], { tough: true }), size = [], at = [];
   const h0 = G.Fantasy.hurt; G.Fantasy.hurt = function (f, rt, m, d, src) { const q = G.Turn.rec && G.Turn.rec[G.Turn.rec.length - 1]; if (G.Turn.oa && q && q.hit) size.push(d); return h0.apply(this, arguments); }; // 맞힌 것만 (빗나가도 들어가는 「스침」은 뺀다)
-  let left0 = 0; run(B, f, r, { maxT: 40, each: (r, got) => { for (const e of got) { if (e.k === 'hit' && e.oa && e.id === p.bid) at.push(tAt(r)); if (e.k === 'step' && e.id !== p.bid && tAt(r) < 0.1) left0++; } } });
+  let left0 = 0; run(B, f, r, { maxT: 40, each: (r, got) => { for (const e of got) { if (e.k === 'hit' && e.oa && e.id === p.bid) at.push(tAt(r)); if (e.k === 'move' && e.id !== p.bid && tAt(r) < 0.1) left0++; } } });
   t('기회 공격: 둘이 함께 곁을 떠나도 한 번 · 같은 유닛에게서 6초 안에 두 번 안 나온다', left0 === 2 && at.length >= 3 && at[0] < 0.1 && at.every((v, i) => !i || v - at[i - 1] >= R - 1e-6), at.join());
   t('기회 공격의 크기는 쪼개지 않은 한 방', size.length >= 2 && size.every(d => near(d, G.Fantasy.allyAtk(f, p), 1e-9)), size.join()); }
 
@@ -115,9 +141,9 @@ const tAt = r => Math.round((r.bt.t - 0.05) * 100) / 100; // 그 틱이 시작�
 
 // 소환수: 걸어가 휘두르고(쪼개지 않은 공격 하나) 표적도 된다 · 누구와도 한 칸에 겹치지 않는다
 { const B = boot(6), G = B.G, { f, r } = world(B, [['archer', 5], ['dragoon', 5]]), ms = spawn(B, r, [['오우거', 12, 7], ['오우거', 12, 5]]); for (const m of ms) m.hp = m.max = 400; let w = null, lap = false;
-  const o = run(B, f, r, { maxT: 60, each: r => { if (!w) w = G.Lines.wolf(f, r, r.party[0], 100); const s = new Set(); for (const e of r.party.filter(p => !p.dead).concat(r.mons.filter(m => m.hp > 0), G.Sum.alive(r))) { const k = e.x + ',' + e.y; if (s.has(k)) lap = true; s.add(k); } } });
+  const o = run(B, f, r, { maxT: 60, each: r => { if (!w) w = G.Lines.wolf(f, r, r.party[0], 100); else lap = lap || overlap(r); } }); // 늑대는 부른 틱에 겹쳐 서도 된다 — 다음 틱의 겹침 풀기부터 본다
   const mine = o.ev.filter(e => e.id === w.bid), n = k => mine.filter(e => e.k === k).length;
-  t('소환수가 걸어가 휘두른다 · 겹치지 않는다', n('step') > 0 && n('swing') > 0 && n('hit') > 0 && n('hit') <= n('swing') && !lap && !o.timeout, [n('step'), n('swing'), n('hit'), lap]); }
+  t('소환수가 걸어가 휘두른다 · 겹치지 않는다', n('move') > 0 && n('swing') > 0 && n('hit') > 0 && n('hit') <= n('swing') && !lap && !o.timeout, [n('move'), n('swing'), n('hit'), lap]); }
 
 // 몬스터 특수 행동: 숨결을 쓴 맥박 뒤에는 평타가 ACT_GAP만큼 쉰다 (주기는 1초)
 { const { B, G, f, r, p, m } = duel(9, ['dragoon', 5, { sp: 'human' }], [['붉은 새끼 용', 7, 7]], { tough: true }), sw = []; let at = null;
@@ -127,7 +153,7 @@ const tAt = r => Math.round((r.bt.t - 0.05) * 100) / 100; // 그 틱이 시작�
 
 // 거리 유지: 붙는 근접 적을 피해 자리를 옮기되(ROUND에 한 번, 길을 정해 끝까지) 같은 두 칸 사이를 오가지 않고, 그사이에도 쏜다
 { const { B, G, f, r, p } = duel(3, ['archer', 5, { sp: 'human' }], [['오우거', 8, 7]], { tough: true });
-  const o = run(B, f, r, { maxT: 30 }), c = o.ev.filter(e => e.k === 'step' && e.id === p.bid).map(e => e.x1 + ',' + e.y1), sw = o.ev.filter(e => e.k === 'swing' && e.id === p.bid).length;
+  const o = run(B, f, r, { maxT: 30 }), c = o.ev.filter(e => e.k === 'move' && e.id === p.bid).map(e => e.tx + ',' + e.ty), sw = o.ev.filter(e => e.k === 'swing' && e.id === p.bid).length;
   t('원거리 영웅이 30초 동안 같은 두 칸 사이를 오가지 않는다 · 쏠 시간이 남는다', G.Tactics.of(p).pos === 'kite' && c.length >= 4 && !c.some((v, i) => i >= 2 && v === c[i - 2]) && sw >= 20, [c.length, sw, c.join(' ')]); }
 
 // ── 3단계 (2026-11-30): 쓰러짐 · 사망 내성 · 일으킴 · 죽음 · 전멸 · 전투 뒤처리 ──

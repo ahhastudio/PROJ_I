@@ -33,7 +33,7 @@ for (let i = 0, tapped = false; i < N; i++) {
   const o = run(B, f, r, { maxT: MAX_T, each: r => { r.party.forEach((p, k) => { const a = Math.max(0, hp.get(p)), b = endHp ? endHp.get(p) : Math.max(0, p.hp); if (b > a) S.heal += b - a; else { S.took += a - b; S.hurt[k] += a - b; } hp.set(p, p.hp); }); } });
   if (o.timeout) S.out++; else if (o.win) S.win++;
   S.t.push(o.t); S.dealt += dealt; for (const e of o.ev) { if (e.k === 'down') S.downs++; else if (e.k === 'up') S.ups++; else if (e.k === 'dead') S.died++; } S.dead += r.party.filter(p => p.dead).length;
-  r.party.forEach((p, k) => { const mine = o.ev.filter(e => e.id === p.bid), sw = mine.filter(e => e.k === 'swing').length; S.sw[k] += sw; S.walk[k] += mine.reduce((a, e) => a + (e.k === 'step' ? e.dur : 0), 0); S.void[k] += sw - mine.filter(e => e.k === 'hit' && !e.oa).length; });
+  r.party.forEach((p, k) => { const mine = o.ev.filter(e => e.id === p.bid), sw = mine.filter(e => e.k === 'swing').length; S.sw[k] += sw; S.walk[k] += mine.reduce((a, e) => a + (e.k === 'halt' ? e.dur : 0), 0); S.void[k] += sw - mine.filter(e => e.k === 'hit' && !e.oa).length; });
   for (const e of o.ev) if (e.k === 'hit' && e.oa) S.oa[typeof e.id === 'number' ? 0 : 1]++;
   for (const e of o.ev) { if (e.k === 'cast') S.cast++; else if (e.k === 'hit' && typeof e.id === 'number' && typeof e.tg !== 'number') S.basic += e.dmg; }
   { const max = r.party.reduce((a, p) => a + p.max, 0), after = r.party.reduce((a, p) => a + (p.dead ? 0 : Math.max(0, p.hp)), 0), now = endHp ? r.party.reduce((a, p) => a + endHp.get(p), 0) : after; S.lost += 1 - now / max; S.rest += (after - now) / max; }

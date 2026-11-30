@@ -8,7 +8,12 @@
 //   · 반응 — 깃발식 반응(방어막 · 쳐내기 · 직감 회피 · 받아넘기기 …)은 ROUND / S마다 되찾는다 (휘두름 하나를 막으니 창도 1/S). 기회 공격은 유닛마다 제 쿨타임 ROUND, 쪼개지 않은 한 방. 준비 행동은 없다
 //   · 선제권 — 첫 휘두름 · 첫 스킬 · 첫 맥박의 지연 (굴림이 높을수록 이르다). 기습당한 쪽은 ROUND / 2 더 늦고 그동안 반응이 없다
 //   · 맥박 (유닛마다 ROUND에 한 번) — 차례 시작 · 끝 효과: 지속 피해 · 오라 · 다시 내성 · 재생 · 재충전 · 몬스터 특수 행동(쓰면 평타가 쉰다) · 날렵한 도주. 전설 행동은 전투 전체의 시계로 ROUND / 횟수마다
-//   · 이동 — 다가가기는 걸음마다 길을 다시 묻고, 닿는 채로 자리를 옮기는 것(거리 벌리기 · 따라붙기)은 ROUND에 한 번 길을 정해 끝까지 걷는다 (걸음마다 다시 판단하면 두 칸 사이를 오간다)
+//   · 이동 (4단계 — 자유 좌표): 몸의 위치는 실수다. 틱마다 이동 속도(이동력 × WALK_K칸 / ROUND)로 「지나갈 점」을 향해 걷는다 — 칸에서 칸으로 뛰는 걸음은 없다.
+//     지나갈 점은 옛 칸 길 찾기(G.Tactics)가 준 칸의 가운데. 다가가기는 점 하나마다(= 칸 하나) 길을 다시 묻고, 걷다가 표적이 사거리에 들면 그 자리에 선다.
+//     닿는 채로 자리를 옮기는 것(거리 벌리기 · 따라붙기)은 ROUND에 한 번 길을 정해 끝까지 걷는다 (걸음마다 다시 판단하면 두 칸 사이를 오간다)
+//     몸마다 반지름(RAD × SRD 크기의 칸 수)이 있고 누구도 서로 겹쳐 지나가지 못한다 — 적도 아군도 비켜 돈다 (전열이 길을 막아 후열을 지킨다).
+//     막히면: 걷는 방향을 좌우로 틀어 본다 → 같은 편이 서 있기만 하면 옆으로 비켜 준다 → STUCK초 동안 나아가지 못하면 몸을 장애물로 친 칸 길 찾기(around)로 BLK초 동안 돌아간다 → 그래도 길이 없으면 닿는 적을 친다.
+//     벽 · 방 모양 · 바닥 효과 · 시야 · 전투 전 배치 · 옛 규칙의 칸 읽기는 반올림한 칸 그대로. 전투가 끝나면 몸을 칸 위로 되돌린다 (반올림 · 겹치면 빈 칸 — 탐험은 칸으로 이어진다)
 //   · 쓰러짐 (3단계) — 체력 0이면 눕는다 (묻기 · 후퇴 없음). 누운 영웅은 맥박만 돈다: 맥박마다 사망 내성 하나 (셋 실패 = 죽음 · 셋 성공 = 안정 · 20 = 체력 1로 일어난다).
 //     칸에 치유 스킬을 든 영웅은 그 스킬로 일으킨다 (사거리 · 쿨타임 · 회복량 그대로 — 서 있는 다친 동료보다 먼저). 그 밖의 동료는 제 맥박에 숨을 붙인다 (지혜 판정) · 곁에서는 물약 — 일어난 영웅은 멈췄던 시계 그대로 다시 유닛으로 돈다. 전원이 누우면 진다
 //   · 쌍수 — 보조 손 공격(추가 행동)은 기본 공격에 섞는다: 주 무기 n타 + 보조 손 1타가 한 바퀴, 주기는 n + 1타로 잰다 (경량 무기의 속도 배율은 받지 않는다 — 보조 손 한 타가 그 몫)
@@ -17,8 +22,9 @@
 // 상태: rt.bt = { t 흐른 초 · n 틱 수 · acc 덜 돌린 몫 · round · no0 · first · downs · seq · leg 다음 전설 행동까지 · ids: [id …] · u: { id: 유닛 시계 } } — 새로 두는 것은 숫자 · id뿐이다.
 //   몸(rt.party · rt.mons · rt.sums)은 옛 객체 그대로 (id = 몸의 bid: 영웅은 merc.uid, 그 밖은 'm' + 번호). 그래서 전투 중 저장은 아직 안 된다.
 //   u = { atk 다음 휘두름까지 · sk 다음 스킬까지 · pulse 다음 맥박까지 · react 반응을 되찾을 때까지 · oa 기회 공격 쿨타임 · mv 자리 옮기기를 다시 볼 때까지 · lock 굳음(걸음 · 모으기 · 시전)
-//         wind 모으는 중인 표적 id · tg 지금 표적 id · n 휘두름 수 · path 정해 둔 길 [[x, y] …] · safe 그 길이 기회 공격을 안 부르나 · from 걷는 중이면 떠난 칸 [x, y]
-//         steps 이어 걸은 걸음 수 · rush 돌진(e.walked)이 남은 휘두름 수 · swap 이번 연속 공격의 첫 공격을 삼키기로 바꿨나 · shy 칠 것이 없어 몸을 사리나 · down 누워 있나 (일어나면 up 사건) }
+//         wind 모으는 중인 표적 id · tg 지금 표적 id · n 휘두름 수 · path 걷는 중인 지나갈 점 [[x, y] …] · safe 그 길이 기회 공격을 안 부르나 · go 다가가는 길인가 (표적이 닿으면 선다)
+//         stk 나아가지 못한 초 · blk 이때까지 몸을 피하는 길 찾기(around) · side 비켜 돌 때 먼저 트는 쪽 ±1 · wt 마지막으로 걸은 틱 · w0 걷기 시작한 시각 (서 있으면 null)
+//         steps 이어 걸은 거리 (칸) · rush 돌진(e.walked)이 남은 휘두름 수 · swap 이번 연속 공격의 첫 공격을 삼키기로 바꿨나 · shy 칠 것이 없어 몸을 사리나 · down 누워 있나 (일어나면 up 사건) }
 //   몸에 적는 깃발 (옛 규칙이 읽는다): e.reacted 반응을 썼다 · e.walked 돌진한 걸음 수 · e.longNow 긴 사거리로 쏘는 중 · e.acted 이 전투에서 한 번이라도 행동했다 (암살 — js/rules/lines.js)
 // 옛 엔진과 닿는 곳:
 //   · rt.turn — 전투 동안 호환 모양 { map, round, cur, order, i, first, low, downs }을 채워 둔다 (옛 규칙이 「전투 중인가 · 몇 라운드인가 · 지금 누구 몫인가」를 여기서 읽는다). 끝나면 null
@@ -27,8 +33,9 @@
 //   · G.Dnd.onHit · G.Res.concHit · G.Fantasy.hurt · react · G.Foe.thorn — 쪼갠 휘두름의 결정타 규칙 / 보조 손 공격 스킬(fs_twf)은 이 루프에서 스킬로 쓰지 않는다 (감싼 것은 맨 아래)
 //   · 원정의 죽음 규칙(부상 · 후퇴 · 내보내기 · 승계 없음 — 몸은 파티에 남는다 · 전투 끝에 누워 있으면 죽은 몸)은 js/game/dive.js hook()이 옛 함수를 감싸 정한다. 이 루프는 그 위에서 돈다
 //   · legacy/turn.js의 순수 함수(표적 · 사거리 · 이동력 · 선제권 · 몬스터 한 타 · 기회 공격)와 fantasy.js allyAttack0의 한 타 몫은 옮겨 왔다 — 턴 엔진을 걷어낼 때 원본이 사라진다
-// 화면에는 G.Feed 사건으로 알린다 (숫자 · id만): fight{on, first} · fightEnd{win, t} · step{id, x0, y0, x1, y1, dur} · swing{id, tg, wind, ranged} · hit{id, tg, nat, hit, crit, dmg, kill, oa} · cast{id, sk, lock} · down{id, by} · up{id} · dead{id}
-//   규칙이 가진 시간(걸음 · 모으기 · 시전)은 사건에 초로 실린다. 규칙은 화면을 기다리지 않는다. hit의 oa = 기회 공격 (모으기 없이 바로 나온다)
+// 화면에는 G.Feed 사건으로 알린다 (숫자 · id만): fight{on, first} · fightEnd{win, t} · move{id, x, y, tx, ty, v} · halt{id, x, y, dur} · swing{id, tg, wind, ranged} · hit{id, tg, nat, hit, crit, dmg, kill, oa} · cast{id, sk, lock} · down{id, by} · up{id} · dead{id}
+//   move = 지나갈 점 (tx, ty)를 향해 걷기 시작했다 (지금 자리 x, y · 빠르기 v칸/초 — 점이 바뀔 때마다) · halt = 섰다 (dur = 걸은 초). 비켜 돌 때는 점을 벗어나 걸으므로 그리는 쪽은 틱마다 몸(e.x · e.y)을 읽어도 된다
+//   규칙이 가진 시간(모으기 · 시전)은 사건에 초로 실린다. 규칙은 화면을 기다리지 않는다. hit의 oa = 기회 공격 (모으기 없이 바로 나온다)
 G.Battle = (() => {
   const GR = G.Grid, F = G.Fantasy, DN = G.Dnd, FO = G.Foe, TA = G.Tactics;
   // 손잡이 (초): ROUND = SRD 한 라운드 (쿨타임 · 지속 · 맥박의 단위) · S = SRD 공격 한 번을 휘두름 몇으로 쪼개나 (휘두름당 피해 1/S) · ATK_MIN = 주기의 바닥 · WIND = 모으기 (끝에 판정)
@@ -37,6 +44,8 @@ G.Battle = (() => {
   //   W_LIGHT · W_HEAVY · W_LOAD = 무기별 공격 속도의 배율 (경량 · 중량이나 양손 · 장전 — 아래 wSpd가 SRD 무기 속성에서 유도한다)
   //   K = 양쪽 체력의 배율 (전투 길이 — 원정이 실시간으로 돌 때만 걸린다: 아래 B.K) · K_BOSS = 우두머리 체력에 한 번 더 곱하는 값
   const TUNE = { TICK: 0.05, ROUND: 6, S: 3, K: 4, K_BOSS: 1.5, ATK_MIN: 0.4, WIND: 0.3, WALK_K: 2, CAST: 0.6, SK_GAP: 6, SK_RETRY: 1, IDLE: 0.25, ACT_GAP: 3, W_LIGHT: 1.2, W_HEAVY: 0.85, W_LOAD: 0.85 };
+  // RAD = 몸의 반지름 (칸 — 중형 1칸 몸이 0.45, 큰 몸은 차지하던 칸 수만큼) · TURN = 막혔을 때 틀어 보는 각 (라디안) · ARRIVE = 지나갈 점에 닿았다고 보는 거리 · STUCK · BLK = 위 이동 참고 · LAND = 모으는 사이 벗어난 표적을 그래도 맞히는 덤 거리
+  const RAD = 0.45, TURN = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8], ARRIVE = 0.05, STUCK = 0.5, BLK = 2, LAND = 1;
   const EPS = 1e-6, MELEE_R = 1.5, FAR = 99, OLD_R = 6, INIT_TOP = 25; // OLD_R: 몬스터 기절 · 정지와 이어지는 효과(G.Skill.persist)는 6 = 한 라운드 (버프 · 상태는 G.Res_ROUND 10 = 한 라운드 — 단위가 둘이다) · INIT_TOP: 선제권 합이 이만큼이면 지연 0
   let RNG = Math.random; // 이 루프가 직접 굴리는 것(쪼갠 피해의 소수) — begin이 받는다. 옛 규칙의 주사위는 그쪽 난수(Math.random) 그대로
   const BODY = new Map(); // id → 몸 (상태가 아니라 찾아보기 — 전투마다 새로)
@@ -70,22 +79,62 @@ G.Battle = (() => {
   const moveBase = e => (e.kind === 'mon' ? FO.move(e) : Math.round((e.merc ? srdMove(e.merc) : 6) * (1 + (e.merc ? G.Guild.sum(e.merc, 'move') : 0) + DN.bsum(e, 'moveK')))); // 빠른 이동 · 이동 장비 · 시너지도 칸으로
   const moveOf = e => (DN.held(e) || (DN.bon(e, 'daze') && G.RT.fantasy?.party?.some(p => !p.dead && Math.hypot(p.x - e.x, p.y - e.y) <= FO.reach(e))) ? 0 : e.stood ? Math.floor(moveBase(e) / 2) : moveBase(e)); // 붙잡힘 · 속박 0, 일어선 뒤 다음 맥박까지 절반 (질주는 없다 — 걷는 빠르기가 이미 WALK_K배)
   const canHit = (m, e, x, y, tg) => DN.gap({ x, y, cells: e.cells }, tg) <= reach(e, tg) && F.sees(m, { x, y }, tg); // 사거리 안 + 시야
-  // 모으기가 끝날 때 표적이 닿나: 지금 자리로 재고, 표적이 막 걸음을 뗀 참이면 떠난 칸으로도 잰다 (논리 위치는 걸음을 떼는 순간 옮겨 가지만 몸은 아직 그 칸을 벗어나는 중이다).
-  //   휘두름은 닿을 때만 시작하므로, 떠난 칸이 닿는 자리였다면 그 걸음은 모으는 사이에 뗀 것이다 — 0.3초 사이 한 칸 비켰다고 헛치지 않는다. 두 걸음 벗어났거나 가려졌으면 취소
-  const lands = (rt, bt, e, tg) => { if (canHit(rt.map, e, e.x, e.y, tg)) return true; const c = bt.u[tg.bid]?.from, at = c && { x: c[0], y: c[1], cells: tg.cells }; return !!at && DN.gap(e, at) <= reach(e, tg) && F.sees(rt.map, e, at); };
+  // 모으기가 끝날 때 표적이 닿나: 사거리 + LAND 안이고 보이면 맞는다 — 휘두름은 닿을 때만 시작하므로, 0.3초 사이 조금 걸어 나갔다고 헛치지 않는다. 더 벗어났거나 가려졌으면 취소
+  const lands = (rt, e, tg) => DN.gap(e, tg) <= reach(e, tg) + LAND && F.sees(rt.map, e, tg);
   const seenBy = (rt, e) => rt.mons.filter(o => !o.down && !o.ethereal && F.inView(rt, o.x, o.y) && F.sees(rt.map, e, o));
   // 선제권 (turn.js initOf): d20 + 민첩 (경계 · 다재다능 · 이점을 주는 물건과 기술은 그대로). 돌려주는 값 = 늦는 몫 0~1 — 합이 INIT_TOP 이상이면 0, 낮을수록 한 주기에 가깝게 늦는다
   //   같은 종류의 무리도 저마다 굴린다 (옛 엔진은 한 번 굴려 함께 움직였다 — 실시간에서는 휘두름이 한 박자에 겹친다)
   const late = (f, e) => { const m = e.merc, nat = DN.d20(m && (G.Trinket.has(m, 'init') || F.sk(e, 'ft_athlete') || F.sk(e, 'sr_feral')) ? 1 : 0), dex = m ? DN.mod(DN.ab(m).dex) + (G.Feat.has(m, 'alert') ? DN.prof(m.lv) : 0) + (F.sk(e, 'ft_jack') ? Math.floor(DN.prof(m.lv) / 2) : 0) : (e.stat?.dex ?? Math.floor(f.floor / 6)) + (e.boss ? 2 : 0); return Math.min(1, Math.max(0, 1 - (nat + dex) / INIT_TOP)); };
 
-  // ── 자리 ──
-  const bodies = rt => rt.party.filter(p => !p.dead).concat(rt.mons.filter(o => o.hp > 0), G.Sum.alive(rt));
-  const taken = (rt, e, x, y) => { const mine = DN.foot(e, x, y); return bodies(rt).some(o => o !== e && DN.foot(o).some(([a, b]) => mine.some(([c, d]) => a === c && b === d))); };
-  // 옛 규칙을 부른 뒤에는 몸이 칸을 벗어나 있을 수 있다 (밀침 · 순간 이동 · 돌진 기술 — 옛 엔진은 행동마다 다시 세웠다): 표시해 두었다가 틱 안에서 한 번에 칸 위로
-  //   옛 세우기(Tactics.snap)는 소환수를 모른다: 소환수가 칸 밖에 있거나 남과 겹쳤으면 가까운 빈 칸으로 비킨다
+  // ── 자리 (자유 좌표) ──
+  // 부딪는 몸: 서 있는 영웅 · 몬스터 · 소환수 (누운 영웅 · 삼켜진 몸 · 에테르로 빠진 몸은 지나간다)
+  const bodies = rt => rt.party.filter(p => !p.dead).concat(rt.mons.filter(o => o.hp > 0), G.Sum.alive(rt)).filter(e => !e.swallowBy && !e.ethereal);
+  const side = e => e.kind === 'mon';
+  // 몸의 가운데 · 반지름: 여러 칸 몸은 칸 수가 짝수면 자리(e.x · e.y)가 왼쪽 위 칸이라 가운데가 반 칸 옆이다 (G.Dnd.foot · gap과 같은 셈)
+  const mid = e => { const c = (DN.cells(e) - 1) % 2 / 2; return [e.x + c, e.y + c]; };
+  const rad = e => RAD * DN.cells(e);
+  // 그 자리에 설 수 있나 (벽 · 깊은 물 — 몸이 걸친 칸은 반올림)
+  const fits = (rt, e, x, y) => DN.foot(e, Math.round(x), Math.round(y)).every(([u, v]) => G.Terrain.enter(rt, e, u, v));
+  // (x, y)에 서면 겹치는 몸 (없으면 null). away = 지금보다 멀어지는(같은) 몸은 치지 않는다 — 이미 겹친 데서 빠져나오는 걸음은 막지 않는다
+  function bump(rt, e, x, y, L = bodies(rt), away = false) {
+    const c = (DN.cells(e) - 1) % 2 / 2, [bx, by] = mid(e), r = rad(e);
+    for (const o of L) { if (o === e) continue; const [ox, oy] = mid(o), d = Math.hypot(x + c - ox, y + c - oy); if (d < r + rad(o) - EPS && !(away && d >= Math.hypot(bx - ox, by - oy) - EPS)) return o; }
+    return null;
+  }
+  const nudge = (rt, e, dx, dy) => { const x = e.x + dx, y = e.y + dy; if (!fits(rt, e, x, y) || !GR.walkable(rt.map, e.x, e.y, x, y)) return false; e.x = x; e.y = y; return true; };
+  // 걸어서 닿는 가장 가까운 빈 칸 (벽 너머로 보내지 않는다 — 벽에 박혔으면 벽을 지나 가장 가까운 바닥으로)
+  function vacant(rt, e, L) {
+    const m = rt.map, [sx, sy] = TA.cellOf(e), q = [[sx, sy]], seen = new Set([sy * m.w + sx]);
+    for (let i = 0; i < q.length; i++) {
+      const [x, y] = q[i], ok = fits(rt, e, x, y); if (ok && !bump(rt, e, x, y, L)) return [x, y];
+      for (const [dx, dy] of GR.DIR) { const nx = x + dx, ny = y + dy, k = ny * m.w + nx; if (nx < 1 || ny < 1 || nx >= m.w - 1 || ny >= m.h - 1 || seen.has(k) || (ok && !GR.walkable(m, x, y, nx, ny))) continue; seen.add(k); q.push([nx, ny]); }
+    }
+    return [e.x, e.y];
+  }
+  // 옛 규칙을 부른 뒤에는 몸이 겹치거나 벽에 걸쳐 있을 수 있다 (밀침 · 순간 이동 · 소환 · 일어남 — 옛 세우기 G.Tactics.snap도 여기로 온다: 맨 아래): 표시해 두었다가 틱 안에서 한 번에 푼다.
+  //   벽에 걸친 몸은 빈 칸으로 · 겹친 둘은 가운데를 잇는 선을 따라 서로 밀어낸다 (큰 몸은 제자리 · 벽 쪽으로 못 가면 다른 쪽이 다 비킨다) · 몇 번 밀어도 겹쳐 있으면 빈 칸으로
   let loose = false;
+  function settle(rt) {
+    if (!loose) return; loose = false;
+    const L = bodies(rt);
+    for (const e of L) if (!fits(rt, e, e.x, e.y)) [e.x, e.y] = vacant(rt, e, L);
+    for (let k = 0, any = true; k < 6 && any; k++) {
+      any = false;
+      for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+        const a = L[i], b = L[j], [ax, ay] = mid(a), [bx, by] = mid(b), need = rad(a) + rad(b); let dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy);
+        if (d >= need - EPS) continue; any = true;
+        if (d < EPS) { dx = Math.cos(j); dy = Math.sin(j); d = 1; } // 같은 자리: 정해진 쪽으로
+        const push = need - d + EPS, sb = push * (DN.cells(a) === DN.cells(b) ? 0.5 : DN.cells(a) > DN.cells(b) ? 1 : 0), sa = push - sb, ux = dx / d, uy = dy / d;
+        const okB = !sb || nudge(rt, b, ux * sb, uy * sb), okA = !sa || nudge(rt, a, -ux * sa, -uy * sa);
+        if (!okB) nudge(rt, a, -ux * sb, -uy * sb); if (!okA) nudge(rt, b, ux * sa, uy * sa);
+      }
+    }
+    for (const e of L) if (bump(rt, e, e.x, e.y, L)) [e.x, e.y] = vacant(rt, e, L);
+  }
+  // 전투 끝: 몸을 칸 위로 (탐험은 칸으로 이어진다) — 반올림 · 겹치면 빈 칸 (옛 세우기 Tactics.snap). 옛 세우기는 소환수를 모르므로 소환수는 따로 가까운 빈 칸으로
+  const taken = (rt, e, x, y) => { const mine = DN.foot(e, x, y); return bodies(rt).some(o => o !== e && DN.foot(o).some(([a, b]) => mine.some(([c, d]) => a === c && b === d))); };
   const seat = (rt, s) => { const x0 = Math.round(s.x), y0 = Math.round(s.y); for (let r = 0; r <= 4; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && GR.pass(rt.map, x0 + dx, y0 + dy) && !taken(rt, s, x0 + dx, y0 + dy)) { s.x = x0 + dx; s.y = y0 + dy; return; } };
-  const settle = rt => { if (!loose) return; loose = false; TA.snap(rt); for (const s of G.Sum.alive(rt)) seat(rt, s); };
+  const toCells = rt => { for (const e of rt.party.concat(G.Sum.alive(rt))) { e.x = Math.round(e.x); e.y = Math.round(e.y); } TA.snap(rt); for (const s of G.Sum.alive(rt)) seat(rt, s); };
 
   // ── 기본 공격의 시계 ──
   // 공격 속도 (2026-11-30 사용자: 「공격속도도 고려해야 한다」): 기본 1.0인 배율 — 유닛의 능력치다. 읽는 곳은 여기 하나.
@@ -218,36 +267,72 @@ G.Battle = (() => {
       if (gone(rt, e) || e.dead) return;
     }
   }
-  // 한 걸음: 논리 위치를 다음 칸으로 바로 옮기고 걸음 시간만큼 굳는다 (그림이 따라 걷는다). 그래서 옛 길 찾기 · 사거리 · 바닥 효과 · 기회 공격이 정수 칸 그대로 맞는다. safe = 기회 공격을 안 부르는 걸음
-  function step(f, rt, bt, e, u, x, y, safe) {
-    const x0 = e.x, y0 = e.y, dur = TUNE.ROUND / (moveOf(e) * TUNE.WALK_K); e.x = x; e.y = y; u.steps++; u.from = [x0, y0];
-    F.fieldMove(f, rt, e, x0, y0); // 지나가는 칸의 바닥 효과 (가시 · 마름쇠 · 타는 기름)
-    if (e.x !== x || e.y !== y) { u.path = null; loose = true; } // 마름쇠에 걸려 칸 사이에 멈췄다
-    if (!safe && !gone(rt, e) && !e.dead) opportunity(f, rt, bt, e, x0, y0);
-    hold(u, dur); say({ k: 'step', id: e.bid, x0, y0, x1: e.x, y1: e.y, dur });
-    return true;
+  // 걷기 (자유 좌표): 길(지나갈 점들)을 정해 두면 틱마다 이동 속도로 첫 점을 향해 간다. go = 다가가는 길 (표적이 사거리에 들면 선다 · 점 하나마다 다시 묻는다) · safe = 기회 공격을 안 부르는 길
+  const speed = e => moveOf(e) * TUNE.WALK_K / TUNE.ROUND; // 칸 / 초 (이동력 6 = 초당 2칸)
+  const aim = (e, u) => say({ k: 'move', id: e.bid, x: e.x, y: e.y, tx: u.path[0][0], ty: u.path[0][1], v: speed(e) });
+  function go(rt, bt, e, u, path, safe, chase) { u.path = path; u.safe = safe; u.go = chase; u.stk = 0; if (u.w0 == null) u.w0 = bt.t; aim(e, u); }
+  // 옆으로 비키기: 길을 막은 몸이 같은 편이고 서 있기만 하면(걷는 중이 아니다 · 나보다 크지 않다) 걷는 방향의 옆으로(안 되면 앞으로) 한 틱 걸음만큼 비켜 준다 — 좁은 길에서 동료끼리 끼어 멈추지 않게
+  function budge(rt, bt, e, L, mx, my) {
+    const o = bump(rt, e, e.x + mx, e.y + my, L); if (!o || side(o) !== side(e) || bt.u[o.bid]?.path || DN.cells(o) > DN.cells(e)) return;
+    const [ox, oy] = mid(o), [ex, ey] = mid(e), s = mx * (oy - ey) - my * (ox - ex) >= 0 ? 1 : -1;
+    for (const [px, py] of [[-my * s, mx * s], [my * s, -mx * s], [mx, my]]) { const x = o.x + px, y = o.y + py; if (fits(rt, o, x, y) && GR.walkable(rt.map, o.x, o.y, x, y) && !bump(rt, o, x, y, L, true)) { o.x = x; o.y = y; return; } }
+  }
+  // 한 틱 걷기: 첫 점 쪽으로 곧장 — 벽이나 몸에 막히면 좌우로 틀어 본다 (먼저 튼 쪽을 기억해 같은 쪽으로 돈다). 그래도 막히면 같은 편에게 비켜 달라고 한다.
+  //   점을 향해 나아가지 못한 시간을 센다 (u.stk — unit이 STUCK을 넘으면 길을 버린다). 지나간 자리의 바닥 효과 · 곁을 떠나는 기회 공격은 그 틱의 걸음으로 잰다. 점에 닿았으면(또는 다음 점이 곧장 보이면) 다음 점으로
+  function walk(f, rt, bt, e, u) {
+    if (u.wt === bt.n) return; u.wt = bt.n; // 한 틱에 한 번 (점에 닿아 다시 정한 길은 다음 틱부터)
+    const v = speed(e); if (v <= 0) { u.path = null; return; }
+    const L = bodies(rt), [wx, wy] = u.path[0], x0 = e.x, y0 = e.y, dx = wx - x0, dy = wy - y0, d = Math.hypot(dx, dy), len = Math.min(d, v * TUNE.TICK);
+    if (d > EPS) {
+      let moved = false;
+      for (const a0 of TURN) {
+        const a = a0 * u.side, c = Math.cos(a), s = Math.sin(a), nx = x0 + (dx * c - dy * s) / d * len, ny = y0 + (dx * s + dy * c) / d * len;
+        if (!fits(rt, e, nx, ny) || !GR.walkable(rt.map, x0, y0, nx, ny) || bump(rt, e, nx, ny, L, true)) continue;
+        e.x = nx; e.y = ny; if (a0) u.side = Math.sign(a); moved = true; break;
+      }
+      if (!moved) budge(rt, bt, e, L, dx / d * len, dy / d * len);
+      u.stk = ((e.x - x0) * dx + (e.y - y0) * dy) / d < len * 0.3 ? u.stk + TUNE.TICK : 0;
+      if (moved) {
+        const x1 = e.x, y1 = e.y; u.steps += Math.hypot(x1 - x0, y1 - y0);
+        F.fieldMove(f, rt, e, x0, y0); // 지나간 자리의 바닥 효과 (가시 · 마름쇠 · 타는 기름)
+        if (e.x !== x1 || e.y !== y1) { u.path = null; return; } // 마름쇠에 걸려 멈췄다
+        if (!u.safe && !gone(rt, e) && !e.dead) opportunity(f, rt, bt, e, x0, y0);
+      }
+    }
+    if (!u.path) return;
+    const left = Math.hypot(wx - e.x, wy - e.y), nx = u.path[1];
+    if (left <= ARRIVE || (nx && left < 0.5 && GR.walkable(rt.map, e.x, e.y, nx[0], nx[1]))) { u.path.shift(); if (u.path.length) aim(e, u); else u.path = null; }
   }
   // 거리를 벌리며 싸우나: 원거리 몬스터 · 거리 유지 자리(또는 위기)의 원거리 영웅 — 눕힌 트롤에는 다가가야 한다
   const keeps = (e, tg) => (e.kind === 'mon' ? FO.ranged(e) : !!e.merc && !DN.melee(e) && DN.rng(e) >= 2 && TA.keeps(e) && !tg.down);
-  // 옛 길 찾기는 소환수의 칸을 모른다 (그 칸을 지나는 길을 준다): 소환수가 길을 막았으면 빈 이웃 칸 중 표적에 더 가까운 곳으로 돌아간다
-  const detour = (rt, e, tg) => { const m = rt.map, d = GR.field(m, Math.round(tg.x), Math.round(tg.y)); let best = null, bv = d[e.y * m.w + e.x]; for (const [dx, dy] of GR.DIR) { const x = e.x + dx, y = e.y + dy, v = d[y * m.w + x]; if (v >= 0 && v < bv && GR.walkable(m, e.x, e.y, x, y) && !taken(rt, e, x, y)) { best = { x, y }; bv = v; } } return best ? [best] : []; };
-  // 다가가기: 표적을 칠 수 있는 칸 쪽으로 한 걸음. 걸음마다 길을 다시 묻는다 (표적이 움직인다) — 길은 옛 길 찾기 그대로, 예산만 크게 주고 첫 칸만 쓴다. 걸었으면 true
+  // 몸을 피하는 길: 옛 길 찾기는 같은 편의 칸을 지나가도 되고(한 차례에 다 걸으니까) 소환수를 모른다. 막혔을 때는 칸마다 그 자리에 서면 누구와 겹치는지로 막힌 칸을 정해 다시 찾는다 —
+  //   칠 수 있는 칸(can)까지, 없으면 표적에 가장 가까워지는 칸까지 (넓이 우선)
+  function around(rt, e, tg, can) {
+    const m = rt.map, L = bodies(rt), [sx, sy] = TA.cellOf(e), s0 = sy * m.w + sx, far = GR.field(m, Math.round(tg.x), Math.round(tg.y)), prev = new Map([[s0, -1]]), q = [[sx, sy]];
+    let best = far[s0] >= 0 ? far[s0] : 1e9, end = -1;
+    for (let i = 0; i < q.length; i++) {
+      const [x, y] = q[i], k = y * m.w + x;
+      if (i && can(x, y)) { end = k; break; }
+      if (i && far[k] >= 0 && far[k] < best) { best = far[k]; end = k; }
+      for (const [dx, dy] of GR.DIR) { const nx = x + dx, ny = y + dy, nk = ny * m.w + nx; if (prev.has(nk) || !fits(rt, e, nx, ny) || !GR.walkable(m, x, y, nx, ny) || bump(rt, e, nx, ny, L) || (dx && dy && bump(rt, e, x + dx / 2, y + dy / 2, L))) continue; prev.set(nk, k); q.push([nx, ny]); } // 대각선은 두 몸 사이로 빠지지 못하면 막힌 것
+    }
+    const path = []; for (let k = end; k >= 0 && k !== s0; k = prev.get(k)) path.unshift({ x: k % m.w, y: Math.floor(k / m.w) });
+    return path;
+  }
+  // 다가가기: 표적을 칠 수 있는 칸 쪽으로 — 길은 옛 길 찾기 그대로(예산만 크게), 그 첫 칸을 지나갈 점으로 걷기 시작한다. 걷기 시작했으면 true
   //   후열 영웅은 앞줄보다 앞서지 않는 길(rearward), 함께 싸우는 치유 직업은 앞줄 곁으로(escort), 원거리 몬스터는 거리를 둔 칸으로(kite).
-  //   옛 길은 자기편 칸을 지나가도 되지만(한 차례에 다 걸으니까) 여기서는 한 칸씩 서므로, 첫 칸에 누가 있으면 한 칸짜리 길(빈 이웃 칸 중 표적에 가까워지는 곳)을 다시 묻는다
+  //   첫 칸에 누가 서 있거나 막 막혔던 참이면(u.blk) 몸을 피하는 길(around)을 쓴다. 옛 길 찾기는 선 칸(반올림)에서 칠 수 있으면 빈 길을 준다 — 실제 자리에서는 안 닿으면 그 칸 가운데로 걷는다
   function approach(f, rt, bt, e, u, tg) {
     if (moveOf(e) <= 0) return false;
-    const can = (x, y) => canHit(rt.map, e, x, y, tg), free = c => !!c && !taken(rt, e, c.x, c.y), how = keeps(e, tg) ? (e.merc ? 'rearward' : 'kite') : TA.escorts(e) ? 'escort' : 'plan';
+    const can = (x, y) => canHit(rt.map, e, x, y, tg), how = keeps(e, tg) ? (e.merc ? 'rearward' : 'kite') : TA.escorts(e) ? 'escort' : 'plan';
     let p = TA[how](rt, e, tg, FAR, can); TA.blocked(rt, e, p);
-    if (how === 'plan' && p.length && !free(p[0])) { p = TA.plan(rt, e, tg, 1, can); if (p.length && !free(p[0])) p = detour(rt, e, tg); }
-    return free(p[0]) && step(f, rt, bt, e, u, p[0].x, p[0].y, false);
+    if (how === 'plan' && (u.blk > bt.t || (p.length && bump(rt, e, p[0].x, p[0].y)))) p = around(rt, e, tg, can);
+    if (!p.length) { const [sx, sy] = TA.cellOf(e); if (can(sx, sy) && (sx !== e.x || sy !== e.y)) p = [{ x: sx, y: sy }]; }
+    if (!p.length || bump(rt, e, p[0].x, p[0].y)) return false;
+    go(rt, bt, e, u, [[p[0].x, p[0].y]], false, true); walk(f, rt, bt, e, u);
+    return true;
   }
-  // 정해 둔 길의 다음 칸으로. 그사이 칸이 막혔거나 밀려나 길에서 벗어났으면 길을 버린다 (다음 경계에서 다시 판단한다)
-  function onward(f, rt, bt, e, u) {
-    const [x, y] = u.path.shift(), safe = u.safe; if (!u.path.length) u.path = null;
-    if (moveOf(e) > 0 && Math.hypot(x - e.x, y - e.y) < 1.5 && !taken(rt, e, x, y)) return step(f, rt, bt, e, u, x, y, safe);
-    u.path = null; return false;
-  }
-  // 자리 옮기기: 표적에 닿느냐와 따로 보는 걸음 — 길을 정해 두고(u.path) 끝까지 걷는다. 걸음을 뗐으면 true
+  // 자리 옮기기: 표적에 닿느냐와 따로 보는 걸음 — 길을 정해 두고(u.path) 끝까지 걷는다. 걷기 시작했으면 true
   //   · 물러남 (위기의 근접 — Tactics.fall): 후열 동료 곁으로, 기회 공격 없이 (SRD 물러나기)
   //   · 따라붙기 (앞줄에서 처진 치유 직업 · 후열 — Tactics.follow) · 거리 벌리기 (닿는 채로 적이 붙었을 때 — 후열 영웅 rearward · 원거리 몬스터 kite): ROUND에 한 번만 (u.mv).
   //     걸음마다 다시 판단하면 붙는 적과 번갈아 한 칸씩 오가며 쏘지 못한다 — SRD의 「한 라운드에 이동 한 번」처럼 한 번 옮기고 그 자리에서 쏜다
@@ -260,9 +345,9 @@ G.Battle = (() => {
       if (!p?.length && keeps(e, tg) && can(e.x, e.y)) p = e.merc ? TA.rearward(rt, e, tg, mv, can) : TA.kite(rt, e, tg, mv, can);
       u.mv = p?.length ? TUNE.ROUND : TUNE.ROUND / TUNE.S; // 옮길 데가 없었으면 반응 창만큼 뒤에 다시 본다
     }
-    if (!p?.length || taken(rt, e, p[0].x, p[0].y)) return false;
-    u.path = p.map(c => [c.x, c.y]); u.safe = safe;
-    return onward(f, rt, bt, e, u);
+    if (!p?.length || bump(rt, e, p[0].x, p[0].y)) return false;
+    go(rt, bt, e, u, p.map(c => [c.x, c.y]), safe, false); walk(f, rt, bt, e, u);
+    return true;
   }
 
   // ── 스킬 ──
@@ -315,7 +400,7 @@ G.Battle = (() => {
         if (e._skipAtk) { u.atk = Math.max(0, u.atk) + e._skipAtk * TUNE.ROUND / monAtks(e).length; e._skipAtk = 0; used = true; }
         else if (used) u.atk = Math.max(0, u.atk) + TUNE.ACT_GAP;
         // 날렵한 도주: 치고 빠지는 것은 맥박에서만 (휘두름마다 하면 한 칸을 오간다). 모으던 휘두름은 치고 나서 빠진다
-        else if (!u.path) { const tg = BODY.get(u.tg), back = tg && !gone(rt, tg) && !tg.dead ? FO.retreat(rt, e, tg) : null; if (back?.length) { u.path = back.map(c => [c.x, c.y]); u.safe = true; } }
+        else if (!u.path) { const tg = BODY.get(u.tg), back = tg && !gone(rt, tg) && !tg.dead ? FO.retreat(rt, e, tg) : null; if (back?.length) go(rt, rt.bt, e, u, back.map(c => [c.x, c.y]), true, false); }
       }
     } else if (e.merc) {
       e.lastHitSk = null; e.hit1Done = false; e.masUsed = false; e.heroic = !!F.sk(e, 'ft_heroic'); if (e.fleeT) e.fleeT = 0; // 차례에 한 번인 깃발 (강타류 · 무기 숙련의 한 번)
@@ -341,21 +426,22 @@ G.Battle = (() => {
     // 긴 사거리 · 투척 (SRD: 불리): 기본 사거리로는 못 치는데 공격 시계가 찼으면 그 자리에서 쏘고, 아니면 더 다가간다
     if (!at && u.atk <= EPS && !tg.down && (e.kind === 'mon' ? FO.reachL(e) : DN.rngL(e))) { e.longNow = true; if (canHit(rt.map, e, e.x, e.y, tg)) at = tg; else e.longNow = false; }
     if (!at) {
-      if (approach(f, rt, bt, e, u, tg)) return;
-      // 표적에 닿지 못해도 닿는 적이 있으면 그쪽을 친다 (길이 막혔을 때)
-      at = (e.kind === 'mon' ? rt.party.filter(p => !p.dead).concat(G.Sum.alive(rt)) : foes(rt)).find(o => canHit(rt.map, e, e.x, e.y, o));
+      // 표적에 닿지 못해도 닿는 적이 있으면 그쪽을 친다 — 길이 없을 때, 막 막혔던 참일 때(u.blk: 몸들이 길을 막고 있다 — 막아선 몸을 친다)
+      const near = () => (e.kind === 'mon' ? rt.party.filter(p => !p.dead).concat(G.Sum.alive(rt)) : foes(rt)).find(o => canHit(rt.map, e, e.x, e.y, o));
+      if (!(u.blk > bt.t && (at = near())) && approach(f, rt, bt, e, u, tg)) return;
+      at = at || near();
       if (!at) return hold(u, TUNE.IDLE);
       u.tg = idOf(bt, at);
     }
     if (u.atk > EPS) return; // 닿아 있다: 공격 시계가 찰 때까지 그 자리에서 기다린다 (unit이 거리만 잰다)
-    if (u.steps) { e.walked = u.steps; u.steps = 0; u.rush = split(e); } // 돌진 (몬스터의 조건부 추가 피해 · 넘어뜨리기): 걸어와 치는 SRD 공격 한 번 몫의 휘두름 동안
+    if (u.steps >= 1) { e.walked = Math.floor(u.steps); u.rush = split(e); } u.steps = 0; // 돌진 (몬스터의 조건부 추가 피해 · 넘어뜨리기): 걸어와 치는 SRD 공격 한 번 몫의 휘두름 동안
     u.atk = period(e, at) + rem(u.atk); u.wind = u.tg; u.n++; e.acted = true; hold(u, TUNE.WIND);
     say({ k: 'swing', id: e.bid, tg: u.tg, wind: TUNE.WIND, ranged: reach(e, at) >= 2 });
   }
   // 누운 영웅 (체력 0): 걸음 · 휘두름 · 스킬 시계는 멈추고 맥박만 돈다 — 죽어 가는 동안(e.dying) 맥박마다 사망 내성 하나 (옛 엔진의 「쓰러진 사람의 차례」 story.js deathSave 그대로: 셋 실패 = 죽음 · 셋 성공 = 안정 · 20 = 체력 1로 일어난다).
   //   안정됐거나 죽은 몸은 굴리지 않는다. 일으키는 것은 서 있는 동료의 맥박이다 (pulse의 돌보기 · 물약)
   function lie(f, rt, e, u) {
-    u.wind = u.path = u.from = null; u.down = true;
+    u.wind = u.path = null; u.down = true;
     if (!e.dying) return;
     rt.turn.cur = e;
     if (u.pulse <= EPS) { u.pulse += TUNE.ROUND; G.Story.deathSave(f, rt, e); }
@@ -370,14 +456,18 @@ G.Battle = (() => {
     if (u.pulse <= EPS) { u.pulse += TUNE.ROUND; pulse(f, rt, e, u); }
     u.pulse -= dt; u.react -= dt; u.oa -= dt; u.mv -= dt;
     if (e.kind === 'mon') { if (e.stun > 0) e.stun -= dt * OLD_R / TUNE.ROUND; if (e.stop > 0) e.stop -= dt * OLD_R / TUNE.ROUND; }
-    if (gone(rt, e) || e.dead || e.down || e.ethereal || e.stun > 0 || e.stop > 0 || DN.out(e)) { u.wind = u.path = u.from = null; return; } // 행동 불능 · 기절 · 눕힌 트롤 · 에테르로 빠진 몸: 시계가 멈추고 모으던 공격은 날아간다
+    if (gone(rt, e) || e.dead || e.down || e.ethereal || e.stun > 0 || e.stop > 0 || DN.out(e)) { u.wind = u.path = null; return; } // 행동 불능 · 기절 · 눕힌 트롤 · 에테르로 빠진 몸: 시계가 멈추고 모으던 공격은 날아간다
     if (u.lock <= EPS) {
-      u.from = null;
       if (u.wind != null) { // 모으기 끝: 그사이 표적이 죽거나 닿지 않게 되었으면 취소하고 공격 시계를 돌려준다
         const tg = BODY.get(u.wind); u.wind = null;
-        if (tg && !gone(rt, tg) && !tg.dead && lands(rt, bt, e, tg)) strike(f, rt, bt, e, tg, u); else { u.atk = 0; e.longNow = false; }
+        if (tg && !gone(rt, tg) && !tg.dead && lands(rt, e, tg)) strike(f, rt, bt, e, tg, u); else { u.atk = 0; e.longNow = false; }
       }
-      if (!gone(rt, e) && !e.dead && !(u.path && onward(f, rt, bt, e, u))) {
+      if (u.path && !gone(rt, e) && !e.dead) { // 걷는 중: 다가가던 표적이 사거리에 들면 그 자리에 선다 · STUCK초 동안 나아가지 못하면 길을 버리고 BLK초 동안 몸을 피하는 길로
+        const tg = u.go ? BODY.get(u.tg) : null, near = () => !!tg && !gone(rt, tg) && !tg.dead && canHit(rt.map, e, e.x, e.y, tg);
+        if (near()) u.path = null; else { walk(f, rt, bt, e, u); if (u.path && near()) u.path = null; }
+        if (u.path && u.stk > STUCK) { u.path = null; u.blk = bt.t + BLK; }
+      }
+      if (!gone(rt, e) && !e.dead && !u.path) {
         // 표적이 그대로 닿아 있고 공격 · 스킬 시계가 아직이면 할 일이 없다 (거리만 잰다 — 표적을 다시 고르지 않는다)
         const tg = u.atk > EPS && (!e.merc || u.sk > EPS) ? BODY.get(u.tg) : null;
         if (!(tg && !gone(rt, tg) && !tg.dead && DN.gap(e, tg) <= reach(e, tg))) decide(f, rt, bt, e, u);
@@ -395,7 +485,7 @@ G.Battle = (() => {
       if (BODY.get(e.bid) === e && bt.u[e.bid]) continue;
       const k = late(f, e), d = !bt.n && bt.first && (e.kind === 'mon') === (bt.first === 'party') ? TUNE.ROUND / 2 : 0;
       bt.ids.push(idOf(bt, e)); e.acted = false; e.walked = 0; e.longNow = false; if (d) e.reacted = true;
-      bt.u[e.bid] = { atk: d + k * period(e), sk: d + k * TUNE.SK_GAP, pulse: d + k * TUNE.ROUND, react: d || TUNE.ROUND / TUNE.S, oa: d, mv: 0, lock: 0, wind: null, tg: null, n: 0, path: null, safe: false, from: null, steps: 0, rush: 0, swap: false, shy: false, down: false };
+      bt.u[e.bid] = { atk: d + k * period(e), sk: d + k * TUNE.SK_GAP, pulse: d + k * TUNE.ROUND, react: d || TUNE.ROUND / TUNE.S, oa: d, mv: 0, lock: 0, wind: null, tg: null, n: 0, path: null, safe: false, go: false, stk: 0, blk: 0, side: 1, wt: -1, w0: null, steps: 0, rush: 0, swap: false, shy: false, down: false };
       if (!bt.n && e.merc && F.sk(e, 'sr_reflex')) DN.buff(e, 'reflex', G.Res_ROUND, { aspd: 1 }); // 도둑의 반사신경 (SRD: 첫 라운드에 차례 둘): 첫 ROUND 동안 휘두름이 두 배 빠르다
       if (e.kind === 'mon') { G.Story.heat(f, [e]); G.Lore.meet(f, rt, [e]); } // 늘어난 적의 값 · 처음 보는 몬스터 알아보기 (옛 roster)
     }
@@ -410,7 +500,7 @@ G.Battle = (() => {
   function finish(f, rt, win) {
     const bt = rt.bt;
     G.Story.endFight(f, rt); FO.endFight(rt); // rt.turn의 low · downs를 읽는다
-    rt.turn = null; rt.bt = null; BODY.clear();
+    rt.turn = null; rt.bt = null; BODY.clear(); toCells(rt);
     if (rt.phase === 'dead') { rt.phase = 'explore'; rt.reviveT = 0; }
     if (win) mend(rt, () => G.Res.afterFight(rt));
     say({ k: 'fightEnd', win, t: bt.t });
@@ -425,14 +515,14 @@ G.Battle = (() => {
     G.Sum.tick(f, rt, dt); roster(f, rt, bt); settle(rt);
     if ((bt.leg -= dt) <= EPS) { const n = Math.max(0, ...foes(rt).map(o => o.stat?.legN || 0)); bt.leg += TUNE.ROUND / Math.max(1, n); if (n) { mend(rt, () => { G.MonAct.legendary(f, rt, null); G.MonAct.flush(); }); loose = true; settle(rt); } }
     // 3. 유닛 (명단 차례, 시작 위치를 틱마다 하나씩 민다 — 같은 틱의 선후가 한쪽에 쏠리지 않게)
-    for (let i = 0, n = bt.ids.length; i < n; i++) { const id = bt.ids[(bt.n + i) % n], u = bt.u[id], e = BODY.get(id); if (!u) continue; if (e.merc && e.dead) lie(f, rt, e, u); else mend(rt, () => unit(f, rt, bt, e, u)); } // 누운 영웅은 맥박만 (회복 배율 밖)
+    for (let i = 0, n = bt.ids.length; i < n; i++) { const id = bt.ids[(bt.n + i) % n], u = bt.u[id], e = BODY.get(id); if (!u) continue; if (e.merc && e.dead) lie(f, rt, e, u); else mend(rt, () => unit(f, rt, bt, e, u)); if (u.w0 != null && !u.path) { say({ k: 'halt', id, x: e.x, y: e.y, dur: bt.t + dt - u.w0 }); u.w0 = null; } } // 누운 영웅은 맥박만 (회복 배율 밖) · 걷기를 멈췄으면 halt
     settle(rt); bt.n++; bt.t = bt.n * dt;
     // 4. 끝 판정: 전원이 누웠으면 진다 (죽어 가는 사람의 내성을 기다리지 않는다 — 일으킬 사람이 없다) · 적이 없으면 승리 (에테르로 빠진 적은 아직 싸우는 중이다). 다음 무리는 없다 — 한 전투의 적은 처음부터 다 서 있다
     if (rt.party.every(p => p.dead)) finish(f, rt, false); else if (!rt.mons.some(o => o.aggro && !o.flee)) finish(f, rt, true);
   }
 
   const B = {
-    TUNE, wSpd, aspd, period, moveOf, part: 0,
+    TUNE, RAD, wSpd, aspd, period, moveOf, rad, part: 0,
     K: boss => (G.Dive?.TUNE.RT ? TUNE.K * (boss ? TUNE.K_BOSS : 1) : 1), // 지금 걸리는 체력 배율 (boss = 우두머리의 것): 원정이 실시간으로 돌 때만 (G.Dive.TUNE.RT — 화면이 옛 턴 엔진으로 도는 동안은 1)
     // 전투 시작: 싸울 상대(aggro)는 이미 방에 서 있다. opt.rng = 이 루프가 직접 굴리는 난수 (없으면 Math.random)
     begin(f, rt, opt = {}) {
@@ -464,6 +554,14 @@ G.Battle = (() => {
   //   반응으로 되받아치는 것(지옥의 질책 · 보복 — F.react)은 쪼개지 않은 공격을 돌려주므로 기회 공격과 쿨타임(u.oa)을 나눠 쓴다: 유닛마다 ROUND에 한 번 (SRD: 반응은 라운드에 하나)
   { const h0 = F.hurt; F.hurt = function (f, rt, m) { if (B.part !== 1 || m !== hitter) return h0.apply(this, arguments); }; }
   { const t0 = FO.thorn; FO.thorn = function () { if (B.part !== 1) return t0.apply(this, arguments); }; }
+  // 자유 좌표 (4단계): 옛 세우기(G.Tactics.snap — 모두를 칸 위로)는 전투 중이면 겹침 풀기(settle)로 미룬다 · 밀치기 · 끌어당기기(G.Foe.shove)는 칸이 아니라 실수 방향으로 한 칸씩, 벽이나 몸 앞에서 멈춘다
+  { const s0 = TA.snap; TA.snap = function (rt) { if (!rt?.bt) return s0.apply(this, arguments); loose = true; }; }
+  { const s0 = FO.shove; FO.shove = function (rt, p, from, n) {
+    if (!rt.bt) return s0.apply(this, arguments);
+    if (p.merc && G.Trinket.has(p.merc, 'stand')) n = n > 0 ? Math.max(0, n - 2) : Math.min(0, n + 2); // 드워프 판금: 끌려가는 거리 −10피트 (옛 함수와 같이)
+    const dx = p.x - from.x, dy = p.y - from.y, k = Math.sign(n) / (Math.hypot(dx, dy) || 1), L = bodies(rt);
+    for (let i = 0; i < Math.abs(n); i++) { const x = p.x + dx * k, y = p.y + dy * k; if (!fits(rt, p, x, y) || !GR.walkable(rt.map, p.x, p.y, x, y) || bump(rt, p, x, y, L, true)) return; p.x = x; p.y = y; }
+  }; }
   { const r0 = F.react; F.react = function (f, rt, p) { const u = rt.bt?.u[p.bid]; if (!u) return r0.apply(this, arguments); if (B.part === 1 || u.oa > EPS) return; const was = p.reacted; r0.apply(this, arguments); if (!was && p.reacted) u.oa = TUNE.ROUND; }; }
   return B;
 })();
