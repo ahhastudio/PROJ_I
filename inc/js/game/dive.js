@@ -107,27 +107,34 @@ G.Dive = (() => {
 
   // 직업이 열리는 차례 (파이터 · 클레릭으로 시작). 엔진 직업 id — js/game/party.js CLASSES
   const CLS = ['dragoon', 'cleric', 'mage', 'rogue', 'paladin', 'archer', 'barbarian', 'bard', 'warlock', 'monk', 'archmage', 'scout'];
-  // 해금 트리: 단계마다 값 (배열 길이 = 살 수 있는 횟수). 다 사면 끝 — 합계는 total(). 수치는 시험값
+  // 길드 시설 (2026-11-30 사용자: 「금화로 업그레이드」 — 소다 던전식, 새 화폐 없음 · 단계가 정해져 다 올리면 끝): 시설(FAC) 다섯 · 시설마다 줄(TREE — br = 시설). 줄 = 단계마다 값 (배열 길이 = 살 수 있는 횟수). 합계는 total(). 수치는 시험값 (밸런스는 마지막에)
+  //   보급소: 야영 물자 · 가방 칸 / 선술집: 지원자 수 · 높은 성급 / 훈련장: 신입 최소 레벨 / 파견소: 파견 칸 / 창고: 창고 칸. 횃불은 없앴다 (2026-11-30 사용자: 「횃불은 그냥 없는걸로하자」 — 어둠은 암시야 · 빛 주문으로만) · 배속 줄은 없앴다 (처음부터 ×1 · ×2 · ×4)
   const TREE = [
     // 「영웅 들이기」(직업 해금)는 없앴다 (2026-11-27) — 열두 직업이 처음부터 모집 공고에 나온다 (heroes · post · hire)
-    // 탐험 해금: 탐사 규칙에 이미 있는 열쇠 — 시작 물자로 들고 간다
-    { id: 'torch', br: 'supply', n: '횃불', cost: [30, 200], val: s => `${1 + s}개` },
     { id: 'camp', br: 'supply', n: '야영 물자', cost: [100, 450, 1400], val: s => `+${CAMP_FREE}+${CAMP_BUY + CAMP_STEP * s}개` }, // 공짜 몫 + 사서 챙길 수 있는 최대 (2026-11-26 방마다 1개) // 챙길 수 있는 최대 (2026-11-23 — 옛 「계단 야영」 단계를 그대로 옮김, 계단 회복은 없앴다)
     { id: 'bag', br: 'supply', n: '가방 칸', cost: [150, 600, 1800], val: s => `+${s * TUNE.BAG_STEP}칸` }, // 파티 가방 (2026-11-23 · 화면 말은 「가방」 2026-11-29)
-    { id: 'spd', br: 'party', n: '배속', cost: [30, 400], val: s => `×${[1, 2, 4][s]}` }, // 화면의 ×1 · ×2 · ×4 = 엔진 배속 2 · 4 · 8 (speeds) — 작은 창으로 곁눈질해도 지루하지 않게 기본을 엔진 ×2로
+    { id: 'tav_n', br: 'tavern', n: '지원자', cost: [120, 500], val: s => `${SMALL_N + s * TAV_N} · ${BIG_N + 2 * s * TAV_N}명` }, // 공고 한 번의 지원자 수 (5명 · 10명 공고)
+    { id: 'tav_star', br: 'tavern', n: '높은 성급', cost: [200, 800, 2400], val: s => `★3+ ${luck(BOARD[0].p, s).slice(2).reduce((a, b) => a + b, 0)}%` }, // 공고의 성급 확률 (표시는 일반 공고의 3성 이상)
+    { id: 'train', br: 'train', n: '신입 레벨', cost: [80, 300, 900], val: s => `Lv ${START_LV + TRAIN_LV * s}+` }, // 지원자 최소 레벨 (성급의 최대 레벨까지)
+    { id: 'disp', br: 'post', n: '파견 칸', cost: [150, 600], val: s => `${1 + s}칸` }, // 파견 (js/game/hall.js)
+    { id: 'stash', br: 'store', n: '창고 칸', cost: [100, 400, 1200], val: s => `${STASH_CAP + STASH_STEP * s}칸` },
   ];
+  const TAV_N = 1, TRAIN_LV = 2, STASH_STEP = 10, LUCK = [-8, 0, 5, 2, 1]; // 선술집 한 단계: 지원자 +1 (10명 공고 +2) · 성급 확률을 1성에서 3~5성으로 (단계마다 LUCK) · 훈련장 한 단계: 최소 레벨 +2 · 창고 한 단계 +10칸
+  // 높은 성급: 공고의 확률 p에 LUCK × 단계를 더한다 (1성이 모자라면 2성에서 뺀다 — 합은 100 그대로)
+  const luck = (p, k) => { const q = p.map((v, i) => v + LUCK[i] * k); if (q[0] < 0) { q[1] += q[0]; q[0] = 0; } if (q[1] < 0) { q[2] += q[1]; q[1] = 0; } return q; };
   const CAMP = [0, 30, 60, 100, 100];
-  const BRANCH = [{ id: 'supply', n: '보급' }, { id: 'party', n: '원정대' }]; // 해금 갈래 (전술 갈래는 정해지면 — 2026-11-23)
+  const BRANCH = [{ id: 'supply', n: '보급소' }, { id: 'tavern', n: '선술집' }, { id: 'train', n: '훈련장' }, { id: 'post', n: '파견소' }, { id: 'store', n: '창고' }]; // 시설 (2026-11-30 — 옛 해금 갈래 자리)
+  const facLv = (s, id) => TREE.filter(t => t.br === id).reduce((a, t) => a + step(s, t.id), 0), facMax = id => TREE.filter(t => t.br === id).reduce((a, t) => a + t.cost.length, 0); // 시설 단계 = 그 줄들의 단계 합
   // ── 죽음의 값 · 파티 짐 (2026-11-23) — 시험값은 이 표 하나 ──
   //   BAG_BASE: 짐 기본 칸 · BAG_STEP: 「짐 칸」 해금 한 단계 · SUP: 물자 하나 값(출발 때) · 힘 수정치(0 이상)만큼 영웅마다 칸이 는다
-  const TUNE = { BAG_BASE: 4, BAG_STEP: 2, SUP: { torch: 5, camp: 3 }, RAID: 0.2, HIT: { pc: 5, mon: 3 }, SMALL_ROOMS: true, ROOM_TK: 3, FIT_ROOM: true, FIT_W: 1, FIT_H: 1, PACE: 0.7, WAVE: { fight: 1.3, elite: 1.15, boss: 1.2, pay: 1.2 },
+  const TUNE = { BAG_BASE: 4, BAG_STEP: 2, SUP: { camp: 3 }, RAID: 0.2, HIT: { pc: 5, mon: 3 }, SMALL_ROOMS: true, ROOM_TK: 3, FIT_ROOM: true, FIT_W: 1, FIT_H: 1, PACE: 0.7, WAVE: { fight: 1.3, elite: 1.15, boss: 1.2, pay: 1.2 },
     VIEW_K: 0.87, RT: false,
     // PICK: 전투 승리 보상 셋 중 하나 (lootOffer — 아래 「전투 승리 보상」, 2026-11-30 출발값 · 맞추지 않음). 양 배율 m = K[전투 종류] × (막힌 방이면 BIG)
     //   GOLD: 금화 (a + b × 층) × m · CAMP: 야영 물자 × m · XP: 파티 전원 그 레벨 필요 경험치의 비율 × m · BOON: 축복 수치 + BOON_UP × (m − 1)
     //   MAGIC: 장비가 마법 물건일 확률 (1 · 2층은 절반 — 아니면 기본 장비 = 일반) · UP: 전투 종류의 등급 보정 · PITY: 희귀(HI) 아래가 나올 때마다 한 단계 오를 확률이 이만큼 는다
     PICK: { GOLD: [12, 4], CAMP: 1, XP: 0.15, BOON: 0.15, BOON_UP: 0.05, K: { fight: 1, elite: 2, boss: 3 }, BIG: 2, MAGIC: 0.3, UP: { fight: 0, elite: 1, boss: 2 }, PITY: 0.15, HI: 2 } }; // RT: 원정 전투가 실시간 루프(G.Battle)로 도는가 — 켜면 양쪽 체력에 G.Battle.TUNE.K가 걸린다 (G.Battle.K — 아래 hook). 원정 화면(js/app/dive_ui.js world)이 켠다 · 시험 · 랩은 켜고 돈다
     /* VIEW_K: 작은 방 모드의 화면 배율 (2026-11-24 사용자: 「캐릭터는 조금 더 줄여야」 — 인형 45px → 39px쯤, 예전 전투 33px와의 사이) */ // SMALL_ROOMS: 작은 방 · PACE: ×1의 빠르기 배율 (2026-11-24 — 0.7 = 30% 느리게) // HIT: 원정의 명중 보정 (d20에 더함) — 실측 영웅 60% · 몬스터 40%라 빗나감이 절반이었다 (2026-11-24, 시험값) // 물자는 야영 물자 · 횃불 둘 (치유 물약은 원정에서 없앴다) · RAID: 안전하지 않은 방에서 야영할 때 이웃한 안 치운 적 무리마다 습격 확률 // 도둑 도구 · 열림 두루마리는 없앴다 (자물쇠 따기 = 로그의 스킬, 열림 = 주문 스킬)
-  const SUP_KEYS = ['torch', 'camp']; // 계단 야영: 살아 있는 사람의 최대 체력 대비 회복 (4단계는 주문 슬롯 · 기술 횟수도 — 긴 휴식)
+  const SUP_KEYS = ['camp']; // 계단 야영: 살아 있는 사람의 최대 체력 대비 회복 (4단계는 주문 슬롯 · 기술 횟수도 — 긴 휴식)
   const byId = id => TREE.find(t => t.id === id);
   // autoOn: 자동 재출발 (2026-11-25부터 기본 끔 — 지도 화면에서 켠다) · rec: 최근 원정 [금화, 분] (자리 비운 동안의 정산) · seen: 마지막으로 본 시각(ms)
   // dex: 도감 — m: 몬스터 이름 → { met: 만난 수, kill: 잡은 수 } · h: 빌드 id → 데리고 나간 원정 수
@@ -144,9 +151,12 @@ G.Dive = (() => {
   //   order = 이 저장에서 직업이 열리는 차례 (앞의 둘이 첫 두 영웅, 그 뒤는 CLS 차례) — 「영웅 들이기」가 이 차례로 연다. 옛 저장은 order가 없어 CLS 차례 그대로
   const FRONT = ['dragoon', 'barbarian', 'paladin', 'monk'];
   const firstPair = (rng = Math.random) => { const one = L => L[Math.floor(rng() * L.length)], a = one(FRONT), b = one(CLS.filter(c => !FRONT.includes(c))); return { party: [], start2: [a, b] }; }; // start2: 첫 두 영웅의 직업 (1성 — 세계가 선 뒤 ensure가 만든다)
-  const fresh = () => ({ v: 3, mapSeed: newSeed(), maps: {}, plan: {}, trail: {}, fail: {}, shown: {}, gold: 0, deep: 0, runs: 0, wins: 0, up: {}, ...firstPair(), roster: {}, start: 0, last: null, rec: [], seen: 0, dex: { m: {}, h: {}, i: {} }, fv: FV, nextHid: 0, board: null, evs: {}, evPlan: {}, miss: {}, dead: {}, bag: { torch: 1, camp: 1 }, campPlan: {}, fullBack: false, deadStop: true, ...BASE });
+  const fresh = () => ({ v: 3, mapSeed: newSeed(), maps: {}, plan: {}, trail: {}, fail: {}, shown: {}, gold: 0, deep: 0, runs: 0, wins: 0, up: {}, ...firstPair(), roster: {}, start: 0, last: null, rec: [], seen: 0, dex: { m: {}, h: {}, i: {} }, fv: FV, nextHid: 0, board: null, evs: {}, evPlan: {}, miss: {}, dead: {}, bag: { camp: 1 }, campPlan: {}, fullBack: false, deadStop: true, ...BASE });
   // v1 · v2(영웅이 판마다 새로 만들어지던 때) 저장은 구조가 달라 새로 시작한다 — 망가진 저장에도 죽지 않는다
-  const load = raw => { try { const o = JSON.parse(raw || '{}'); if (o.v !== 3) return fresh(); const s = { ...fresh(), ...o, ...(o.bh ? {} : BASE) }; /* bh 없는 옛 저장은 새 기본 설정으로 한 번 바꾼다 */ s.up = { ...s.up }; s.roster = { ...(o.roster || {}) }; s.rec = [...(o.rec || [])]; s.dex = { m: { ...(o.dex?.m || {}) }, h: { ...(o.dex?.h || {}) }, i: { ...(o.dex?.i || {}) } }; s.maps = { ...(o.maps || {}) }; s.plan = { ...(o.plan || {}) }; s.trail = { ...(o.trail || {}) }; s.fail = { ...(o.fail || {}) }; s.shown = { ...(o.shown || {}) }; if (!o.mapSeed) s.mapSeed = newSeed(); s.evs = JSON.parse(JSON.stringify(o.evs || {})); s.evPlan = JSON.parse(JSON.stringify(o.evPlan || {})); s.campPlan = {}; s.plan = {}; /* 경로 계획 · 야영 지점은 없앴다 (2026-11-26) */ s.miss = { ...(o.miss || {}) }; s.dead = { ...(o.dead || {}) }; s.bag = o.bag ? { ...o.bag } : null; /* 옛 저장: 사망자 없음 · 짐 = 해금한 만큼 다 */ if ((o.fv || 0) < FV) { for (const k of ['maps', 'plan', 'trail', 'fail', 'shown', 'evs', 'evPlan', 'campPlan', 'miss']) if (s[k]) s[k] = {}; s.fv = FV; } migrate(s, o); pinAll(s); return s; } catch (e) { return fresh(); } };
+  const load = raw => { try { const o = JSON.parse(raw || '{}'); if (o.v !== 3) return fresh(); const s = { ...fresh(), ...o, ...(o.bh ? {} : BASE) }; /* bh 없는 옛 저장은 새 기본 설정으로 한 번 바꾼다 */ s.up = { ...s.up }; s.roster = { ...(o.roster || {}) }; s.rec = [...(o.rec || [])]; s.dex = { m: { ...(o.dex?.m || {}) }, h: { ...(o.dex?.h || {}) }, i: { ...(o.dex?.i || {}) } }; s.maps = { ...(o.maps || {}) }; s.plan = { ...(o.plan || {}) }; s.trail = { ...(o.trail || {}) }; s.fail = { ...(o.fail || {}) }; s.shown = { ...(o.shown || {}) }; if (!o.mapSeed) s.mapSeed = newSeed(); s.evs = JSON.parse(JSON.stringify(o.evs || {})); s.evPlan = JSON.parse(JSON.stringify(o.evPlan || {})); s.campPlan = {}; s.plan = {}; /* 경로 계획 · 야영 지점은 없앴다 (2026-11-26) */ s.miss = { ...(o.miss || {}) }; s.dead = { ...(o.dead || {}) }; s.bag = o.bag ? { ...o.bag } : null; /* 옛 저장: 사망자 없음 · 짐 = 해금한 만큼 다 */ if ((o.fv || 0) < FV) { for (const k of ['maps', 'plan', 'trail', 'fail', 'shown', 'evs', 'evPlan', 'campPlan', 'miss']) if (s[k]) s[k] = {}; s.fv = FV; } migrate(s, o); upFix(s); pinAll(s); return s; } catch (e) { return fresh(); } };
+  // 옛 시설 단계 (2026-11-30): 횃불 단계 · 챙길 횃불은 조용히 버린다 · 배속 단계는 낸 금화를 돌려준다 (배속은 처음부터 셋). 보급소의 야영 물자 · 가방 칸은 id 그대로라 이어진다
+  const SPD_OLD = [30, 400];
+  function upFix(s) { delete s.up.torch; if (s.bag) delete s.bag.torch; if (s.up.spd) { s.gold += SPD_OLD.slice(0, s.up.spd).reduce((a, b) => a + b, 0); delete s.up.spd; } }
   // 옛 저장의 저항 물건 (2026-11-30 — 저항의 반지 · 저항의 갑옷 · 용비늘 갑옷): 종류(t.res)가 안 적힌 것에 한 번 적는다. 낀 것(h.tr)은 지난 판의 번호가 가리키던 종류 그대로, 창고 · 바닥의 것은 번호가 없어 무작위로 한 번 (그 뒤로는 안 바뀐다)
   function pinAll(s, rng = Math.random) { const pin = t => G.Gear.pinRes(t, t?.id > 0 ? t.id : rng() * 10); for (const h of Object.values(s.roster || {})) for (const t of h?.tr || []) pin(t); for (const e of (s.stash || []).concat(Object.values(s.drops || {}).flat().flatMap(q => q?.items || []))) pin(e?.x?.t); }
   // ── 개인 영웅 (2026-11-27 영웅 모델): 명단 = 영웅 번호(h1, h2 …) → { m: 엔진 사람(JSON) · tr: 낀 마법 물건 }. 같은 직업이 여럿일 수 있다 ──
@@ -184,8 +194,8 @@ G.Dive = (() => {
   function applicant(s, f, star, rng) { const cls = CLS[Math.floor(rng() * CLS.length)], m = JSON.parse(JSON.stringify(hireKit(member(f, cls, Math.min(star * 4, newLv(s)), rng, null, star), rng))); return { m, fee: fee(star, m.lv) }; }
   function post(s, tier, big = false, rng = Math.random, f = G.S.w.fantasy) {
     const B = BOARD[tier], c = postCost(tier, big); if (!B || s.gold < c) return false; s.gold -= c;
-    const L = Array.from({ length: big ? BIG_N : SMALL_N }, () => applicant(s, f, rollStar(B.p, rng), rng));
-    if (big && !L.some(a => a.m.star >= 3)) L[Math.floor(rng() * L.length)] = applicant(s, f, Math.max(3, rollStar(B.p, rng)), rng);
+    const p = luck(B.p, step(s, 'tav_star')), L = Array.from({ length: (big ? BIG_N : SMALL_N) + step(s, 'tav_n') * TAV_N * (big ? 2 : 1) }, () => applicant(s, f, rollStar(p, rng), rng));
+    if (big && !L.some(a => a.m.star >= 3)) L[Math.floor(rng() * L.length)] = applicant(s, f, Math.max(3, rollStar(p, rng)), rng);
     s.board = { tier, big, list: L }; return true;
   }
   const canHire = (s, i) => { const a = s.board?.list?.[i]; return !a ? '없음' : heroes(s).length >= ROSTER_CAP ? '명단' : s.gold < a.fee ? '금화' : true; };
@@ -194,11 +204,11 @@ G.Dive = (() => {
   //   계열 빌드만 (주문 직업은 성급 배치 전이라 막는다). 바친 영웅의 마법 물건은 창고로 (자리가 모자라면 막는다)
   const isLine = m => !!G.Builds.byId(m?.build)?.line;
   const skillsOf = m => G.Builds.slots(m).filter(Boolean);
-  function inheritOpts(s, to) { const m = s.roster[to]?.m; if (!m || !isLine(m) || (m.star || 1) >= STAR_MAX) return []; const mine = new Set(skillsOf(m));
-    return heroes(s).filter(h => h !== to && !s.dead?.[h]).map(h => s.roster[h].m.cls === m.cls && isLine(s.roster[h].m) && (s.roster[h].m.star || 1) > (m.star || 1) ? { hid: h, sk: skillsOf(s.roster[h].m).filter(k => !mine.has(k)) } : null).filter(o => o && o.sk.length); }
+  function inheritOpts(s, to) { const m = s.roster[to]?.m, out = away(s); if (!m || !isLine(m) || (m.star || 1) >= STAR_MAX || out.has(to)) return []; const mine = new Set(skillsOf(m));
+    return heroes(s).filter(h => h !== to && !s.dead?.[h] && !out.has(h)).map(h => s.roster[h].m.cls === m.cls && isLine(s.roster[h].m) && (s.roster[h].m.star || 1) > (m.star || 1) ? { hid: h, sk: skillsOf(s.roster[h].m).filter(k => !mine.has(k)) } : null).filter(o => o && o.sk.length); }
   function inherit(s, to, from, k) {
     const o = inheritOpts(s, to).find(x => x.hid === from); if (!o || !o.sk.includes(k)) return '불가';
-    const give = (s.roster[from].tr || []).map(t => entryOf(xDesc({ kind: 'magic', t }))); if ((s.stash || []).length + give.length > STASH_CAP) return '창고';
+    const give = (s.roster[from].tr || []).map(t => entryOf(xDesc({ kind: 'magic', t }))); if ((s.stash || []).length + give.length > stashCap(s)) return '창고';
     (s.stash = s.stash || []).push(...give); const m = s.roster[to].m; m.star = (m.star || 1) + 1; m.inh = { ...(m.inh || {}), [m.star]: k };
     delete s.roster[from]; if (s.dead) delete s.dead[from]; if (s.form) delete s.form[from]; s.party = (s.party || []).filter(h => h !== from); return true;
   }
@@ -210,17 +220,18 @@ G.Dive = (() => {
   const complete = s => TREE.every(t => step(s, t.id) >= t.cost.length);
   // 지금 값
   const seats = s => Math.min(5, Math.max(2, 1 + (s.deep || 0))); /* 파티 자리 = 깬 층 수 + 1, 둘부터 다섯까지 (2026-11-27 — 1층도 둘이 나간다: 혼자는 직업마다 버티는 힘이 너무 달라 1층을 맞출 수 없다 · 금화로 사던 「파티 자리」 줄은 없앴다, 옛 저장의 up.seat은 무시) */
-  const camp = s => 0 /* 계단 회복 없음 — 회복은 야영뿐 */, speeds = s => [2, 4, 8].slice(0, 1 + step(s, 'spd'));
+  const camp = s => 0 /* 계단 회복 없음 — 회복은 야영뿐 */, speeds = s => [2, 4, 8]; // 배속은 처음부터 셋 (2026-11-30 — 해금에서 뺐다)
   // 들고 가는 물자 (탐사 규칙의 st.items 이름)
   // 야영 물자 (2026-11-26 사용자: 「방마다 줄어드는 형태로」 — FTL의 연료): 방을 옮길 때마다 1, 0이면 옮길 때마다 전원 최대 체력의 10%. 정리한 방에서 REST개로 전체 회복 (야영 방은 REST_CAMP)
   //   판마다 CAMP_FREE개는 공짜, 그 위로 길드에서 산다 (짐 칸은 차지하지 않는다)
   const CAMP_FREE = 9, /* 한 판 = 한 층의 연료 (2026-11-27): 입구 → 우두머리 5걸음 · 다 돌면 13~17걸음 — 곧장 가면 남고(야영 한 번) 다 돌면 모자란다 */ CAMP_BUY = 6, CAMP_STEP = 4, REST = 3, REST_CAMP = 1, STARVE = 0.1;
-  const kit = s => ({ torch: 1 + step(s, 'torch'), camp: CAMP_BUY + CAMP_STEP * step(s, 'camp') });
+  const kit = s => ({ camp: CAMP_BUY + CAMP_STEP * step(s, 'camp') });
   // 나갈 파티: 고른 직업 중 열린 것만, 자리 수까지 (비면 파이터 · 클레릭)
   // 사망한 영웅은 되살릴 때까지 나가지 못한다 (모두 죽었으면 빈 파티 — 길드가 출발을 막는다)
-  function team(s) { const open = heroes(s).filter(c => !s.dead?.[c]), t = [...new Set(s.party)].filter(c => open.includes(c)).slice(0, seats(s)); return t.length ? t : open.slice(0, Math.min(2, seats(s))); }
+  const away = s => new Set((s.disp || []).filter(Boolean).flatMap(d => d.ids || [])); // 파견 중인 영웅 (js/game/hall.js) — 본 원정 파티에 못 든다
+  function team(s) { const out = away(s), open = heroes(s).filter(c => !s.dead?.[c] && !out.has(c)), t = [...new Set(s.party)].filter(c => open.includes(c)).slice(0, seats(s)); return t.length ? t : open.slice(0, Math.min(2, seats(s))); }
   const lead = s => { const t = team(s); return t.includes(s.lead) ? s.lead : t[0] || null; }; // 직접 조종하는 영웅 (2026-11-30 — 파티 구성에서 고른다 · 저장 s.lead): 파티에 없으면 첫 영웅
-  function toggle(s, cls) { if (s.dead?.[cls]) return; const t = team(s), i = t.indexOf(cls); if (i >= 0) { if (t.length > 1) t.splice(i, 1); } else if (heroes(s).includes(cls)) { if (t.length >= seats(s)) t.pop(); t.push(cls); } s.party = t; }
+  function toggle(s, cls) { if (s.dead?.[cls] || away(s).has(cls)) return; const t = team(s), i = t.indexOf(cls); if (i >= 0) { if (t.length > 1) t.splice(i, 1); } else if (heroes(s).includes(cls)) { if (t.length >= seats(s)) t.pop(); t.push(cls); } s.party = t; }
   // 깬 층 보너스: 그 층의 우두머리를 잡으면 (깊을수록 많이 — 용은 완주 몫까지)
   const bonus = fl => Math.round(20 * Math.pow(1.3, fl - 1)) + (fl === LAST ? 3000 : 0); // 20층이라 오름을 1.6 → 1.3으로 (금화 수치는 재화 이야기 때 다시)
   const bonusTo = (fl, from = 1) => { let g = 0; for (let i = from; i <= fl; i++) g += bonus(i); return g; }; // from = 출발 층 · fl = 깬 층 (한 판 = 한 층이라 깼으면 그 층 하나, 못 깼으면 0)
@@ -243,7 +254,7 @@ G.Dive = (() => {
   const supCost = o => SUP_KEYS.reduce((a, k) => a + TUNE.SUP[k] * (o[k] || 0), 0);
   // 출발할 때 챙긴다: 칸 · 금화가 허락하는 만큼 (빚이 있으면 값이 드는 것은 못 산다). 금화를 내고 실제로 챙긴 개수를 돌려준다
   function pack(s, t = team(s)) {
-    const want = bagPlan(s), cap = bagCap(s, t), got = { torch: 0, camp: 0, potion: 0, knockScroll: 0, tools: 0, seeScroll: 0 }; let used = 0; // 두루마리 · 도구는 0 (없앴다)
+    const want = bagPlan(s), cap = bagCap(s, t), got = { camp: 0, potion: 0, knockScroll: 0, tools: 0, seeScroll: 0 }; let used = 0; // 두루마리 · 도구는 0 (없앴다)
     for (const k of SUP_KEYS) for (let i = 0; i < want[k] && (k === 'camp' || used < cap); i++) { const c = TUNE.SUP[k]; if (c && s.gold < c) break; s.gold -= c; got[k]++; if (k !== 'camp') used++; }
     got.camp += CAMP_FREE; return got;
   }
@@ -281,11 +292,10 @@ G.Dive = (() => {
   // 지금 쉴까: 계획한 야영 지점이거나(그 방 일이 끝난 뒤), 계획이 없고 체력 평균이 절반 아래일 때
   function wantCamp(s, st) { if (!canCamp(st) || st.camped?.[`${st.floor}:${st.at}`]) return false; const left = (st.items.camp || 0) - restCost(st); return hurt(st) < (st.map.nodes[st.at].type === 'camp' ? 0.8 : 0.5) && left >= Math.max(2, Math.min(9, toBoss(st))); } // 자동: 다쳤고 쉬어도 물자가 둘은 · 우두머리 방까지 갈 만큼은 남을 때
   // 원정 중 짐: 물자 개수 + 전리품(st.loot) — 가득 차면 값이 가장 낮은 전리품부터 두고 간다 (물자는 버리지 않는다)
-  const supN = st => st.items.torch || 0; // 짐 칸: 횃불만 (야영 물자는 칸을 안 차지한다)
   // ── 보석 (2026-11-23, 보물로만 — 팔기만): SRD 주문 재료의 보석 이름 · 값 단계 (값은 우리 금화 규모로, 시험값). 같은 보석은 한 칸에 GEM_STACK개까지
   const GEMS = [{ id: 'jade', n: '옥', g: 5 }, { id: 'pearl', n: '진주', g: 20 }, { id: 'diamond', n: '다이아몬드', g: 45 }, { id: 'bpearl', n: '흑진주', g: 70 }, { id: 'sapphire', n: '사파이어', g: 120 }, { id: 'bigdia', n: '큰 다이아몬드', g: 400 }], GEM_STACK = 5;
   const slotsOf = e => (e.gem ? Math.ceil((e.cnt || 1) / GEM_STACK) : 1);
-  const bagUsed = st => supN(st) + (st.loot || []).reduce((a, e) => a + slotsOf(e), 0);
+  const bagUsed = st => (st.loot || []).reduce((a, e) => a + slotsOf(e), 0);
   const bagFull = st => bagUsed(st) >= (st.bagCap || 0);
   function stow(st, e) { st.loot = st.loot || []; const same = e.gem && st.loot.find(q => q.gem === e.gem); if (same) same.cnt = (same.cnt || 1) + (e.cnt || 1); else st.loot.push(e.gem ? { ...e, cnt: e.cnt || 1 } : e); const out = [];
     while (bagUsed(st) > (st.bagCap || 0) && st.loot.length) { const i = st.loot.reduce((b, q, j) => (q.gold < st.loot[b].gold ? j : b), 0), q = st.loot[i]; if (q.gem && q.cnt > 1) { q.cnt--; out.push({ ...q, cnt: 1 }); } else out.push(st.loot.splice(i, 1)[0]); } return out; } // 가득 차면 값이 낮은 것부터 (보석은 하나씩)
@@ -296,7 +306,8 @@ G.Dive = (() => {
   //   창고(s.stash): 판이 끝나면 짐의 장비가 들어간다 (STASH_CAP칸 — 넘치면 반값에 판다) · 길드에서 끼우기 · 빼기 · 팔기
   //   떨어진 장비(s.drops[층] = [{ room, items }]): 죽은 영웅의 장비(기본 장비 + 낀 마법 물건 — 쓰러진 방에) · 전멸하면 전원의 장비와 짐까지. 그 방에 들어서면 짐으로 (arrive)
   const STASH_CAP = 20;
-  const stashPut = (s, e) => { s.stash = s.stash || []; if (s.stash.length < STASH_CAP) { s.stash.push(e); return 0; } return e.gold || 0; }; // 창고에 넣는다 — 찼으면 그 값에 판다 (판 값을 돌려준다). 판이 끝날 때 · 길드에서 바꿔 끼울 때 같은 규칙 (2026-11-30)
+  const stashCap = s => STASH_CAP + STASH_STEP * step(s, 'stash'); // 창고 시설
+  const stashPut = (s, e) => { s.stash = s.stash || []; if (s.stash.length < stashCap(s)) { s.stash.push(e); return 0; } return e.gold || 0; }; // 창고에 넣는다 — 찼으면 그 값에 판다 (판 값을 돌려준다). 판이 끝날 때 · 길드에서 바꿔 끼울 때 같은 규칙 (2026-11-30)
   // 원정 전리품에서 빼는 마법 물건 (2026-11-27 사용자: 충전식은 「오토배틀러에서 변수로 작용하고 관리도 어려울거같아서」 · 「탐험용 물건은 이제 빼자 — 영웅이 랜덤하게 해당 스킬들을 가지고 있게 했으니까」 · 「효과 없는 아이템은 그냥 제거」)
   //   충전 · 횟수로 쓰는 것(주문 지팡이 · 완드 · 소환 · 한 번 쓰는 탄환 · 목걸이 구슬) · 탐험 판정용(은신 · 지각 · 수영 · 비행 · 어둠 눈) · 효과가 빈 것
   const BAN_CH = new Set(['castN', 'ram', 'dazzle', 'bands', 'gemBeam', 'haunt', 'rule', 'flask', 'rebuke', 'pearl', 'wither', 'invisCloak', 'beads', 'summonIt', 'slay', 'flyIt']);
@@ -562,7 +573,7 @@ G.Dive = (() => {
     { const DN = G.Dnd, h0 = DN.srdHP; DN.srdHP = function () { return h0.apply(this, arguments) * G.Battle.K(); }; }
     if (G.Sum) { const s0 = G.Sum.spawn; G.Sum.spawn = function () { const e = s0.apply(this, arguments); if (e) e.hp = e.max = Math.round(e.max * G.Battle.K()); return e; }; }
     const sp0 = G.Fantasy.spawnMon; G.Fantasy.spawnMon = function () { const o = sp0.apply(this, arguments); if (o) { o.scale = G.Battle.K(o.boss); o.hp = o.max = Math.round(o.max * o.scale); } if (curS && o?.n && loreIn(live.filter(Boolean))) affMark(curS, o.n); if (curS && o?.n) { const e = curS.dex.m[o.n] = curS.dex.m[o.n] || { met: 0, kill: 0 }; e.met++; } return o; }; // 도감: 그 방에 선 몬스터 = 만난 것
-    if (typeof RUN !== 'undefined') { RUN.SPECS = SPECS; RUN.FIXDOORS = true; RUN.X = XRUN; RUN.SMALL = TUNE.SMALL_ROOMS; RUN.TK = TUNE.ROOM_TK; RUN.COMPACT = TUNE.SMALL_ROOMS; } /* 2026-11-28 사용자: 전투방이 작다 — 작은 방의 칸 수는 그대로, 1칸 = 2×2 → 3×3 타일(ROOM_TK): 10~14타일 방 → 15~21 */ // SMALL: 작은 방 (폰 화면 — 줌아웃 없이 전투 방이 들어오게) // 설계서 · 문 잇기 · 탐험 판정(영웅 수치)은 원정 페이지에서만 // 설계서 · 문 잇기는 원정 페이지에서만
+    if (typeof RUN !== 'undefined') { if (RUN.ITEMS) delete RUN.ITEMS.torch; /* 횃불은 없다 (2026-11-30) */ RUN.SPECS = SPECS; RUN.FIXDOORS = true; RUN.X = XRUN; RUN.SMALL = TUNE.SMALL_ROOMS; RUN.TK = TUNE.ROOM_TK; RUN.COMPACT = TUNE.SMALL_ROOMS; } /* 2026-11-28 사용자: 전투방이 작다 — 작은 방의 칸 수는 그대로, 1칸 = 2×2 → 3×3 타일(ROOM_TK): 10~14타일 방 → 15~21 */ // SMALL: 작은 방 (폰 화면 — 줌아웃 없이 전투 방이 들어오게) // 설계서 · 문 잇기 · 탐험 판정(영웅 수치)은 원정 페이지에서만 // 설계서 · 문 잇기는 원정 페이지에서만
     // 원정 화면의 떠오르는 글자: 피해 숫자(치명타 포함) · 빗나감 · 회복 · 레벨 업 · 면역 · 저항 · 약점만 (버프 · 「방에 들어선다!」 · 「차례를 넘긴다」 · 금화 · 경계 표시 ! ?는 띄우지 않는다)
     // 겹침은 화면 쪽(render/fxlayer.js)이 화면 픽셀로 쌓아 푼다 (여기서 칸을 밀면 많이 맞을수록 숫자가 적에게서 멀어졌다)
     const fx0 = G.fx; G.fx = function (rt, o) {
@@ -637,7 +648,7 @@ G.Dive = (() => {
   }
   // ── 명단: 직업마다 영웅 하나. 처음 파티에 넣을 때 들인다 — (명단 최고 레벨 − NEW_GAP), 최소 3레벨 ──
   const topLv = s => Math.max(0, ...Object.values(s.roster).map(h => h.m.lv));
-  const newLv = s => Math.max(START_LV, topLv(s) - NEW_GAP);
+  const newLv = s => Math.max(START_LV + TRAIN_LV * step(s, 'train'), topLv(s) - NEW_GAP); // 훈련장: 최소 레벨
   // 저장된 영웅을 이 세계(f)에 되살린다: 사람은 그대로(번호만 이 세계의 것으로), 마법 물건은 파티 공용 목록에 그 사람이 낀 채로
   function revive(f, s, cls, rng) {
     const h = s.roster[cls]; if (!h) return null; // cls = 영웅 번호 (옛 이름 그대로)
@@ -668,14 +679,14 @@ G.Dive = (() => {
     const r = G.Fantasy.rt(f); G.Fantasy.syncAllies(f);
     f.town = false; r.phase = 'explore'; r.turn = null; r.mons = []; r.chests = []; r.fields = [];
     G.Trinket.sync?.(f); live = G.Party.members(f); xp0 = live.map(totalXp); // 앞장은 f.leader(사본)이라 명단 차례대로 엔진 쪽 사람을 잡아 둔다
-    f.turnX = speeds(s).includes(s.spdX) ? s.spdX : speeds(s)[speeds(s).length - 1]; // 고른 배속은 기억한다 · 처음엔 연 것 중 가장 빠른 것
+    f.turnX = speeds(s).includes(s.spdX) ? s.spdX : speeds(s)[0]; // 고른 배속은 기억한다 · 처음엔 ×1
     r.map = map; r.seen = new Uint8Array(map.w * map.h).fill(1); r.seenVer = (r.seenVer || 0) + 1;
     return { f, r };
   }
   // 탐사 기록(st)을 원정에 맞춘다: 탐사 규칙의 체력을 엔진 체력(레벨에 맞는 값)으로 — 함정 2d6 · 사건 피해가 레벨과 맞게 / 시작 물자 / 번 금화의 기준
   function outfit(st, r, s) {
     st.party.forEach((m, i) => { const p = r.party[i]; if (p) { m.hp = m.max = Math.max(1, Math.round(p.max / G.Battle.K())); m.hero = p.merc; m.uid = p.merc?.uid; } }); // hero: 탐험 판정 = 그 영웅의 실제 수치 · 탐사 기록의 체력은 SRD 크기 그대로 (함정 · 사건의 피해가 SRD 주사위다 — 전투와는 비율로 주고받는다: crawl.js syncToG · syncToRUN)
-    Object.assign(st.items, pack(s)); st.bagCap = bagCap(s); st.loot = []; st.gold0 = st.gold; cur = st; curS = s; statInit(st); LOOT.length = 0; recall(st, s); // 짐: 챙긴 물자 (금화는 길드에서 낸다)
+    Object.assign(st.items, pack(s)); delete st.items.torch; st.bagCap = bagCap(s); st.loot = []; st.gold0 = st.gold; cur = st; curS = s; statInit(st); LOOT.length = 0; recall(st, s); // 짐: 챙긴 물자 (금화는 길드에서 낸다)
     for (const p of r.party) if (p.merc?.build) s.dex.h[p.merc.build] = (s.dex.h[p.merc.build] || 0) + 1; // 영웅 도감: 데리고 나간 빌드
   }
   // ── 층 지도 고정 · 지도 기억 · 경로 (2026-11-23) ──
@@ -727,8 +738,6 @@ G.Dive = (() => {
   // 길드의 지도 화면: 그 층의 지도를 다시 만들고 기억한 것만 드러낸 탐사 기록 꼴 (RUN.draw.render · RUN.moveActs가 그대로 읽는다). 파티는 지금 고른 사람들 · 물자는 지금 해금
   // 지도 만들기는 무겁다 (설계서 층은 한 장에 0.1~0.3초) — 길드 지도 화면은 같은 층을 자꾸 다시 그리니 씨앗마다 한 번만 만들고 사본을 쓴다
   const GEN = new Map(); const genMap = (seed, fl) => { const k = seed + ':' + fl; if (!GEN.has(k)) { if (GEN.size > 24) GEN.clear(); GEN.set(k, JSON.stringify(RUN.gen.make(seed, fl))); } return JSON.parse(GEN.get(k)); };
-  // ── 곁방 · 횃불 (설계서 층): 곁방(막다른 방)에 한 번 들를 때 횃불 하나 — 큰길 · 갈래는 공짜. 층마다 다시 채운다 (해금한 개수 + 빛 소마법이나 전원 암시야면 1)
-  //    횃불이 없어도 들어간다: 적이 있는 방이면 기습당하고(적이 먼저), 그 밖이면 어둠 속 함정 피해 (탐사 규칙의 함정과 같은 2d6 · 민첩 13 내성이면 절반)
   // 방에서 얻는 것 (지도에 미리 — 실제 규칙의 값): 물건 수(G.Gear.N_DROP) · 나올 수 있는 등급(실제 굴림 pickR이 쓰는 무게 줄 rRow — 전에는 층을 2로 나눠 실제(4)보다 깊은 줄을 보였다, 2026-11-30) · 포로 구출 = 동료 +1 · 야영 = 긴 휴식(체력 100%)
   //   전투 방 (2026-11-30 승리 보상 셋 중 하나): 정예 · 우두머리 · 막힌 방의 전투 = 장비 1 (고르면) · 그 장비가 낼 수 있는 등급 (lootTier — 보정 pity 몫은 빼고) / 막힌 방의 상자 = vault (물건 둘 · 두 구역 깊은 표)
   const tierSet = (floor, type, big) => { const P = TUNE.PICK, w = rRow(floor, 'fight'), r0 = [0, ...w.map((x, i) => (x > 0 ? i + 1 : 0)).filter(Boolean)]; return [...new Set(r0.map(r => Math.min(4, r + (P.UP[type] || 0) + (big ? 1 : 0))))].filter(Boolean).sort(); };
@@ -761,7 +770,6 @@ G.Dive = (() => {
   function gateInfo(s, V, q) {
     const k = gateKey(V, q), S0 = STATE[k]; if (!S0) return []; const hs = team(s).map(c => s.roster[c]?.m).filter(Boolean), seen = known(s, k);
     const rows = S0.by.map(g => { const h = hs.find(m => knacksOf(m).includes(g)); return { k: KNACK[g].n, ic: KNACK[g].ic, key: g, who: [KNACK[g].need], val: h ? clsName(h.cls) : null }; }).filter(x => x.val || seen.includes(x.key));
-    if (S0.torch) rows.push({ k: '횃불', who: ['누구나'], val: null });
     return rows;
   }
   // ── 탐험 스킬 (2026-11-23, SRD 직업 기능 · 주문 — 그 레벨이 되어야 생긴다): [id, 레벨]. 탐험에만 쓴다 (전투 스킬 여섯 칸과 별개)
@@ -783,11 +791,11 @@ G.Dive = (() => {
   const knacksOf = h => { if (!h) return []; const ab = h.ab ? G.Dnd.ab(h) : {}, L = []; if (ab.str >= KN_STR) L.push('brk'); if (h.cls === 'rogue') L.push('pick', 'disarm'); L.push(...(h.xsp || [])); if (ab.wis >= KN_WIS) L.push('eye'); return L; };
   // ── 문의 장애물 (2026-11-27 사용자: 「탐험과 사건을 분리」 · 「잠긴문을 열지 못하면 그 방 자체를 못들어가는거」): 탐험 = 문, 사건 = 방 안
   //   gate = 넘는 재주가 없으면 못 들어간다 (설계서의 곁방에만 놓인다 — 큰길은 막히지 않는다) · by = 넘는 재주, 앞의 것 먼저 (조용한 따기가 시끄러운 부수기보다 앞) · 숨은 문은 눈썰미가 있어야 보인다 (explore/rules.js roomActs)
-  //   함정 · 어둠은 막지 않는다: 함정 해제가 없으면 피해 · 어둠은 빛 주문 · 횃불 · 전원 암시야, 없으면 기습
+  //   함정 · 어둠은 막지 않는다: 함정 해제가 없으면 피해 · 어둠은 빛 주문 · 암시야를 가진 영웅 하나, 없으면 기습 (횃불은 2026-11-30에 없앴다)
   const STATE = {
     lock: { n: '잠긴 문', ic: 'lock', by: ['pick', 'brk'], gate: true }, bars: { n: '창살', ic: 'lock', by: ['pick', 'brk'], gate: true },
     seal: { n: '봉인', ic: 'orb', by: ['unseal'], gate: true }, rubble: { n: '무너진 길', ic: 'rock', by: ['brk'], gate: true },
-    trap: { n: '함정', ic: 'warn', by: ['disarm'], none: '피해' }, dark: { n: '어둠', ic: 'moon', by: ['light'], torch: true, none: '기습' }, sleep: { n: '잠듦', ic: 'moon', by: [], none: '선공' },
+    trap: { n: '함정', ic: 'warn', by: ['disarm'], none: '피해' }, dark: { n: '어둠', ic: 'moon', by: ['light'], none: '기습' }, sleep: { n: '잠듦', ic: 'moon', by: [], none: '선공' },
   };
   const LOUD = { brk: true }; // 부수면 시끄럽다: 안의 적이 알아챈다 (잠든 적이 깬다 — 선공이 없다)
   // 겪으면 기억 (2026-11-27): 그 장애물을 어떤 재주로 넘어 봤나 (저장 s.knew) — 못 넘는 문의 표지 · 지도에 넘는 재주가 보인다. 처음 보는 것은 모른다 (창살은 잠긴 문과 같이 센다)
@@ -795,12 +803,11 @@ G.Dive = (() => {
   const learn = (s, k, g) => { if (!s || !STATE[k]) return; s.knew = s.knew || {}; const L = s.knew[knewKey(k)] = s.knew[knewKey(k)] || []; if (!L.includes(g)) L.push(g); };
   // 그 길(e — 이 방에서 나가는 쪽) 너머 방(n)의 상태 키 (없으면 null)
   const stateOf = (e, n) => (e.kind === 'locked' && !e.opened ? e.lock || 'lock' : e.kind === 'trap' && !e.disarmed ? 'trap' : (e.kind === 'dark' && !e.walked) || (n?.dark && !n.lit) ? 'dark' : n?.sleepy && !n.alert && !n.visited ? 'sleep' : null);
-  // 지금 파티로 그 장애물을 넘나: { k, st: 이름, ic, sk: 쓰는 재주, who: 넘는 사람(탐사 사람), tag: '횃불 N' | '암시야' | 없을 때 결과, ok, shut: 못 들어감, loud: 시끄럽게 연다 }
+  // 지금 파티로 그 장애물을 넘나: { k, st: 이름, ic, sk: 쓰는 재주, who: 넘는 사람(탐사 사람), tag: '암시야' | 없을 때 결과, ok, shut: 못 들어감, loud: 시끄럽게 연다 }
   function passInfo(st, e, n) {
     const k = stateOf(e, n); if (!k) return null; const S0 = STATE[k], sk = XRUN.way(st, k), o = { k, st: S0.n, ic: S0.ic };
     if (sk) return { ...o, sk, who: XRUN.holder(st, sk), ok: true, loud: !!LOUD[sk] };
     if (k === 'dark' && XRUN.lit(st)) return { ...o, tag: '암시야', ok: true };
-    if (S0.torch && (st.items?.torch || 0) > 0) return { ...o, tag: `횃불 ${st.items.torch}`, ok: true };
     return { ...o, tag: S0.none || null, ok: k === 'sleep', shut: !!S0.gate };
   }
   // 그 길은 지금 파티로 못 지난다 (안 연 잠긴 문 · 봉인 · 무너진 길에 넘는 재주가 없다)
@@ -829,7 +836,7 @@ G.Dive = (() => {
     use(st, m, id) { return; }, useOld(st, m, id) { if (!XCD[id]) return; st.xcd = st.xcd || {}; (st.xcd[m.uid || m.n] = st.xcd[m.uid || m.n] || {})[id] = XCD[id]; },
     tick(st, r) { for (const k in st.xcd || {}) for (const id in st.xcd[k]) st.xcd[k][id] = Math.max(0, st.xcd[k][id] - r); if (G.Res?.cdOn) G.Res.clock += r; }, // 전투 스킬과 한 시계
     spend: (st, n, why) => spend(st, n, why),
-    lit(st) { const al = st.party.filter(m => !m.dead); return !!XRUN.holder(st, 'light') || (al.length > 0 && al.every(m => (m.hero && G.Light ? G.Light.darkvision({ merc: m.hero }) > 0 : RUN.CLS[m.cls]?.dv))); }, // 빛 주문을 가진 영웅 · 또는 전원 암시야 = 영웅의 실제 종족 (전에는 옛 다섯 직업표 — 파이터면 드워프로 쳤다)
+    lit(st) { const al = st.party.filter(m => !m.dead); return !!XRUN.holder(st, 'light') || (al.length > 0 && al.some(m => (m.hero && G.Light ? G.Light.darkvision({ merc: m.hero }) > 0 : RUN.CLS[m.cls]?.dv))); }, // 빛 주문을 가진 영웅 · 또는 암시야를 가진 영웅이 하나라도 (2026-11-30 횃불을 없애며 — 전에는 전원 암시야) = 영웅의 실제 종족 (전에는 옛 다섯 직업표 — 파이터면 드워프로 쳤다)
     onFail(st, m, r, c) { if (!XRUN.can(st, m, 'tactical')) return 0; XRUN.use(st, m, 'tactical'); const d = 1 + Math.floor(st.rng() * 10); st.log.push({ t: `${m.n} · 전술적 사고 · +${d}`, k: 'dv' }); return d; },
     trapSave(st, m) { const h = m.hero; if (!h) return { b: RUN.CLS[m.cls]?.dex ?? 0, adv: 0, ev: false }; const N = G.Dnd, b = N.mod(N.ab(h).dex) + (['rogue', 'monk', 'archer', 'bard'].includes(h.cls) ? N.prof(h.lv || 1) : 0); return { b, adv: hasX(h, 'danger') ? 1 : 0, ev: hasX(h, 'evasion') }; },
     // 사건의 직업 선택지 (2026-11-23): 옛 다섯 직업 대신 그 일을 할 수 있는 영웅 — 실제 숙련 · 능력치 · 탐험 스킬 · SRD 주문 계열. 여럿이면 그 판정 값이 가장 높은 사람
@@ -970,5 +977,9 @@ G.Dive = (() => {
   function evOut(evId, choiceName) { const ev = RUN.EVENTS.find(x => x.id === evId); if (!ev) return { ok: [], no: [] }; const o = ev.opts.find(q => choiceName === q.n || choiceName.endsWith(`] ${q.n}`)); if (!o) return { ok: [], no: [] };
     const f = r => (!r ? [] : [r.gold ? `금화 +${r.gold}` : '', r.ally ? '동료 +1' : '', r.healAll ? `체력 +${r.healAll}` : '', r.hurt ? `체력 −${r.hurt}` : '', r.fight ? '싸움' : '', r.mapPiece || r.revealRow || r.scoutAhead ? '지도' : '', r.bless ? '가호' : '', r.curse ? '저주' : '', r.warn || r.alert ? '경보' : ''].filter(Boolean));
     return { ok: f(o.ok), no: o.sk ? f(o.no) : [], cost: o.cost || 0 }; }
-  return { doorHit, doorToBody, doorToRec, L3_KINDS, BOONS, BOON_N, barred, lootTier, lootGear, lootOffer, lootTake, lootTxt, lootAuto, boonEnd, tierSet, DEP, depZone, depForm, depSave, restCost, REST, REST_CAMP, CAMP_FREE, STARVE, STASH_CAP, gearBan, bagAdd, bagDrop, bagEquip, bagUnequip, settleRun, fallen, pair, dropsAt, xInfo, fitOf, stashWorn, stashFit, pickDrops, stashEquip, stashUnequip, stashSell, entryOf, KNACK, knacksOf, rollXsp, known, learn, KEYUSE, STATE, stateOf, passInfo, gateShut, USED, horde, foesOf, soloBuilds, sheetOf, firstLineOf, DT_N, TY_N, affOf, affKnown, affTag, edgeOf, planFoes, mainType, tkTake, endWhy, statTick, statOf, ownerOf, GEMS, GEM_STACK, gemDrop, slotsOf, evPass, BRANCH, evOf, evMark, evOpen, evPlanSet, evDecide, evOut, CARD, cardCands, cardRec, cardOffer, cardChoose, cardAuto, cardInit, cdOf, canCamp, campHere, wantCamp, gateTxt, PARTS, EXPL, XCD, XRUN, gateInfo, TUNE, SUP_KEYS, bury, FALLEN_N, strMod, bagCap, supMax, bagPlan, supCost, pack, supN, bagUsed, bagFull, stow, lootGold, drawState, segPts, reward, SPECS, FV, KEY, ZONES, LAST, CLS, TREE, CAMP, fresh, load: loadFix, noMc, dump, step, cost, buy, total, complete, seats, heroes, teamCls: s => team(s).map(h => s.roster[h]?.m?.cls || h), camp, lead, speeds, kit, team, toggle, bonus, bonusTo, starts, startFloor, reach, routes, toBoss, floorSeed, remember, recall, explored, view, killGold, finish, rate, xpRate, settle, AWAY_K, AWAY_CAP, XP_K, PACE_LV, PACE_K, pace, LV_MAX, CATCH, BENCH, NEW_GAP, catchK, gain, autoPick, totalXp, newLv, revive, bank, rebuild, dexMons, dexHeroes, dexItems, dexCount, RARITY, R_TABLE, pickR, rOf, LOOT, hook, member, world, outfit, POL, STAR_MAX, ROSTER_CAP, maxLv, starOf, addHero, ensure, migrate, BOARD, BIG_K, BIG_N, SMALL_N, FEE, FEE_LV, postCost, fee, post, canHire, hire, isLine, inheritOpts, inherit };
+  // 파견 시뮬레이션(js/game/hall.js)이 같은 스레드에서 돌 때: 지금 원정의 고리 상태를 꺼냈다 되돌린다 (o 없으면 꺼내기만)
+  const swap = o => { const was = { cur, curS, live, xp0, liveIds }; if (o) ({ cur, curS, live, xp0, liveIds } = o); return was; };
+  // 죽은 영웅이 떨어뜨리는 것 (길드에서 — 기본 장비 + 낀 마법 물건, 가방 줄 꼴)
+  const heroDrop = (s, id) => (s.roster[id] ? guildHero(s, id, (f, m) => gearOf(f, m)) : []);
+  return { swap, heroDrop, away, facLv, facMax, luck, stashCap, stashPut, floorDrop, TAV_N, TRAIN_LV, STASH_STEP, doorHit, doorToBody, doorToRec, L3_KINDS, BOONS, BOON_N, barred, lootTier, lootGear, lootOffer, lootTake, lootTxt, lootAuto, boonEnd, tierSet, DEP, depZone, depForm, depSave, restCost, REST, REST_CAMP, CAMP_FREE, STARVE, STASH_CAP, gearBan, bagAdd, bagDrop, bagEquip, bagUnequip, settleRun, fallen, pair, dropsAt, xInfo, fitOf, stashWorn, stashFit, pickDrops, stashEquip, stashUnequip, stashSell, entryOf, KNACK, knacksOf, rollXsp, known, learn, KEYUSE, STATE, stateOf, passInfo, gateShut, USED, horde, foesOf, soloBuilds, sheetOf, firstLineOf, DT_N, TY_N, affOf, affKnown, affTag, edgeOf, planFoes, mainType, tkTake, endWhy, statTick, statOf, ownerOf, GEMS, GEM_STACK, gemDrop, slotsOf, evPass, BRANCH, evOf, evMark, evOpen, evPlanSet, evDecide, evOut, CARD, cardCands, cardRec, cardOffer, cardChoose, cardAuto, cardInit, cdOf, canCamp, campHere, wantCamp, gateTxt, PARTS, EXPL, XCD, XRUN, gateInfo, TUNE, SUP_KEYS, bury, FALLEN_N, strMod, bagCap, supMax, bagPlan, supCost, pack, bagUsed, bagFull, stow, lootGold, drawState, segPts, reward, SPECS, FV, KEY, ZONES, LAST, CLS, TREE, CAMP, fresh, load: loadFix, noMc, dump, step, cost, buy, total, complete, seats, heroes, teamCls: s => team(s).map(h => s.roster[h]?.m?.cls || h), camp, lead, speeds, kit, team, toggle, bonus, bonusTo, starts, startFloor, reach, routes, toBoss, floorSeed, remember, recall, explored, view, killGold, finish, rate, xpRate, settle, AWAY_K, AWAY_CAP, XP_K, PACE_LV, PACE_K, pace, LV_MAX, CATCH, BENCH, NEW_GAP, catchK, gain, autoPick, totalXp, newLv, revive, bank, rebuild, dexMons, dexHeroes, dexItems, dexCount, RARITY, R_TABLE, pickR, rOf, LOOT, hook, member, world, outfit, POL, STAR_MAX, ROSTER_CAP, maxLv, starOf, addHero, ensure, migrate, BOARD, BIG_K, BIG_N, SMALL_N, FEE, FEE_LV, postCost, fee, post, canHire, hire, isLine, inheritOpts, inherit };
 })();

@@ -133,7 +133,7 @@ G.Reward = (() => {
     tools: { n: '도둑 도구', cost: 20, line: '잠긴 문을 조용히 딴다 (DC 15)' },
     potion: { n: '치유 물약' }, torch: { n: '횃불' }, knockScroll: { n: '열림 두루마리' }, seeScroll: { n: '투시 두루마리' },
   };
-  const LOOT = [['potion', 26], ['torch', 10], ['knockScroll', 6], ['tools', 6], ['seeScroll', 5]]; // 기름 · 마름쇠는 문 앞 준비와 함께 뺐다 (2026-11-18)
+  const LOOT = [['potion', 26], ['knockScroll', 6], ['tools', 6], ['seeScroll', 5]]; // 횃불은 없앴다 (2026-11-30) · 기름 · 마름쇠는 문 앞 준비와 함께 뺐다 (2026-11-18)
   // 전투마다: 굴림 수 = 보스 3 · 정예 2 · 적 셋 이상 2 · 아니면 1, 굴림마다 70%로 하나 (무게 표에서)
   function loot(type, count, rng = Math.random) {
     const rolls = type === 'boss' ? 3 : type === 'elite' || count >= 3 ? 2 : 1, tot = LOOT.reduce((a, [, w]) => a + w, 0), out = {};

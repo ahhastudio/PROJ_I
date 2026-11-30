@@ -15,7 +15,7 @@ const DIVEINN = (() => {
   const frame = (R, a, b, w, h, c, o = '#24140c') => { R(o, a - 1, b - 1, w + 2, h + 2); R(c, a, b, w, h); };
   // 벽에 붙은 것들의 자리 (단추도 여기에 얹힌다)
   function plan(F, B) {
-    const wall = Math.round(Math.max(56, Math.min(B * 0.46, 96))), wide = F >= 235, bar = wide ? 58 : 46, door = F - 34, slots = wide ? ['board', 'fire', 'shelf', 'win'] : ['board', 'shelf'], gap = (door - 8 - bar) / slots.length, pos = {};
+    const wall = Math.round(Math.max(56, Math.min(B * 0.46, 96))), wide = F >= 235, bar = wide ? 58 : 46, door = F - 34, slots = wide ? ['board', 'map', 'fire', 'shelf', 'win'] : ['board', 'map', 'shelf'], gap = (door - 8 - bar) / slots.length, pos = {};
     slots.forEach((k, i) => { pos[k] = Math.round(bar + 4 + gap * (i + 0.5)); });
     const ty0 = wall + 34, ty1 = B - 48, rows = Math.max(1, Math.min(4, Math.floor((ty1 - ty0) / 44) + 1)), x0 = 42, x1 = F - 42, cols = Math.max(2, Math.min(4, Math.floor((x1 - x0) / 70) + 1)), tables = [];
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) tables.push({ x: Math.round(x0 + (x1 - x0) * (cols > 1 ? c / (cols - 1) : 0.5)), y: Math.round(rows > 1 ? ty0 + (ty1 - ty0) * r / (rows - 1) : ty0 - (c % 2 ? 4 : 0)) });
@@ -47,6 +47,14 @@ const DIVEINN = (() => {
     if (pos.fire) { const a = pos.fire - 20, b = 18; frame(R, a, b, 40, w - b, '#8d8a94'); for (let y = b, r = 0; y < w; y += 6, r++) { R('#6a6672', a, y, 40, 1); for (let j = (r % 2) * 6 + 3; j < 40; j += 12) { R('#6a6672', a + j, y, 1, 6); R('#a5a2ac', a + j + 1, y + 1, Math.min(5, 39 - j), 1); } } frame(R, a - 4, b - 3, 48, 5, '#a3643a'); R('#c98c57', a - 4, b - 3, 48, 1); frame(R, a + 8, b + 14, 24, w - b - 14, '#1c0d08'); R('#5a5662', a - 5, w - 1, 50, 4);
       // 난로 위: 깬 층의 전리품
       const T = ['#f0e6d0', '#8fbf6a', '#b84a3a', '#c9b04a', '#6a9fd4']; for (let i = 0; i < Math.min(5, Math.ceil((S.deep || 0) / 2)); i++) { const u = a - 1 + i * 9, c = T[i]; R('#24140c', u - 1, b - 10, 8, 8); R(c, u, b - 9, 6, 4); R(c, u + 1, b - 5, 4, 2); R('#24140c', u + 1, b - 8, 1, 2); R('#24140c', u + 4, b - 8, 1, 2); } }
+    // 파견 지도 (2026-11-30): 핀 = 파견 칸 (붉은 핀 = 나가 있는 칸)
+    if (pos.map) { const a = pos.map - 13, b = 22, L = G.Hall.list(S); frame(R, a, b, 26, 20, '#7a4424'); R('#e8d4a0', a + 1, b + 1, 24, 18); R('#cdb37a', a + 3, b + 5, 9, 1); R('#cdb37a', a + 6, b + 11, 14, 1); R('#cdb37a', a + 14, b + 4, 1, 9); R('#9fbf7a', a + 16, b + 13, 6, 4); R('#7fa6c8', a + 3, b + 13, 5, 3);
+      L.forEach((d, i) => { const u = a + 5 + i * 8, v = b + 5 + (i % 2) * 6; R('#24140c', u - 1, v - 1, 4, 4); R(d ? '#d8443c' : '#9b98a2', u, v, 2, 2); R('#24140c', u + 1, v + 2, 1, 3); }); }
+    // 시설 단계가 보이는 소품 (2026-11-30, 가볍게): 보급소 = 문 곁 상자 · 창고 = 난로 곁 궤짝 · 훈련장 = 게시판 아래 무기 걸이 · 선술집 = 술청 위 별
+    { const sup = D.facLv(S, 'supply'); for (let i = 0; i < Math.min(6, sup); i++) { const u = P.door - 16 - (i % 3) * 11, v = w + 2 - Math.floor(i / 3) * 8; R('#24140c', u - 1, v - 9, 12, 10); R('#b0703f', u, v - 8, 10, 8); R('#8a4f2a', u, v - 5, 10, 1); R('#d09a5c', u, v - 8, 10, 1); } }
+    if (pos.fire) { const n = D.facLv(S, 'store'); for (let i = 0; i < n; i++) { const u = (i % 2 ? pos.fire + 24 : pos.fire - 34) , v = w + 1 - Math.floor(i / 2) * 7; R('#24140c', u - 1, v - 8, 12, 9); R('#6e3c1f', u, v - 7, 10, 7); R('#e0b04c', u, v - 5, 10, 1); R('#e0b04c', u + 4, v - 5, 2, 3); } }
+    { const n = D.facLv(S, 'train'), a = pos.board - 14; if (n) { R('#5a2f18', a, w - 22, 28, 2); for (let i = 0; i < n; i++) { const u = a + 4 + i * 9; R('#24140c', u, w - 30, 2, 18); R('#c9c6d0', u, w - 30, 1, 14); R('#7a4424', u - 2, w - 17, 6, 1); } } }
+    { const n = D.facLv(S, 'tavern'); for (let i = 0; i < n; i++) { const u = 5 + i * 7; R('#24140c', u - 1, 9, 5, 5); R('#ffd45a', u, 10, 3, 3); R('#fff8d0', u + 1, 10, 1, 1); } }
     // 책장 (도감)
     { const a = pos.shelf - 16, b = 17, h = w - b - 1; frame(R, a, b, 32, h, '#5a2f18'); R('#7a4424', a, b, 32, 2); const BK = ['#d8443c', '#3f8fc4', '#5aa854', '#e8b83c', '#8a5ac4', '#d88a4c']; for (let y = b + 3, r = 0; y + 9 < b + h; y += 11, r++) { R('#2e170b', a + 2, y, 28, 9); for (let u = 0, i = r * 5; u < 27; i++) { const bw = 2 + (i * 7) % 3, bh = 6 + (i * 5) % 3; if (u + bw > 28) break; if (i % 6 !== 4) { R(BK[(i * 5 + r) % 6], a + 2 + u, y + 9 - bh, bw, bh); R('rgba(255,240,200,.45)', a + 2 + u, y + 9 - bh + 1, bw, 1); } u += bw; } R('#7a4424', a, y + 9, 32, 2); } }
     // 술청 뒤 선반 · 통
@@ -78,7 +86,7 @@ const DIVEINN = (() => {
         return `<button data-in="${c}" class="in-g ${st}${on ? ' on' : ''}${c === cur ? ' cur' : ''}"><span>${st === 'dead' ? UI.px('skull') : ''}${on || c === cur || st === 'dead' ? esc(S.roster[c]?.m.name || '') : ''}</span></button>`; }).join('');
       cs.forEach((c, i) => { btn[i] = who.children[i]; });
       const hot = (t, a, b, w, h) => { const b0 = guild.querySelector(`.dv-gtabs [data-tab="${t}"]`); if (b0) Object.assign(b0.style, { left: a * k + 'px', top: b * k + 'px', width: w * k + 'px', height: h * k + 'px' }); };
-      hot('roster', 2, 18, P.bar - 4, P.wall - 14); hot('tree', P.pos.board - 18, 18, 36, 34); if (P.pos.win) hot('recruit', P.pos.win - 16, 16, 32, 32); else hot('recruit', 2, P.wall + 2, P.bar - 4, 26); if (P.pos.fire) hot('stash', P.pos.fire - 20, 18, 40, P.wall - 20); else hot('stash', P.door - 40, P.wall + 2, 34, 26); hot('dex', P.pos.shelf - 17, 16, 34, P.wall - 16); hot('go', P.door - 4, P.wall - 48, 36, 50); };
+      hot('roster', 2, 18, P.bar - 4, P.wall - 14); hot('tree', P.pos.board - 18, 18, 36, 34); if (P.pos.win) hot('recruit', P.pos.win - 16, 16, 32, 32); else hot('recruit', 2, P.wall + 2, P.bar - 4, 26); if (P.pos.fire) hot('stash', P.pos.fire - 20, 18, 40, P.wall - 20); else hot('stash', P.door - 40, P.wall + 2, 34, 26); hot('dex', P.pos.shelf - 17, 16, 34, P.wall - 16); hot('disp', P.pos.map - 16, 18, 32, 28); hot('go', P.door - 4, P.wall - 48, 36, 50); };
     const put = (sp, a, b, flip, al, cut) => { const c = TAVERNUI.bitmap(sp), w = sp.w, hh = cut ? sp.foot - cut : sp.h; x.save(); if (al) { x.globalAlpha = 0.5; x.filter = 'grayscale(1)'; } x.translate(Math.round(a), Math.round(b)); if (flip) x.scale(-1, 1); x.drawImage(c, 0, 0, w, hh, -Math.floor(w / 2), -sp.foot, w, hh); x.restore(); };
     const paint = () => {
       fit(); const now = performance.now(), t = now / 1000, dt = Math.min(0.2, (now - last) / 1000); last = now; x.imageSmoothingEnabled = false; x.globalCompositeOperation = 'source-over'; x.drawImage(back, 0, 0);
@@ -110,7 +118,7 @@ const DIVEINN = (() => {
       // 정보 칸의 큰 그림
       if (big && cur) { const t0 = acts.get(cur) ?? -9, u = t - t0, st = stOf(S, cur), sp = merc(S, cur) && MD.pix ? MD.pix(merc(S, cur), u < 1.2 ? u + 0.35 : t, u < 1.2 && st !== 'dead' ? 'Act' : 'Idle') : null, c = big.getContext('2d'); if (sp) { c.imageSmoothingEnabled = false; c.clearRect(0, 0, big.width, big.height); c.filter = st === 'dead' ? 'grayscale(1)' : 'none'; c.drawImage(TAVERNUI.bitmap(sp), Math.floor(big.width / 2 - sp.w / 2), big.height - 4 - sp.foot); } }
     };
-    paint(); const tm = setInterval(() => { if (!el.isConnected) return clearInterval(tm); if (!document.hidden && !document.querySelector('#dv-sheet,#dv-hero,#dv-lic,#dv-dex,#dv-pick,#dv-rc,#dv-book')) paint(); }, 66);
+    paint(); const tm = setInterval(() => { if (!el.isConnected) return clearInterval(tm); if (!document.hidden && !document.querySelector('#dv-sheet,#dv-hero,#dv-lic,#dv-dex,#dv-pick,#dv-rc,#dv-book,#dv-disp,#dv-dres,#dv-clr')) paint(); }, 66);
   }
   // 초상: 인형 그림이 아직이면 다시 시도
   const faces = (box, S) => box.querySelectorAll('canvas[data-f]').forEach(cv => { const go = () => { if (cv.isConnected && merc(S, cv.dataset.f) && !UI.face(cv, merc(S, cv.dataset.f))) setTimeout(go, 400); }; go(); });

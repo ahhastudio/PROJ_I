@@ -51,7 +51,7 @@ RUN.HINT2 = { event: '뭔가 있다', camp: '쉴 만한 곳', shop: '불빛 · �
   }
 
   RUN.newRun = (seed, picks, floor = 1) => {
-    const st = { seed, rng: RUN.rng((seed ^ 0x9e3779b9) >>> 0), floor, map: RUN.gen.make(seed, floor), at: 0, gold: 20, items: { torch: 1 },
+    const st = { seed, rng: RUN.rng((seed ^ 0x9e3779b9) >>> 0), floor, map: RUN.gen.make(seed, floor), at: 0, gold: 20, items: RUN.X ? {} : { torch: 1 }, /* 원정(RUN.X)에는 횃불이 없다 (2026-11-30) */
       party: picks.map(cls => ({ cls, n: C[cls].n, hp: C[cls].hp, max: C[cls].hp, dead: false, sl: { ...(C[cls].slots || {}) } })),
       log: [], scene: null, done: null, flags: {}, here: {}, turn: 0, path: [0] };
     const s = node(st, 0); s.visited = true; s.info = 3; note(s, '입구', 'ink');

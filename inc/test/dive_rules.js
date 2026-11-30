@@ -20,8 +20,8 @@ t('값은 단계마다 오른다', D.TREE.every(x => x.cost.every((c, i) => i ==
   t('트리를 다 살 수 있다 (합계 금화로 딱)', D.complete(s) && s.gold === 0, `산 것 ${n} · 남은 금화 ${s.gold}`);
   t('다 산 줄은 더 못 산다', D.TREE.every(x => D.cost(s, x.id) == null && !D.buy(s, x.id)));
   t('다 열면 직업 12 · 엔진 배속 8 · 계단 회복 없음 · 「파티 자리」 줄은 없다 (자리는 깬 층으로)', !D.TREE.some(x => x.id === 'seat') && !D.TREE.some(x => x.id === 'cls') && D.camp(s) === 0 && D.speeds(s).join() === '2,4,8');
-  t('다 열면 물자: 횃불 3 · 야영 물자 18 (공짜 몫 따로) (물약 · 도둑 도구 · 열림 두루마리는 없앴다)', JSON.stringify(D.kit(s)) === JSON.stringify({ torch: 3, camp: 6 + 4 * 3 }) && !D.TREE.some(x => x.id === 'tools' || x.id === 'knock' || x.id === 'pot')); }
-{ const s = fresh1(), FR = ['dragoon', 'barbarian', 'paladin', 'monk']; t('새 저장: 첫 두 영웅은 무작위 앞줄 + 뒷줄 직업 · 자리 둘 · 빈 명단 · 레벨 줄 없음 · 짐은 횃불 1 · 위험 귀환 끔', s.risk === false && s.bag.torch === 1 && !s.bag.potion && s.gold === 0 && s.start2.length === 2 && FR.includes(s.start2[0]) && !FR.includes(s.start2[1]) && D.seats(s) === 2 && !Object.keys(s.roster).length && !D.TREE.some(x => x.id === 'lv'));
+  t('다 열면 물자: 야영 물자 18 (공짜 몫 따로) · 횃불 · 물약 · 도둑 도구 · 열림 두루마리는 없다', JSON.stringify(D.kit(s)) === JSON.stringify({ camp: 6 + 4 * 3 }) && !D.TREE.some(x => x.id === 'tools' || x.id === 'knock' || x.id === 'pot' || x.id === 'torch' || x.id === 'spd')); }
+{ const s = fresh1(), FR = ['dragoon', 'barbarian', 'paladin', 'monk']; t('새 저장: 첫 두 영웅은 무작위 앞줄 + 뒷줄 직업 · 자리 둘 · 빈 명단 · 레벨 줄 없음 · 짐에 횃불 없음 · 위험 귀환 끔', s.risk === false && s.bag.torch == null && s.bag.camp === 1 && !s.bag.potion && s.gold === 0 && s.start2.length === 2 && FR.includes(s.start2[0]) && !FR.includes(s.start2[1]) && D.seats(s) === 2 && !Object.keys(s.roster).length && !D.TREE.some(x => x.id === 'lv'));
   { const s0 = fresh1(), want = s0.start2.join(); G.newState(); D.ensure(s0, G.S.w.fantasy); const hs = D.team(s0).map(h => s0.roster[h].m); t('세계가 서면 첫 두 영웅: 1성 · 1레벨 · 그 직업 · 번호 열쇠 · 둘 다 파티', hs.length === 2 && hs.every(m => m.star === 1 && m.lv === 1 && /^h\d+$/.test(m.hid)) && hs.map(m => m.cls).join() === want && !s0.start2, hs.map(m => [m.cls, m.star, m.lv, m.hid]).join('|')); }
   t('금화가 모자라면 못 산다', !D.buy(s, 'torch') && D.step(s, 'torch') === 0);
   const g = D.finish(s, 0, 37); t('전멸해도 판에서 번 금화는 들어온다', g === 37 && s.gold === 37 && s.runs === 1);
@@ -65,13 +65,13 @@ t('값은 단계마다 오른다', D.TREE.every(x => x.cost.every((c, i) => i ==
   t('누가 할까: 보정이 가장 높은 사람', P.who([{ bonus: 1 }, { bonus: 5 }, { bonus: 3 }]) === 1);
   t('잠긴 문: 따기 · 부수기가 안 되면 열림 (스킬) · 없으면 두고 간다', P.paid(st, [{ id: 'x' }, { id: 'knock' }]) === 1 && P.paid(st, [{ id: 'x' }]) === -1); }
 // 원정 세계 · 탐사 기록 맞추기 · 처치 금화
-{ const s = D.fresh(); s.up = { camp: 1 }; s.gold = 1000; s.party = ['dragoon', 'cleric']; s.bag = { torch: 1, camp: 2 };
+{ const s = D.fresh(); s.up = { camp: 1 }; s.gold = 1000; s.party = ['dragoon', 'cleric']; s.bag = { camp: 2 };
   const st = RUN.newRun(3, ['fighter', 'cleric'], 1), map = { w: 10, h: 10, c: new Array(100).fill('.') };
   { G.newState(); const f0 = G.S.w.fantasy; for (const c of ['dragoon', 'cleric']) s.roster[c] = { m: D.member(f0, c, 3), tr: [] }; } // 아래 검사들은 3레벨 둘에서 (새 저장은 1레벨 파이터 혼자 — 따로 본다)
   const { f, r } = D.world(s, map); D.outfit(st, r, s);
   t('원정 세계: 명단의 파이터 · 클레릭 · 3레벨', r.party.length === 2 && r.party.every(p => p.merc.lv === 3) && s.roster.dragoon && s.roster.cleric, r.party.map(p => p.merc?.lv).join());
   t('레벨업 고르기는 남지 않는다', r.party.every(p => !G.Reward.pending(p.merc)));
-  t('탐사 체력 = 엔진 체력 · 시작 물자', st.party.every((m, i) => m.max === Math.round(r.party[i].max)) && !st.items.potion && st.items.camp === 2 + D.CAMP_FREE && !st.items.knockScroll && st.items.torch === 1 && s.gold === 1000 - (2 * D.TUNE.SUP.camp + D.TUNE.SUP.torch));
+  t('탐사 체력 = 엔진 체력 · 시작 물자', st.party.every((m, i) => m.max === Math.round(r.party[i].max)) && !st.items.potion && st.items.camp === 2 + D.CAMP_FREE && !st.items.knockScroll && !st.items.torch && s.gold === 1000 - 2 * D.TUNE.SUP.camp);
   const m = r.party[0].merc, xp = m.xp, g0 = st.gold, mo = G.Fantasy.spawnMon(r, 1, { n: '오우거', ...G.D.F.mon['오우거'] }, 5, 5, false, { major: true });
   G.Guild.onKill(f, r, mo); t('처치 경험치: SRD 그대로 ÷ PACE(3레벨) (오우거 450 ÷ 둘)', Math.abs(m.xp - xp - 450 / 2 / D.pace(3)) < 1, m.xp - xp);
   t('도감: 데리고 나간 빌드 · 만난 · 잡은 몬스터가 적힌다', Object.keys(s.dex.h).length === 2 && s.dex.m['오우거']?.met === 1 && s.dex.m['오우거']?.kill === 1, JSON.stringify(s.dex));
@@ -171,9 +171,8 @@ t('PACE: 높은 레벨일수록 크다 (3→5 · 5→10 · 10→15 · 15→20 �
   const SP = RUN.SPECS; const a3 = sig(RUN.gen.make(77, 3)), a5 = sig(RUN.gen.make(77, 5)); RUN.SPECS = undefined; const b3 = sig(RUN.gen.make(77, 3)), b5 = sig(RUN.gen.make(77, 5)), b1 = RUN.gen.make(77, 1); RUN.SPECS = SP;
   t('3층 이상도 설계서(원정) · 설계서가 없으면(기존 게임) 예전 방식', a3 !== b3 && a5 !== b5 && RUN.gen.make(77, 3).spec && !b1.spec && !b1.nodes.some(n => n.side) && !RUN.gen.make(77, 5, true).nope);
   const s = D.fresh(); s.maps[1] = { n: '', e: '' }; const V = D.view(s, 1);
-  // 횃불: 곁방은 쓰지 않는다 (2026-11-23) · 어두운 길에서만 · 판 전체에 챙긴 것
-  const s2 = D.fresh(); s2.up.torch = 1; s2.bag = { torch: 2, potion: 0 }; const st2 = RUN.newRun(D.floorSeed(s2, 1), ['fighter', 'cleric'], 1); D.recall(st2, s2); st2.items.torch = 2;
-  st2.items.torch = 1; D.recall(st2, s2); t('계단을 내려가도 횃불은 다시 차지 않는다 (판 전체에 챙긴 것)', st2.items.torch === 1);
+  // 횃불은 없다 (2026-11-30): 원정의 탐사 기록은 횃불 없이 시작하고 상점에도 없다
+  { const st2 = RUN.newRun(D.floorSeed(D.fresh(), 1), ['fighter', 'cleric'], 1); t('원정 탐사 기록 · 상점 · 전리품 표에 횃불이 없다', !('torch' in st2.items) && !RUN.ITEMS.torch && !G.Reward.loot('boss', 5, () => 0.1).some(l => l.k === 'torch')); }
   // 보상을 지도에: 실제 규칙 값
   { const m1 = RUN.gen.make(4242, 1), N1 = m1.nodes, tr = N1.find(n => n.type === 'treasure'), el = N1.find(n => n.type === 'elite'), cp = N1.find(n => n.ev === 'captive'), ch = N1.find(n => n.chest), lt = N1.find(n => n.tier === 'light' && !n.side);
     t('보상: 1층 보물 방은 잠긴 보물고(막힌 방) = 물건 둘 · 등급은 두 구역 깊은 표 (vault)', D.barred(tr) && JSON.stringify(D.reward(tr, 1)) === JSON.stringify({ items: G.Gear.N_DROP.vault, r: [1, 2, 3, 4], gem: true }), JSON.stringify(D.reward(tr, 1)));
@@ -216,20 +215,19 @@ t('PACE: 높은 레벨일수록 크다 (3→5 · 5→10 · 10→15 · 15→20 �
   const sm = c0 => Math.max(0, D.strMod(s.roster[c0].m)), cap = D.TUNE.BAG_BASE + sm('dragoon') + sm('cleric');
   t('가방 칸 = 기본 + 힘 수정치 (+ 「가방 칸」 해금)', D.bagCap(s) === cap && (s.up.bag = 1, D.bagCap(s) === cap + D.TUNE.BAG_STEP), [D.bagCap(s), cap]);
   // 물자: 해금 = 최대 · 값 · 칸
-  const s2 = D.fresh(); s2.up = { torch: 2, camp: 3 }; s2.gold = 1000; s2.roster = s.roster; s2.party = ['dragoon', 'cleric'];
-  s2.bag = null; t('물자 최대 = 해금 · 짐 구성이 없으면(옛 저장) 최대의 절반(올림)', JSON.stringify(D.bagPlan(s2)) === JSON.stringify({ torch: 2, camp: 9 }) && JSON.stringify(D.supMax(s2)) === JSON.stringify({ torch: 3, camp: 18 }), JSON.stringify([D.bagPlan(s2), D.supMax(s2)]));
-  s2.bag = { torch: 2, camp: 1 }; const got = D.pack(s2);
-  t('챙기기: 고른 만큼 · 야영 물자는 공짜 몫이 더해진다 · 값을 낸다', got.torch === 2 && got.camp === 1 + D.CAMP_FREE && s2.gold === 1000 - 2 * D.TUNE.SUP.torch - D.TUNE.SUP.camp);
-  s2.gold = 12; const g2 = D.pack(s2); t('금화가 모자라면 살 수 있는 만큼만 · 빚이면 값 드는 것은 못 산다', g2.torch === 2 && g2.potion === 0 && (s2.gold = -5, D.pack(s2).torch === 0));
-  s2.bag = { torch: 9, potion: 9, knockScroll: 9, tools: 1 }; s2.gold = 9999; const g3 = D.pack(s2); t('칸보다 많이는 못 챙긴다', g3.torch + g3.potion + g3.knockScroll + g3.tools <= D.bagCap(s2));
+  const s2 = D.fresh(); s2.up = { camp: 3 }; s2.gold = 1000; s2.roster = s.roster; s2.party = ['dragoon', 'cleric'];
+  s2.bag = null; t('물자 최대 = 해금 · 짐 구성이 없으면(옛 저장) 최대의 절반(올림)', JSON.stringify(D.bagPlan(s2)) === JSON.stringify({ camp: 9 }) && JSON.stringify(D.supMax(s2)) === JSON.stringify({ camp: 18 }), JSON.stringify([D.bagPlan(s2), D.supMax(s2)]));
+  s2.bag = { camp: 2 }; const got = D.pack(s2);
+  t('챙기기: 고른 만큼 · 야영 물자는 공짜 몫이 더해진다 · 값을 낸다 · 횃불은 없다', got.camp === 2 + D.CAMP_FREE && got.torch == null && s2.gold === 1000 - 2 * D.TUNE.SUP.camp);
+  s2.gold = 4; const g2 = D.pack(s2); t('금화가 모자라면 살 수 있는 만큼만 · 빚이면 값 드는 것은 못 산다', g2.camp === 1 + D.CAMP_FREE && g2.potion === 0 && (s2.gold = -5, D.pack(s2).camp === D.CAMP_FREE));
   // 전리품: 가득 차면 값이 가장 낮은 것부터 두고 감 · 물자는 버리지 않는다
-  const st = { items: { torch: 2, camp: 1 }, bagCap: 4, loot: [], log: [] }; // 짐 칸은 횃불만 센다
+  const st = { items: { camp: 1 }, bagCap: 2, loot: [], log: [] }; // 물자는 짐 칸을 안 차지한다
   D.stow(st, { n: 'a', gold: 50 }); D.stow(st, { n: 'b', gold: 10 }); const out = D.stow(st, { n: 'c', gold: 30 });
-  t('짐이 차면 값이 가장 낮은 전리품부터 두고 간다 (물자는 그대로)', out.length === 1 && out[0].n === 'b' && st.items.torch === 2 && st.loot.map(e => e.n).join() === 'a,c' && D.bagFull(st));
+  t('짐이 차면 값이 가장 낮은 전리품부터 두고 간다 (물자는 그대로)', out.length === 1 && out[0].n === 'b' && st.items.camp === 1 && st.loot.map(e => e.n).join() === 'a,c' && D.bagFull(st));
   t('돌아와 금화가 되는 것은 보석뿐 (장비는 창고로)', D.lootGold(st) === 0 && D.lootGold({ loot: [{ gem: 'g', gold: 40, cnt: 2 }, { n: 'x', gold: 99, x: {} }] }) === 80);
   // 경로 끝 · 가득 차면 복귀 · 사망 시 멈춤: 설정은 저장된다
-  const s3 = D.fresh(); s3.endMode = 'back'; s3.fullBack = true; s3.deadStop = false; s3.bag = { torch: 1, potion: 0, knockScroll: 0, tools: 0 }; s3.dead = { mage: true };
-  const o = D.load(D.dump(s3)); t('설정 · 짐 구성 · 사망자가 저장된다', o.endMode === 'back' && o.fullBack && !o.deadStop && o.bag.torch === 1 && o.dead.mage);
+  const s3 = D.fresh(); s3.endMode = 'back'; s3.fullBack = true; s3.deadStop = false; s3.bag = { camp: 3 }; s3.dead = { mage: true };
+  const o = D.load(D.dump(s3)); t('설정 · 짐 구성 · 사망자가 저장된다', o.endMode === 'back' && o.fullBack && !o.deadStop && o.bag.camp === 3 && o.dead.mage);
   const old = D.load(JSON.stringify({ v: 3, gold: 7, up: { pot: 2, camp: 2 } })); t('옛 저장: 사망자 없음 · 짐 = 해금 최대의 절반 · 새 기본 설정 한 번 · 옛 계단 야영 단계 = 야영 물자 최대', !Object.keys(old.dead).length && old.bag === null && D.supMax(old).camp === 14 && D.bagPlan(old).camp === 7 && old.endMode === 'back' && old.autoOn === false && old.deadStop === true);
   // 소생술: 원정에서는 금화 없이 (엔진은 300 요구) — 슬롯이 있는 소생 영웅이 있으면
   t('소생술 훅: 원정 중에는 금화 조건을 채워 준다', typeof G.Skill.revivify === 'function' && /curS/.test(String(G.Skill.revivify)));
@@ -251,9 +249,9 @@ t('PACE: 높은 레벨일수록 크다 (3→5 · 5→10 · 10→15 · 15→20 �
   { const a = pass('locked', 'lock', [ST(H('rogue', 3), 8)]), b = pass('locked', 'lock', [ST(H('dragoon', 3), 16)], { hostile: true, type: 'fight' }), c = pass('locked', 'lock', [ST(H('cleric', 3), 10)]), d = pass('locked', 'seal', [ST(H('rogue', 3), 8)]), f = pass('locked', 'seal', [XS(H('archmage', 3), 'unseal')]), g = pass('locked', 'rubble', [ST(H('rogue', 3), 8)]), h = pass('locked', 'rubble', [ST(H('dragoon', 3), 16)]);
     t('잠긴 문: 따면 조용 · 부수면 안쪽이 알아챈다 · 없으면 못 들어간다 / 봉인: 봉인 해제만 / 무너진 길: 부수기만 (물자는 더 안 든다)', a.n === 1 && a.ok && a.e.opened && a.node.bonus && !a.node.alert && b.ok && b.e.opened && b.node.alert && !c.ok && !c.e.opened && !d.ok && f.ok && f.node.bonus && !g.ok && !g.e.opened && g.S.items.camp === 5 && h.ok && h.e.opened, [a.node, b.node, c.e, g.S.items]); }
   { const a = pass('trap', null, [H('rogue', 3)]), b = pass('trap', null, [H('dragoon', 3)]); t('함정: 함정 해제가 있으면 해제 · 없으면 밟는다 (막지 않는다 · 늘 보인다)', a.e.disarmed && !b.e.disarmed && b.e.seen.trap); }
-  { const S = { party: [M(ST(Object.assign(H('dragoon', 3), { sp: 'human' }), 10))], items: { torch: 0 } }, p0 = D.passInfo(S, { kind: 'locked', lock: 'seal' }, { hostile: false }), p1 = D.passInfo({ ...S, party: [M(XS(H('archmage', 3), 'unseal'))] }, { kind: 'locked', lock: 'seal' }, {}), p6 = D.passInfo({ ...S, party: [M(XS(H('archmage', 3), 'light'))] }, { kind: 'dark' }, {}), p7 = D.passInfo({ ...S, party: [M(XS(H('archmage', 3), 'light'))] }, { kind: 'locked', lock: 'seal' }, {}), p2 = D.passInfo({ ...S, items: { torch: 2 } }, { kind: 'dark' }, {}), p3 = D.passInfo(S, { kind: 'open' }, { sleepy: true }), p4 = D.passInfo({ ...S, party: [M(ST(H('dragoon', 3), 16))] }, { kind: 'locked', lock: 'lock' }, {}), p5 = D.passInfo(S, { kind: 'dark' }, {});
-    t('문 표지의 장애물: 못 넘는 문은 닫힘 · 넘는 재주와 사람 · 횃불 · 부수기는 시끄럽다 · 어둠은 못 막으면 기습', p0.st === '봉인' && !p0.ok && p0.shut && p1.ok && p1.sk === 'unseal' && p1.who.hero.cls === 'archmage' && p2.ok && p2.tag === '횃불 2' && p3.st === '잠듦' && p3.ok && p4.sk === 'brk' && p4.loud && !p5.ok && !p5.shut && p5.tag === '기습' && p6.ok && p6.sk === 'light' && p7.shut && D.passInfo(S, { kind: 'open' }, {}) === null, [p0, p2, p3, p5]); }
-  t('어둠: 빛 주문을 가진 영웅이 있거나 전원 암시야면 밝다 (봉인 해제만 가진 주문사는 못 밝힌다)', X.lit({ party: [M(XS(Object.assign(H('cleric', 1), { sp: 'human' }), 'light'))] }) && !X.lit({ party: [M(XS(Object.assign(H('cleric', 1), { sp: 'human' }), 'unseal'))] }) && !X.lit({ party: [M(Object.assign(H('rogue', 1), { sp: 'human' }))] }) && X.lit({ party: [M(Object.assign(H('rogue', 1), { sp: 'dwarf' }))] })); // 전원 암시야 = 영웅의 실제 종족
+  { const S = { party: [M(ST(Object.assign(H('dragoon', 3), { sp: 'human' }), 10))], items: {} }, p0 = D.passInfo(S, { kind: 'locked', lock: 'seal' }, { hostile: false }), p1 = D.passInfo({ ...S, party: [M(XS(H('archmage', 3), 'unseal'))] }, { kind: 'locked', lock: 'seal' }, {}), p6 = D.passInfo({ ...S, party: [M(XS(H('archmage', 3), 'light'))] }, { kind: 'dark' }, {}), p7 = D.passInfo({ ...S, party: [M(XS(H('archmage', 3), 'light'))] }, { kind: 'locked', lock: 'seal' }, {}), p2 = D.passInfo({ ...S, items: { torch: 2 } }, { kind: 'dark' }, {}), p8 = D.passInfo({ ...S, party: [M(ST(Object.assign(H('dragoon', 3), { sp: 'human' }), 10)), M(Object.assign(H('rogue', 3), { sp: 'dwarf' }))] }, { kind: 'dark' }, {}), p3 = D.passInfo(S, { kind: 'open' }, { sleepy: true }), p4 = D.passInfo({ ...S, party: [M(ST(H('dragoon', 3), 16))] }, { kind: 'locked', lock: 'lock' }, {}), p5 = D.passInfo(S, { kind: 'dark' }, {});
+    t('문 표지의 장애물: 못 넘는 문은 닫힘 · 넘는 재주와 사람 · 횃불은 안 통한다 · 암시야 하나면 넘는다 · 부수기는 시끄럽다 · 어둠은 못 막으면 기습', p0.st === '봉인' && !p0.ok && p0.shut && p1.ok && p1.sk === 'unseal' && p1.who.hero.cls === 'archmage' && !p2.ok && p2.tag === '기습' && p8.ok && p8.tag === '암시야' && p3.st === '잠듦' && p3.ok && p4.sk === 'brk' && p4.loud && !p5.ok && !p5.shut && p5.tag === '기습' && p6.ok && p6.sk === 'light' && p7.shut && D.passInfo(S, { kind: 'open' }, {}) === null, [p0, p2, p3, p5]); }
+  t('어둠: 빛 주문을 가진 영웅이 있거나 암시야 영웅이 하나라도 있으면 밝다 (봉인 해제만 가진 주문사는 못 밝힌다)', X.lit({ party: [M(XS(Object.assign(H('cleric', 1), { sp: 'human' }), 'light'))] }) && !X.lit({ party: [M(XS(Object.assign(H('cleric', 1), { sp: 'human' }), 'unseal'))] }) && !X.lit({ party: [M(Object.assign(H('rogue', 1), { sp: 'human' }))] }) && X.lit({ party: [M(Object.assign(H('rogue', 1), { sp: 'dwarf' }))] }) && X.lit({ party: [M(Object.assign(H('rogue', 1), { sp: 'human' })), M(Object.assign(H('rogue', 1), { sp: 'dwarf' }))] })); // 암시야 = 영웅의 실제 종족
   { const s = D.fresh(); D.learn(s, 'bars', 'brk'); D.learn(s, 'lock', 'brk'); D.learn(s, 'lock', 'pick'); t('겪으면 기억: 넘어 본 재주가 저장에 남는다 (창살은 잠긴 문과 같이)', D.known(s, 'lock').join() === 'brk,pick' && D.known(s, 'bars').join() === 'brk,pick' && D.known(s, 'seal').length === 0, s.knew); }
   { const mk = party => ({ at: 0, party: party.map(M), items: {}, map: { nodes: [{ id: 0, visited: true }, { id: 1 }, { id: 2 }], edges: [{ a: 0, b: 1, kind: 'locked', lock: 'seal', seen: {} }, { a: 0, b: 2, kind: 'open', seen: {} }] } });
     t('못 넘는 문 너머는 갈 수 있는 방에 없다 (넘는 재주가 있으면 있다)', D.routes(mk([ST(H('rogue', 3), 8)])).map(r => r.to).join() === '2' && D.routes(mk([XS(H('archmage', 3), 'unseal')])).map(r => r.to).sort().join() === '1,2'); }
@@ -359,9 +357,9 @@ t('PACE: 높은 레벨일수록 크다 (3→5 · 5→10 · 10→15 · 15→20 �
 }
 
 // 보석 · 해금 갈래 · 사건의 지나치는 선택지 (2026-11-23)
-{ const st = { items: { torch: 1, camp: 0 }, bagCap: 4, loot: [], log: [], floor: 1, gold: 100 };
+{ const st = { items: { camp: 0 }, bagCap: 3, loot: [], log: [], floor: 1, gold: 100 };
   for (let i = 0; i < 6; i++) D.stow(st, { n: '옥', gem: 'jade', gold: 5, cnt: 1, r: 0 });
-  t('보석: 같은 것은 한 칸에 다섯까지 쌓인다', st.loot.length === 1 && st.loot[0].cnt === 6 && D.bagUsed(st) === 1 + 2, D.bagUsed(st));
+  t('보석: 같은 것은 한 칸에 다섯까지 쌓인다', st.loot.length === 1 && st.loot[0].cnt === 6 && D.bagUsed(st) === 2, D.bagUsed(st));
   t('보석 값 단계 (옥 < 진주 < 다이아몬드 < 흑진주 < 사파이어 < 큰 다이아몬드)', D.GEMS.every((g, i) => !i || g.g > D.GEMS[i - 1].g) && D.GEMS.length === 6);
   t('살아 돌아오면 금화 (값 × 개수)', D.lootGold(st) === 30);
   D.stow(st, { n: '사파이어', gem: 'sapphire', gold: 120, cnt: 1, r: 0 }); const out = D.stow(st, { n: '진주', gem: 'pearl', gold: 20, cnt: 1, r: 0 });
@@ -369,7 +367,7 @@ t('PACE: 높은 레벨일수록 크다 (3→5 · 5→10 · 10→15 · 15→20 �
   const g1 = D.gemDrop({ floor: 1 }, 'boss', () => 0.5), g9 = D.gemDrop({ floor: 9 }, 'boss', () => 0.5);
   t('층이 깊을수록 높은 단계 · 우두머리 둘', g1.length === 2 && g9[0].gold > g1[0].gold);
   const st2 = { items: {}, bagCap: 9, loot: [], log: [], floor: 3, gold: 100 }; const gs = D.POL.gem(st2, 'elite', 40); t('정예 · 우두머리: 그 판 금화의 일부를 보석으로', gs.length === 1 && st2.gold < 100 && st2.loot.length === 1);
-  t('해금 갈래가 모든 줄을 담는다 (보급 · 원정대)', D.TREE.every(x => D.BRANCH.some(b => b.id === x.br)) && D.BRANCH.length === 2);
+  t('시설이 모든 줄을 담는다 (보급소 · 선술집 · 훈련장 · 파견소 · 창고)', D.TREE.every(x => D.BRANCH.some(b => b.id === x.br)) && D.BRANCH.length === 5 && D.BRANCH.every(b => D.TREE.some(x => x.br === b.id)));
   t('사건의 지나치는 선택지는 원정 창 · 계획에서 뺀다', D.evPass('captive', '지나친다') && D.evPass('altar', '지나간다') && !D.evPass('captive', '우리를 부순다') && !D.evPass('wounded', '짐을 뒤진다') && !D.evPass('toll', '금화 15를 낸다'));
 }
 
@@ -397,12 +395,11 @@ t('PACE: 높은 레벨일수록 크다 (3→5 · 5→10 · 10→15 · 15→20 �
     const all = new Set([0]), q2 = [0]; while (q2.length) { const a = q2.shift(); for (const e of outs(a)) if (!all.has(e.b)) { all.add(e.b); q2.push(e.b); } } if (all.size !== N.length) bad.push(`${fl}:못 가는 방`); }
   t('3~10층 설계서: 곁방 = 열쇠 부품 · 큰길은 열쇠 없이 · 못 가는 방 없음', !bad.length, bad.slice(0, 6).join(' '));
   t('층마다 열쇠 구성이 다르다', new Set(Object.values(keysBy).map(s => [...s].sort().join())).size >= 6, JSON.stringify(Object.fromEntries(Object.entries(keysBy).map(([k, v]) => [k, [...v]])))); }
-// 어두운 방 (2026-11-23): 빛 · 횃불 1 · 없으면 어둠(조사 못 함 · 엔진 빛을 끈다)
+// 어두운 방 (2026-11-23 · 횃불은 2026-11-30에 없앴다): 빛 · 암시야 영웅 · 없으면 어둠(조사 못 함 · 엔진 빛을 끈다)
 { const s = D.fresh(), st = RUN.newRun(D.floorSeed(s, 2), ['rogue', 'cleric'], 2), n = st.map.nodes.find(q => q.dark), e = n && st.map.edges.find(q => q.b === n.id);
   t('2층에 어두운 방이 있다 (곁방)', !!n && n.side && n.part === 'darkroom');
   const go = () => { st.at = e.a; st.scene = null; const a = RUN.moveActs(st, e); a[a.length - 1].run(); };
-  const lit0 = RUN.lit(st); st.items.torch = 1; go(); t('횃불이 있으면 하나 쓰고 밝다', !lit0 && (st.items.torch === 0 && n.lit && st.roomDark == null), [st.items.torch, n.lit]);
-  n.lit = false; st.items.torch = 0; go(); t('횃불이 없으면 어둠 · 그 방 조사 못 함', !lit0 && (st.roomDark === n.id && RUN.roomActs(st).length === 0));
+  const lit0 = RUN.lit(st); go(); t('빛 · 암시야가 없으면 어둠 · 그 방 조사 못 함 (횃불은 없다)', !lit0 && !('torch' in st.items) && (st.roomDark === n.id && RUN.roomActs(st).length === 0));
   const rt = { map: { w: 4, h: 4, c: new Array(16).fill('.'), passChars: '.', amb: new Uint8Array(16).fill(1), lights: [{ x: 1, y: 1, b: 4, d: 8, wall: true }] }, party: [{ merc: { cls: 'dragoon' }, x: 1, y: 1, dead: false }], mons: [], darks: [], suns: [] };
   const lv1 = G.Light.level(rt, 2, 2); rt.dvDark = true; t('빛 없이 어두운 방의 전투: 벽 횃불 · 든 횃불 · 어스름이 꺼진다', lv1 === 2 && G.Light.level(rt, 2, 2) === 0, [lv1, G.Light.level(rt, 2, 2)]);
   t('어두운 방은 방 상태 「어둠」 (지도의 한 줄)', /^어둠 · /.test(D.gateTxt(s, D.view(s, 2), { kind: 'dark', room: n.id })));
@@ -474,7 +471,7 @@ t('PACE: 높은 레벨일수록 크다 (3→5 · 5→10 · 10→15 · 15→20 �
     const ms = [0, 1, 2].map(i => G.Fantasy.spawnMon(r, 1, { n: '고블린 전사', ...G.D.F.mon['고블린 전사'] }, 14, 5 + i * 2, false, { aggro: true, spotted: true, major: true })); G.Fantasy.refreshEnts(r);
     r.nextFirst = first; return { f, r, ms }; };
   { const s = D.fresh(); s.up = Object.fromEntries(D.TREE.map(q => [q.id, q.cost.length])); s.roster.dragoon = { m: D.member(G.S.w.fantasy, 'dragoon', 3), tr: [] }; const mk = () => ({ w: W, h: Hh, c, kindAt: new Uint8Array(W * Hh), poi: {}, passChars: '.>,', ver: 1, dist: {}, rooms: [RM], start: RM, end: RM, fixed: true });
-    const a = D.world(s, mk()).f.turnX; s.spdX = 4; const b = D.world(s, mk()).f.turnX; t('배속: 처음엔 연 것 중 가장 빠른 것 · 고른 배속은 기억', a === 8 && b === 4, [a, b]); }
+    const a = D.world(s, mk()).f.turnX; s.spdX = 4; const b = D.world(s, mk()).f.turnX; t('배속: 처음엔 ×1 · 고른 배속은 기억', a === 2 && b === 4, [a, b]); }
   { const { f, r } = rig(null), p = r.party[1], S = G.Skill.SK.sr_cure, w0 = S.when, r0 = S.run; for (let k = 0; k < 6; k++) G.tick(0.05); S.when = () => true; S.run = () => { throw new Error('대상 없음'); }; p.plan = null; p.slotUsed = false; p.merc.cdK = {}; let threw = false; const a0 = G.Guild.active; G.Guild.active = () => ['sr_cure']; try { G.Skill.tick(f, r, p, 0, [], S.bonus ? 1 : undefined); } catch (x) { threw = true; } finally { S.when = w0; S.run = r0; G.Guild.active = a0; }
     t('스킬이 중간에 터져도 피해 종류가 남지 않는다', threw && !G.Foe.dtype && !G.Skill.dtOver && !G.Skill.maxDice, [threw, G.Foe.dtype]); }
 }

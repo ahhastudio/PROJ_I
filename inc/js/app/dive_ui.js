@@ -26,7 +26,7 @@ const DIVEUI = (() => {
     if (q.get('save') === 'new') S = D.fresh();
     D.TUNE.RT = true; // 원정 전투는 실시간 루프 (G.Battle — fight.js startRT): 양쪽 체력에 배율 K (영웅 · 몬스터를 세우기 전에)
     D.hook(); // 5~10층 구역 · 경험치 배율 · 레벨업 저절로 (층을 세우기 전에)
-    if (q.get('save') === 'max') { for (const t of D.TREE) S.up[t.id] = t.cost.length; S.deep = 9; G.newState(); S.roster = {}; S.start2 = null; S.party = ['dragoon', 'cleric', 'mage', 'paladin', 'rogue'].map(c => D.addHero(S, D.member(G.S.w.fantasy, c, +q.get('lv') || 14))); }
+    if (q.get('save') === 'max') { for (const t of D.TREE) S.up[t.id] = t.cost.length; S.deep = 9; S.spdX = 8; /* 시험 판은 ×4 (예전 「다 연 배속 중 가장 빠른 것」 그대로) */ G.newState(); S.roster = {}; S.start2 = null; S.party = ['dragoon', 'cleric', 'mage', 'paladin', 'rogue'].map(c => D.addHero(S, D.member(G.S.w.fantasy, c, +q.get('lv') || 14))); }
     if (q.get('save')) put(S);
     if (!G.S?.w) G.newState(); // 정산의 레벨업이 엔진 상태를 읽는다 (세계는 아래 D.world가 새로 세운다)
     D.ensure(S); put(S); // 새 저장: 첫 두 영웅 (1성)
@@ -37,7 +37,7 @@ const DIVEUI = (() => {
   }
   function attach(r) {
     R = r; on = true; document.body.classList.add('dive'); if (typeof setZoom === 'function') setZoom(HUD.zoom(false), true); watch(); if (away?.gold) awayBox(away);
-    if (!run) { FXUI.attach(R); PMAP.hide(); return guild(); }
+    if (!run) { FXUI.attach(R); PMAP.hide(); DIVEHALL.bind({ get: () => S, put, guild }); return guild(); }
     CRAWL.policy = { ...D.POL, horde: D.horde, routeWin, slots: (Z, ps) => D.depForm(S, ps, Z), deploy: depWin, wantRest: st => D.wantCamp(S, st), chest: k => chestShow(k), busy: () => !!$('dv-card') || !!$('dv-ev') || !!$('dv-fork') || !!$('dv-l3') || gateBusy(), loot3, event: (st, sc) => D.evDecide(S, st, sc), eventWin: (st, sc, pick) => evAuto(st, sc, pick), wait: () => 1500 / spd(), end: finish, note, lead: () => S.roster[D.lead(S)]?.m?.uid ?? null, man: { get: () => !!S.man, set: v => { S.man = !!v; put(S); } } }; // lead · man: 직접 조종 (fight.js startRT)
     PMAP.view = st => D.drawState(S, st); // 원정 중 지도 = 지도 기억 + 이번 판
     PMAP.render = (box, st, big) => { if (!box) return; box.querySelector('#pmap')?.style.setProperty('display', 'none'); let w = box.querySelector('.dvpmw'); if (!w) { w = document.createElement('div'); w.className = 'dvpmw'; box.append(w); const t = document.createElement('b'); t.className = 'dvpm-t'; box.append(t); }
@@ -50,7 +50,7 @@ const DIVEUI = (() => {
       const ar = (svg.clientWidth || 1) / (svg.clientHeight || 1); if (w / h < ar) { const nw = h * ar; x0 -= (nw - w) / 2; w = nw; } else { const nh = w / ar; y0 -= (nh - h) / 2; h = nh; }
       return `${x0.toFixed(1)} ${y0.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`; };
     CRAWL.attach(r); D.outfit(CRAWL.st, R, S); zoomInit(); run.lv0 = Object.fromEntries(Object.entries(S.roster).map(([c, h]) => [c, h.m.lv])); run.lootN = 0; run.skills = []; run.seen = snap();
-    run.team = R.party.filter(p => p.merc).map(p => p.merc.hid); run.xp0 = Object.fromEntries(run.team.map(c => [c, D.totalXp(S.roster[c]?.m || {})])); supSeen = null; run.sup0 = { torch: CRAWL.st.items.torch || 0, camp: CRAWL.st.items.camp || 0 }; // 결과 보고서의 기준
+    run.team = R.party.filter(p => p.merc).map(p => p.merc.hid); run.xp0 = Object.fromEntries(run.team.map(c => [c, D.totalXp(S.roster[c]?.m || {})])); supSeen = null; run.sup0 = { camp: CRAWL.st.items.camp || 0 }; // 결과 보고서의 기준
     document.body.dataset.dive = 'run'; put(S); // 명단에 새로 들인 영웅 · 도감의 빌드
   }
   // ── 원정 끝 (전멸 · 승리 · 돌아가기): 판에서 번 금화 + 깬 층 보너스 → 길드 ──
@@ -65,7 +65,7 @@ const DIVEUI = (() => {
     const deadN = Object.fromEntries(deadC.map(c => [c, S.roster[c]?.m?.name || '?'])); // 영구 사망: 보고서를 만든 뒤 명단에서 지운다 (D.bury)
     const loot = st.loot || [], lootG = lose ? 0 : D.lootGold(st), gemN = loot.filter(e => e.gem).reduce((a, e) => a + (e.cnt || 1), 0);
     const stashSold = D.settleRun(S, st, G.S.w.fantasy, lose, fell.ms); // 가방 → 창고 · 전멸이면 가방 → 그 방 바닥 · 죽은 영웅의 장비(전멸이면 전원) → 쓰러진 방 바닥 (bank 전에)
-    const f = G.S.w.fantasy, xp = D.bank(S, f), ups = Object.entries(S.roster).filter(([c, h]) => h.m.lv > (run.lv0[c] || 0)).map(([c, h]) => [h.m.name, run.lv0[c], h.m.lv]), won = st.done === 'win', cleared = won ? st.floor : 0, /* 한 판 = 한 층: 우두머리를 잡았으면 그 층을 깼다 · 못 잡았으면 깬 층 없음 */ earned = st.gold - (st.gold0 ?? 0) + lootG + stashSold, deep0 = S.deep, g = D.finish(S, cleared, earned, min, run.start, xp); S.seen = Date.now(); put(S);
+    const f = G.S.w.fantasy, xp = D.bank(S, f), ups = Object.entries(S.roster).filter(([c, h]) => h.m.lv > (run.lv0[c] || 0)).map(([c, h]) => [h.m.name, run.lv0[c], h.m.lv]), won = st.done === 'win', cleared = won ? st.floor : 0, /* 한 판 = 한 층: 우두머리를 잡았으면 그 층을 깼다 · 못 잡았으면 깬 층 없음 */ earned = st.gold - (st.gold0 ?? 0) + lootG + stashSold, deep0 = S.deep, g = D.finish(S, cleared, earned, min, run.start, xp); if (cleared > deep0) G.Hall.clearOffer(S, cleared); /* 처음 깬 층: 길드에 남는 것 셋 중 하나 (js/game/hall.js) */ S.seen = Date.now(); put(S);
     document.body.dataset.dive = won ? 'won' : 'result'; document.body.dataset.diveMin = min;
     const items = D.LOOT.filter(e => e.r >= 1).map(e => ({ ...e }));
     const res = { maps, items, skills: run.skills.slice(), won, how: won ? (st.floor >= D.LAST ? '붉은 고룡을 쓰러뜨렸다' : '승리') : st.done === 'lose' ? '전멸' : '귀환', start: run.start, floor: st.floor, g, earned: Math.max(0, earned), bonus: D.bonusTo(cleared, run.start), min, ups, best: cleared > deep0, lootN: loot.filter(e => !e.gem).length, gemN, lootG, lost: lose && loot.length > 0,  deadN: deadC.length };
@@ -74,7 +74,7 @@ const DIVEUI = (() => {
     for (const e of loot.filter(e => e.gem)) { const q = gemL[e.n] = gemL[e.n] || [e.n, 0, e.gold, e.gem]; q[1] += e.cnt || 1; }
     const exN = D.explored(S, st.floor);
     res.rep = { why: D.endWhy(st, why), start: run.start, floor: st.floor, min, rooms: maps.reduce((a, q) => a + q[3], 0), ex: exN ? Math.round(100 * exN[0] / Math.max(1, exN[1])) : 0, g, earned: Math.max(0, st.gold - (st.gold0 ?? 0)), lootG, bonus: res.bonus,
-      gems: Object.values(gemL), items, lost: lose ? loot.map(e => [e.n, e.gem ? e.cnt || 1 : 1, e.gem ? 0 : e.r || 0]) : [], sup: Object.fromEntries(['torch', 'camp'].map(k => [k, Math.max(0, (run.sup0?.[k] || 0) - (st.items[k] || 0))])),
+      gems: Object.values(gemL), items, lost: lose ? loot.map(e => [e.n, e.gem ? e.cnt || 1 : 1, e.gem ? 0 : e.r || 0]) : [], sup: Object.fromEntries(['camp'].map(k => [k, Math.max(0, (run.sup0?.[k] || 0) - (st.items[k] || 0))])),
       fallen: deadC.map(c => deadN[c]), gold: S.gold, chest: run.chest || null, fights: stt.fights, foes: stt.foes,
       heroes: (run.team || []).map(c => { const m = S.roster[c]?.m || {}, q = stt.h[c] || {}, p = fin.find(x => x.merc.hid === c); return { c, cls: m.cls, n: m.name || '?', lv0: run.lv0[c] || m.lv, lv1: m.lv, xp: Math.max(0, Math.round(D.totalXp(m) - (run.xp0?.[c] || 0))), dmg: Math.round(q.dmg || 0), took: Math.round(q.took || 0), heal: Math.round(q.heal || 0), kills: q.kills || 0, downs: q.downs || 0, tk: q.tk || null, dead: deadC.includes(c), down: !!p?.dead && !deadC.includes(c) }; }) };
     D.bury(S, deadC); D.ensure(S); S.lastRep = res.rep; put(S);
@@ -123,7 +123,7 @@ const DIVEUI = (() => {
   function inn(box) {
     const team = D.team(S), open = D.heroes(S), dc = D.dexCount(S), mini = window.name === MINI; if (!open.includes(inC)) inC = team[0] || open[0];
     box.innerHTML = `<header><h2>원정대 길드</h2><div class="dv-res"><span class="chip c-gold${S.gold < 0 ? ' neg' : ''}">${UI.px('coin')} ${S.gold}</span><span class="chip">최고 ${S.deep}층</span>${S.lastRep ? '<button class="chip dv-repb">보고서</button>' : ''}<button class="chip" data-view>${viewTop() ? '탑뷰' : '쿼터뷰'}</button>${mini ? '' : `<button class="chip" data-tab="mini">${mi('map')}작은 창</button>`}${fsBtn()}</div></header>` + lastLine()
-      + `<div class="in-main"><div class="in-scene"><canvas></canvas><nav class="dv-gtabs"><button data-tab="roster"><span>명단</span></button><button data-tab="recruit"><span>${S.board?.list?.length ? '<i class="dv-dot"></i>' : ''}모집 <small>${open.length}/${D.ROSTER_CAP}</small></span></button><button data-tab="tree"><span>해금 <small>${D.TREE.reduce((a, t) => a + D.step(S, t.id), 0)}/${D.TREE.reduce((a, t) => a + t.cost.length, 0)}</small></span></button><button data-tab="dex"><span>도감 <small>${dc.got}/${dc.all}</small></span></button><button data-tab="stash"><span>창고 <small>${(S.stash || []).length}/${D.STASH_CAP}</small></span></button><button data-tab="go" class="in-go"${team.length ? '' : ' disabled'}><span>지도</span></button></nav><div class="in-who"></div></div><aside class="in-info">${DIVEINN.info(S, inC)}</aside></div>`
+      + `<div class="in-main"><div class="in-scene"><canvas></canvas><nav class="dv-gtabs"><button data-tab="roster"><span>명단</span></button><button data-tab="recruit"><span>${S.board?.list?.length ? '<i class="dv-dot"></i>' : ''}모집 <small>${open.length}/${D.ROSTER_CAP}</small></span></button><button data-tab="tree"><span>시설 <small>${D.TREE.reduce((a, t) => a + D.step(S, t.id), 0)}/${D.TREE.reduce((a, t) => a + t.cost.length, 0)}</small></span></button><button data-tab="disp"><span>${(S.dispRep || []).length || G.Hall.due(S, Date.now()).length ? '<i class="dv-dot"></i>' : ''}파견 <small>${DIVEHALL.tabTxt(S)}</small></span></button><button data-tab="dex"><span>도감 <small>${dc.got}/${dc.all}</small></span></button><button data-tab="stash"><span>창고 <small>${(S.stash || []).length}/${D.stashCap(S)}</small></span></button><button data-tab="go" class="in-go"${team.length ? '' : ' disabled'}><span>지도</span></button></nav><div class="in-who"></div></div><aside class="in-info">${DIVEINN.info(S, inC)}</aside></div>`
       + `<div class="in-bot">${DIVEINN.party(S, 'sel')}<button class="dv-go in-go"${team.length ? '' : ' disabled'}>${mi('map')}지도</button></div><p class="dv-dim dv-msg" hidden></p>`;
     DIVEINN.scene(box.querySelector('.in-scene'), S, inC); DIVEINN.faces(box, S); document.body.dataset.inn = open.length;
     box.onpointerdown = () => stopCd(box);
@@ -143,6 +143,7 @@ const DIVEUI = (() => {
       if (ds.tab === 'dex') return dex('m');
       if (ds.tab === 'stash') return invWin('stash');
       if (ds.tab === 'recruit') return recruit();
+      if (ds.tab === 'disp') return DIVEHALL.open();
       if (ds.tab === 'mini') { const w = window.open(location.pathname, MINI, POP), m = box.querySelector('.dv-msg'); if (w) { w.focus(); m.hidden = true; } else { m.hidden = false; m.textContent = '팝업 차단됨'; } }
     };
   }
@@ -184,15 +185,15 @@ const DIVEUI = (() => {
     };
   }
   // ── 파티 가방 (2026-11-23 · 화면 말은 「가방」 2026-11-29): 길드의 「가방 5/9」 줄 → 가방 챙기기 창 (칸 줄 · 물자 −/+ · 값 · 남는 칸 · 경로 끝 · 가득 차면 복귀 · 사망 시 멈춤 · 계획 횃불) ──
-  const SUP_N = { torch: ['횃불', 'spark'], camp: ['야영 물자', 'tent'] }; // 물자는 둘 (2026-11-23)
-  const bagUse = () => D.bagPlan(S).torch; // 짐 칸은 횃불만 (야영 물자는 칸을 안 차지한다 — 2026-11-26)
+  const SUP_N = { camp: ['야영 물자', 'tent'] }; // 물자는 야영 물자 하나 (2026-11-30 횃불을 없앴다)
+  const bagUse = () => 0; // 짐 칸을 차지하는 물자는 없다 (야영 물자는 칸을 안 차지한다 — 2026-11-26 · 횃불은 2026-11-30에 없앴다)
   const backSum = () => [S.fullBack && '가방 가득', S.risk !== false && '파티 위험'].filter(Boolean).join(' · ') || '직접';
   // 메뉴 아이콘 (흰 실루엣): CSS mask로 버튼 글자색을 입힌다
   const mi = n => `<span class="dv-mi" style="--mi:url(assets/ll/icon_${n}.png)"></span>`;
   const bagLine = t => `<button class="dv-bagb">${mi('inventory')} 가방 ${bagUse()}/${D.bagCap(S, t)} <small>${UI.px('coin')} ${D.supCost(D.bagPlan(S))} · 귀환 ${backSum()}</small></button>`;
   function bagPanel() {
     const box = panel('dv-bag'), t = D.team(S), cap = D.bagCap(S, t), mx = D.supMax(S), b = D.bagPlan(S), used = bagUse(), cost = D.supCost(b);
-    const cells = Array.from({ length: cap }, (_, i) => { let k = 0, acc = 0; for (const q of ['torch']) { const n = b[q]; if (i < acc + n) { k = q; break; } acc += n; } return `<i class="${k ? `on k-${k}` : ''}">${k ? UI.px(SUP_N[k][1]) : ''}</i>`; }).join('');
+    const cells = Array.from({ length: cap }, (_, i) => { let k = 0, acc = 0; for (const q of []) { const n = b[q]; if (i < acc + n) { k = q; break; } acc += n; } return `<i class="${k ? `on k-${k}` : ''}">${k ? UI.px(SUP_N[k][1]) : ''}</i>`; }).join('');
     const row = k => { const n = b[k], m = mx[k]; return `<div class="dv-supr"><b>${ico({ sup: k }) || UI.px(SUP_N[k][1])} ${SUP_N[k][0]}</b><button data-sup="${k}" data-d="-1"${n <= 0 ? ' disabled' : ''}>−</button><span>${n}/${m}</span><button data-sup="${k}" data-d="1"${n >= m || (k !== 'camp' && used >= cap) ? ' disabled' : ''}>+</button><small>${TUNE_SUP(k)}</small></div>`; };
     box.innerHTML = `<header><h2>가방 ${used}/${cap}</h2><div class="dv-res"><span class="chip c-gold${S.gold < 0 ? ' neg' : ''}">${UI.px('coin')} ${S.gold}</span><button class="chip dv-x">닫기</button></div></header>`
       + `<div class="dv-cells">${cells}</div>`
@@ -210,13 +211,13 @@ const DIVEUI = (() => {
       put(S); bagPanel(); };
   }
   const TUNE_SUP = k => (D.TUNE.SUP[k] ? `${UI.px('coin')} ${D.TUNE.SUP[k]}` : '—');
-  // 해금 탭 (아래에서 올라오는 창)
+  // 시설 탭 (아래에서 올라오는 창 — 2026-11-30 옛 해금 자리): 시설마다 단계 · 줄마다 지금 값 → 다음 값 · 값
   function sheet(kind) {
     const box = panel('dv-sheet');
     const row = t => { const st = D.step(S, t.id), c = D.cost(S, t.id), max = c == null;
-      return `<button class="dv-up${max ? ' max' : S.gold >= c ? ' can' : ''}" data-up="${t.id}"${max || S.gold < c ? ' disabled' : ''}><b>${esc(t.n)}</b><small>${esc(t.val(st))}${max ? '' : ` → ${esc(t.val(st + 1))}`}</small><span>${max ? '다 열었다' : `${UI.px('coin')} ${c}`}</span><i class="dv-pips">${t.cost.map((_, i) => `<em class="${i < st ? 'on' : ''}"></em>`).join('')}</i></button>`; };
-    box.innerHTML = `<header><h2>해금</h2><div class="dv-res"><span class="chip c-gold">${UI.px('coin')} ${S.gold}</span><button class="chip dv-x">닫기</button></div></header>`
-      + D.BRANCH.map(b => `<h4>${b.n}</h4><div class="dv-tree">${D.TREE.filter(t => t.br === b.id).map(row).join('')}</div>`).join('');
+      return `<button class="dv-up${max ? ' max' : S.gold >= c ? ' can' : ''}" data-up="${t.id}"${max || S.gold < c ? ' disabled' : ''}><b>${esc(t.n)}</b><small>${esc(t.val(st))}${max ? '' : ` → ${esc(t.val(st + 1))}`}</small><span>${max ? 'MAX' : `${UI.px('coin')} ${c}`}</span><i class="dv-pips">${t.cost.map((_, i) => `<em class="${i < st ? 'on' : ''}"></em>`).join('')}</i></button>`; };
+    box.innerHTML = `<header><h2>시설</h2><div class="dv-res"><span class="chip c-gold">${UI.px('coin')} ${S.gold}</span><button class="chip dv-x">닫기</button></div></header>`
+      + D.BRANCH.map(b => `<h4>${b.n} <small>Lv ${D.facLv(S, b.id)}/${D.facMax(b.id)}</small></h4><div class="dv-tree">${D.TREE.filter(t => t.br === b.id).map(row).join('')}</div>`).join('');
     box.onclick = ev => { const b = ev.target.closest('button'); if (!b || b.disabled) return;
       if (b.classList.contains('dv-x')) { box.remove(); guild(); return; } if (b.dataset.up) { if (D.buy(S, b.dataset.up)) { put(S); sheet(kind); } } };
   }
@@ -352,7 +353,7 @@ const DIVEUI = (() => {
     for (const q of V.map.edges) { const k = q.kind === 'locked' ? q.lock || 'lock' : q.kind === 'trap' ? 'trap' : q.kind === 'dark' ? 'dark' : null; if (k && D.STATE[k]) add(k); }
     for (const n of V.map.nodes) { if (n.dark) add('dark'); if (n.sleepy) add('sleep'); }
     if (!cnt.size) return '';
-    const hs = D.team(S).map(c => S.roster[c]?.m).filter(Boolean), li = [...cnt].map(([nm, o]) => { const S0 = D.STATE[o.k], g = S0.by.find(g0 => hs.some(m => D.knacksOf(m).includes(g0))), h = g && hs.find(m => D.knacksOf(m).includes(g)), torch = S0.torch && D.bagPlan(S).torch > 0, v = h ? clsN(h.cls) : o.k === 'sleep' ? S0.none : torch ? `횃불 ${D.bagPlan(S).torch}` : S0.gate ? '닫힘' : S0.none, ok = !!h || o.k === 'sleep' || torch;
+    const hs = D.team(S).map(c => S.roster[c]?.m).filter(Boolean), li = [...cnt].map(([nm, o]) => { const S0 = D.STATE[o.k], g = S0.by.find(g0 => hs.some(m => D.knacksOf(m).includes(g0))), h = g && hs.find(m => D.knacksOf(m).includes(g)), v = h ? clsN(h.cls) : o.k === 'sleep' ? S0.none : S0.gate ? '닫힘' : S0.none, ok = !!h || o.k === 'sleep';
       return `<li class="pl-gate${ok ? '' : ' no'}">${esc(nm)} ${o.n} · ${esc(v)}</li>`; });
     return `<ul class="dv-plines">${li.join('')}</ul>`;
   }
@@ -572,7 +573,7 @@ const DIVEUI = (() => {
     const f = G.S.w.fantasy, fight = run0 && !!CRAWL.view()?.fighting;
     const heroes = run0 ? R.party.filter(p => p.merc && !p.dead).map(p => ({ key: p.merc.uid, n: p.merc.name, lv: p.merc.lv, m: p.merc, cls: p.merc.hid, worn: G.Gear.worn(f, p.merc) }))
       : D.team(S).concat(Object.keys(S.roster).filter(c => !D.team(S).includes(c))).filter(c => S.roster[c]).map(c => ({ key: c, n: S.roster[c].m.name, lv: S.roster[c].m.lv, m: S.roster[c].m, cls: c, worn: D.stashWorn(S, c) }));
-    const items = run0 ? st.loot || [] : S.stash || [], cap = run0 ? st.bagCap || 0 : D.STASH_CAP, pend = run0 ? st.pend || [] : [];
+    const items = run0 ? st.loot || [] : S.stash || [], cap = run0 ? st.bagCap || 0 : D.stashCap(S), pend = run0 ? st.pend || [] : [];
     const used = run0 ? D.bagUsed(st) : items.length, sup = run0 ? D.SUP_KEYS.filter(k => st.items[k] > 0) : [];
     const tile = (e, attr, extra = '') => `<button class="iv-c r${e.r || 0}${extra}" ${attr}>${ico(itemX(e)) || UI.px(e.gem ? 'gem' : { w: 'sword', a: 'armor', s: 'shield', t: 'ring' }[e.sl] || 'dots')}${e.gem && e.cnt > 1 ? `<em>${e.cnt}</em>` : ''}</button>`;
     const cells = [...sup.map(k => `<span class="iv-c iv-sup">${ico({ sup: k }) || UI.px(SUP_N[k][1])}<em>${st.items[k]}</em></span>`), ...items.map((e, i) => tile(e, `data-i="${i}"`, invSel?.i === i ? ' on' : ''))];
@@ -606,7 +607,7 @@ const DIVEUI = (() => {
 
   // ── 원정 중 위 바 · 아래 파티 (읽는 것은 CRAWL.view · CRAWL.st) ──
   let barK = '', wasFight = null;
-  const ITEM = [['potion', '물약'], ['knockScroll', '열림'], ['torch', '횃불'], ['tools', '도구']];
+  const ITEM = [['potion', '물약'], ['knockScroll', '열림'], ['tools', '도구']];
   function bar() {
     const v = CRAWL.view(), st = CRAWL.st; if (!v || !st) return; let el = $('dv-bar');
     if (!el) { el = document.createElement('div'); el.id = 'dv-bar'; el.onpointerup = ev => ev.stopPropagation(); el.innerHTML = '<div class="dv-top"></div><div class="dv-ps"></div>'; $('stage').append(el);

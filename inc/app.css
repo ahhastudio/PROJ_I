@@ -1311,3 +1311,31 @@ body.dv-pc #dv-dep .pk-bar { height:4px; bottom:4px; left:10px; width:calc(100% 
 #dv-dock .dk-p.door { box-shadow:inset 0 0 0 1px #c0302a, inset 0 0 12px rgba(200,40,30,.35); }
 #dv-dock .dk-p.door .sp-hp > span { color:#ff7a6a; } #dv-bar .dv-p.door { border-color:#c0302a; box-shadow:inset 0 0 8px rgba(200,40,30,.4); } #dv-bar .dv-p.door > span { color:#ff7a6a; }
 #dv-bar .dv-p .dr-ic .px { grid-area:auto; width:14px; height:14px; background:currentColor; border:0; }
+/* 파견 · 결과 카드 · 층 클리어 3택 1 (2026-11-30 — js/app/dive_hall.js) */
+#dv-disp, #dv-dres, #dv-clr { z-index:63; background:#120c08; } #dv-disp > *, #dv-dres > *, #dv-clr > * { max-width:600px; margin-left:auto; margin-right:auto; }
+#dv-disp .hl-slots { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px; margin-top:10px; }
+#dv-disp .hl-s { display:grid; grid-template-columns:1fr auto; grid-template-areas:"f f" "l t" "l p"; align-items:center; gap:2px 8px; min-height:74px; padding:6px 10px; text-align:left; }
+#dv-disp .hl-s.empty { grid-template-areas:"x"; grid-template-columns:1fr; place-items:center; color:var(--dim); font-size:22px; border-style:dashed; }
+#dv-disp .hl-s.on { border-color:var(--gold); color:var(--gold); }
+#dv-disp .hl-s.done { border-color:var(--gold); box-shadow:0 0 10px rgba(240,192,112,.45); animation:hlGlow 1.2s ease-in-out infinite alternate; }
+@keyframes hlGlow { to { box-shadow:0 0 2px rgba(240,192,112,.2); } }
+#dv-disp .hl-fs { grid-area:f; display:flex; gap:2px; } #dv-disp .hl-fs canvas, #dv-disp .hl-h canvas, #dv-dres canvas { width:34px; height:39px; image-rendering:pixelated; }
+#dv-disp .hl-fl { grid-area:l; font-size:15px; } #dv-disp .hl-t { grid-area:t; font-variant-numeric:tabular-nums; color:#ffd98a; } #dv-disp .hl-p { grid-area:p; color:var(--dim); font-size:11px; text-align:right; }
+#dv-disp .hl-pick { margin-top:12px; padding-top:10px; border-top:1px solid rgba(240,192,112,.25); }
+#dv-disp .hl-fls { display:flex; flex-wrap:wrap; gap:4px; }
+#dv-disp .hl-hs { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:6px; margin-top:8px; }
+#dv-disp .hl-h { display:grid; grid-template-columns:36px 1fr auto; grid-template-areas:"f n lv" "f s d" "f st d"; align-items:center; gap:0 6px; padding:4px 8px; text-align:left; }
+#dv-disp .hl-h canvas { grid-area:f; } #dv-disp .hl-h b { grid-area:n; font-size:13px; } #dv-disp .hl-h small { grid-area:s; color:var(--dim); font-size:11px; } #dv-disp .hl-h .dv-stars { grid-area:st; font-size:11px; }
+#dv-disp .hl-h em { grid-area:lv; font-style:normal; font-size:12px; } #dv-disp .hl-h .hl-d { grid-area:d; font-style:normal; font-size:11px; color:var(--dim); display:inline-flex; align-items:center; gap:2px; } #dv-disp .hl-h .hl-d.lo { color:#ff7a6a; }
+#dv-disp .hl-h.on { border-color:var(--gold); box-shadow:inset 0 0 0 1px rgba(240,192,112,.4); }
+#dv-disp .hl-est { display:flex; align-items:baseline; justify-content:center; gap:8px; margin:12px 0 6px; }
+#dv-disp .hl-ok { font-size:34px; color:#ffd98a; font-variant-numeric:tabular-nums; } #dv-disp .hl-ok.hi { color:#8fe08a; } #dv-disp .hl-ok.lo { color:#ff7a6a; } #dv-disp .hl-n { color:var(--mute); font-size:11px; }
+#dv-dres h2 { display:flex; align-items:center; gap:6px; } #dv-dres .hl-rs { margin-top:10px; }
+#dv-clr .hl-cs { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-top:16px; }
+#dv-clr .hl-c { display:grid; gap:4px; justify-items:center; padding:14px 10px; min-height:110px; text-align:center; border-color:var(--gold); }
+#dv-clr .hl-c b { font-size:16px; display:inline-flex; align-items:center; gap:4px; } #dv-clr .hl-c small { color:var(--dim); } #dv-clr .hl-c span { color:#ffd98a; font-size:13px; } #dv-clr .hl-c em { font-style:normal; color:var(--mute); font-size:11px; }
+#dv-dres .hl-rs { list-style:none; padding:0; display:grid; gap:6px; }
+#dv-dres .hl-rs li { display:grid; grid-template-columns:40px 1fr auto; grid-template-areas:"f n e" "f s e"; align-items:center; gap:0 8px; padding:6px 10px; border:1px solid rgba(240,192,112,.25); border-radius:6px; background:rgba(60,40,24,.5); }
+#dv-dres .hl-rs canvas { grid-area:f; } #dv-dres .hl-rs b { grid-area:n; } #dv-dres .hl-rs small { grid-area:s; color:var(--dim); font-size:11px; } #dv-dres .hl-rs em { grid-area:e; font-style:normal; display:inline-flex; align-items:center; gap:4px; }
+#dv-dres .hl-rs li.dead { border-color:rgba(255,110,90,.5); } #dv-dres .hl-rs li.dead canvas { filter:grayscale(1); opacity:.7; }
+#dv-dres h2.dv-bad { color:#ff7a6a; }
