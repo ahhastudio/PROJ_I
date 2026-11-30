@@ -194,7 +194,9 @@ function floorCell(r, k, c, a, edge) {
     pix[i] = rgb(lerp(d & 255, c[0], u), lerp(d >> 8 & 255, c[1], u), lerp(d >> 16 & 255, c[2], u));
   }
 }
+const OV_DEP = [120, 200, 255], OV_GOLD = [255, 212, 90];
 function drawRange(r) {
+  const dg = window.DEP_GROUND; if (dg) { const key = ([x, y]) => y * r.map.w + x; for (const t of dg.z) floorCell(r, key(t), OV_DEP, .2, .55); for (const m of dg.me) floorCell(r, key(m), m[2] ? OV_GOLD : OV_DEP, m[2] ? .35 : .42, .9); if (dg.to) floorCell(r, key(dg.to), OV_GOLD, .5, 1); } // 전투 전 배치 칸 (dive_ui.js depWin): 구역 · 영웅이 선 칸 · 끌어다 놓을 칸
   const ov = r.turn && r.turn.ov; if (!ov) return;
   const cell = (k, c, a, edge) => floorCell(r, k, c, a, edge);
   for (const k of ov.attack) if (!ov.move.has(k)) cell(k, OV_ATK, .2, .6);

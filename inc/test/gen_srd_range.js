@@ -35,7 +35,7 @@ const code = `// 생성: test/gen_srd_range.js — 손으로 고치지 말 것. 
   // 사거리 비율: 접촉 · 옆 칸은 그대로, 원거리는 근접과 구분되게 최소 2칸, 시야 주문은 그대로
   T.K = 0.5;
   T.cells = c => (c >= 999 || c <= 1.5 ? c : Math.max(2, Math.floor(c * T.K + 0.5)));
-  for (const k in G.D.MSKILLS) { const en = norm(G.D.MSKILLS[k].en || ''), r = T.spell[en] ?? T.feature[en]; if (r != null) G.D.SK_RANGE[k] = T.cells(r); }
+  for (const k in G.D.MSKILLS) { if (/^wm_/.test(k)) continue; /* 무기 숙련(느리게 = Slow)은 같은 이름의 주문 사거리가 아니라 든 무기 */ const en = norm(G.D.MSKILLS[k].en || ''), r = T.spell[en] ?? T.feature[en]; if (r != null) G.D.SK_RANGE[k] = T.cells(r); }
 })();
 `;
 fs.writeFileSync(LOAD.jsPath('srd_range'), code);

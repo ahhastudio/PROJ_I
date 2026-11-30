@@ -199,15 +199,25 @@ const FIGHT = (() => {
       if (r && r.special === 'death' && !T.cur.dead) { D.use(T.cur, 'death'); T.cur.hp = 0; T.cur.dead = true; T.cur.dying = false; F.log(`죽음의 주사위가 ${T.cur.merc?.name || '동료'}를 데려갔다.`); G.Fantasy.refreshEnts(R); }
     }
     F.acc += dt; let n = 0; while (F.acc >= 0.1 && n++ < 4) { G.tick(0.1); F.acc -= 0.1; }
-    const foes = R.mons.filter(m => m.hp > 0), ps = R.party.filter(p => !p.dead && p.hp > 0);
+    let foes = R.mons.filter(m => m.hp > 0); const ps = R.party.filter(p => !p.dead && p.hp > 0);
+    // 엔진은 싸울 상대가 없다고 보는데(G.Turn.io.foes — 싸우는 중 · 달아나지 않음 · 에테르 아님) 살아 있는 적이 남았다: 그 적을 정리한다 — 예전에는 여기서 10분 시간 초과까지 멈춰 있다가 「승리」가 됐다 (2026-11-29)
+    //   에테르로 달아난 적(유령의 에테르화)은 떠난 것 · 잠깐 에테르로 간 적(위상 거미)은 돌아온다 · 빙의한 유령은 몸에서 나온다 · 싸움에 안 낀 적은 싸운다
+    if (foes.length && ps.length && !G.Turn.io.foes(R).length && !(G.Turn.hold && G.Turn.hold(R))) {
+      for (const m of foes) { if (m.flee) { G.Fantasy.removeMon(R, m); continue; }
+        if (m.possess) { const t = m.possess; m.possess = null; t.possBy = null; t.possImm = true; if (t.cond) delete t.cond.incapacitated; m.x = t.x; m.y = t.y; }
+        m.ethereal = false; m._jaunt = false; m.aggro = true; }
+      G.Tactics.snap(R); G.Fantasy.refreshEnts(R); foes = R.mons.filter(m => m.hp > 0);
+    }
     document.body.dataset.fight = `${F.round}r:${foes.length}foes:${ps.length}ps`;
-    if (!ps.length) end(false); else if (F.t > 600) end(true);
+    if (!ps.length) end(false); else if (F.t > 600) { F.timeout = true; end(true); } // 시간 초과(10분): 판은 이어지지만 이긴 것이 아니다 — 쓰는 쪽(crawl.js fightDone)이 보상 없이 넘긴다
     else if (!foes.length) { if (G.Turn.hold && G.Turn.hold(R)) return true; /* 마지막 타격 · 쓰러지는 모습이 끝날 때까지 (actors.js) */ if (!(G.Turn.refill && G.Turn.refill(G.S.w.fantasy, R, R.turn))) end(true); }
     return true;
   }
   function end(win) {
-    const f = F; F = null; G.Dice.end(); $('fatebanners')?.remove(); R.turn = null; // 빙고 효과도 여기서 끝 (판은 남는다)
-    document.body.dataset.fights = ((parseInt(document.body.dataset.fights, 10) || 0) + 1) + (win ? 'w' : 'l'); delete document.body.dataset.fight;
+    const f = F; F = null; G.Dice.end(); $('fatebanners')?.remove();
+    if (win && R.turn) { G.Story.endFight(G.S.w.fantasy, R); G.Foe.endFight(R); } // 엔진의 전투 끝 정리(turn.js finish — 죽어 가던 사람 · 붙잡힘 · 삼켜짐 풀기): 보통은 화면이 엔진의 차례 쉼보다 먼저 끝내서 건너뛰었다 (2026-11-29). 엔진이 먼저 끝냈으면 R.turn이 이미 없다
+    R.turn = null; // 빙고 효과도 여기서 끝 (판은 남는다)
+    document.body.dataset.fights = ((parseInt(document.body.dataset.fights, 10) || 0) + 1) + (f.timeout ? 'd' : win ? 'w' : 'l'); delete document.body.dataset.fight; // d = 시간 초과 (이긴 것이 아니다)
     f.done(win, f);
   }
 

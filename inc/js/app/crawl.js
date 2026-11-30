@@ -378,7 +378,7 @@ const CRAWL = (() => {
   //   로그 줄은 차례 엔진이 정한 최종 선공을 보고 화면이 한 줄 남긴다 (DIVEUI — R.dvWhy)
   function enterFight(n) {
     st.scene = null; clearMarks(); closeSign(); syncToG();
-    for (const r0 of R.map.rooms || []) r0.ambush = false; R.dvWhy = null; R.prepSurprise = false; R.nextFirst = null;
+    for (const r0 of R.map.rooms || []) r0.ambush = false; R.dvWhy = null; R.dvDraw = false; R.prepSurprise = false; R.nextFirst = null;
     const mons = R.mons.filter(m => m.hp > 0); form = { to: dep.slots, t: 0, then: null }; // 배치 동안: 끌어 옮긴 자리로 걷는다
     if (n.darkIn || st.roomDark === n.id) { R.nextFirst = 'foes'; R.dvWhy = 'dark'; }
     else if (n.sleepy && !n.alert) { G.Encounter.applyPrep(R, { asleep: mons, surprise: true }); R.nextFirst = 'party'; R.dvWhy = 'sleep'; }
@@ -439,6 +439,11 @@ const CRAWL = (() => {
     R.dvDark = false;
     const n = F.n; syncToRUN(); n.hostile = false;
     if (!win || !st.party.some(m => !m.dead)) { st.done = 'lose'; st.log.push({ t: '전멸.' }); say(); return end(); }
+    if (F.timeout) { // 시간 초과(10분 — fight.js): 이긴 것이 아니다. 남은 적은 물러가고, 금화 · 전리품 · 우두머리 처치 없이 방을 지나간다 (판은 이어진다)
+      for (const m of R.mons.filter(o => o.hp > 0)) G.Fantasy.removeMon(R, m); if (R.wave) R.wave.list.length = 0; G.Fantasy.refreshEnts(R); R.dvDraw = true;
+      st.log.push({ t: '전투가 끝나지 않았다 — 적이 물러갔다. 얻은 것은 없다.', k: 'dv' }); say();
+      refreshHP(); const L = lead(); trail.length = 0; trail.push([L.x, L.y]); refreshSeen(); doorTiles = doorsOf(); PMAP.draw(); showMarks(); return;
+    }
     const type = n.type === 'boss' ? 'boss' : n.type === 'elite' ? 'elite' : 'fight', f = G.S.w.fantasy;
     const gold = type === 'boss' ? 60 + RUN.d(st.rng, 20) : type === 'elite' ? 35 + RUN.d(st.rng, 15) : 6 + n.g.count * 2 + (n.g.tier === 'heavy' ? 15 : 0); st.gold += gold;
     const loot = G.Reward.loot(type, n.g.count || 1); for (const l of loot) st.items[l.k] = (st.items[l.k] || 0) + l.n;
@@ -514,7 +519,7 @@ const CRAWL = (() => {
     view() {
       if (!R) return null;
       const T = R.turn, fighting = FIGHT.on;
-      const party = R.party.map((a, i) => { const rm = st?.party[i], hp = fighting || !rm ? a.hp : Math.round(a.max * rm.hp / Math.max(1, rm.max)); return { a, m: a.merc, hp: Math.round(hp), max: a.max, dead: !!(a.dead || rm?.dead), cur: fighting && T?.cur === a }; });
+      const party = R.party.map((a, i) => { const rm = st?.party[i], hp = fighting || !rm ? Math.min(a.max, a.hp + (a._hpLag || 0)) /* 아직 닿지 않은 타격은 닿을 때 (boot.js SEQ) */ : Math.round(a.max * rm.hp / Math.max(1, rm.max)); return { a, m: a.merc, hp: Math.round(hp), max: a.max, dead: !!(a.dead || rm?.dead), cur: fighting && T?.cur === a }; });
       return { title: (iso || R.map)?.title || '', sub: fighting ? `${T?.round || 1}라운드` : PREPUI.active ? (PREPUI.noDoor ? '다가간다' : '문을 연다') : st?.done ? '끝' : '탐사', fighting, gold: st ? st.gold : null, items: st ? st.items : null, party };
     },
     // 방 검수 (?scene=rooms&i=N&e=K): 손으로 짠 방(js/explore/rooms.js) 하나를 복셀로 — 적 구성 K번을 몬스터 자리에 세워 본다. 걷기 · 전투 없음

@@ -53,12 +53,13 @@ const fxSeen = new WeakSet();
 const words = []; // 떠 있는 글자 (겹침 막기)
 function drawFx(r) {
   for (const o of r.fx || []) {
+    if (o._wait) { if (!o._at || now() < o._at) continue; o._wait = 0; o._at = 0; } // 타가 시작할 때 · 닿을 때 보이는 효과 (boot.js SEQ) — 그때까지 엔진의 수명도 멈춰 있다 (G.fxTick)
     o._seen = 1; // 화면이 한 번은 봤다 (G.fxTick이 그 전에는 지우지 않는다 — 빠른 배속에서 그리기 전에 사라지던 것)
     if (o.k === 'cast') { if (!o._d) { o._d = 1; playCast(o, r); } continue; }
     if (o.k === 'proj' && !o._own && PROJ_FX[o.key] && o.x2 != null) {
       o._own = 1;
       const x0 = wx(o.x), y0 = wy(o.y), x1 = wx(o.x2), y1 = wy(o.y2), a0 = project(x0, y0, Z_CHEST), a1 = project(x1, y1, Z_CHEST);
-      pfx(PROJ_FX[o.key], x0, y0, Z_CHEST, { angle: Math.atan2(a1.sy - a0.sy, a1.sx - a0.sx), to: { x0, y0, x1, y1, t: Math.max(.14, o.t || .25) } });
+      pfx(PROJ_FX[o.key], x0, y0, Z_CHEST, { angle: Math.atan2(a1.sy - a0.sy, a1.sx - a0.sx), to: { x0, y0, x1, y1, t: o._fly ? o._fly / 1000 : Math.max(.14, o.t || .25) } });
     }
     if (o._own) continue;
     if (o.k === 'slash' && typeof SWUNG !== 'undefined' && SWUNG.some(s => now() - s.t < 600 && Math.hypot(s.x - o.x, s.y - o.y) < 1)) { o._own = 1; continue; } // 휘두름 이펙트(J.lunge)가 이미 그린 타격
@@ -71,15 +72,14 @@ function drawFx(r) {
       if (SPR && num) {
         const n0 = now(), val = Math.round(parseFloat(num[2].replace(/,/g, '')));
         if (!val) continue; // 0은 띄우지 않는다
-        const s0 = dispAt(o.x, o.y + 1, r), p = project(wx(s0[0]), wy(s0[1]), 2.7), c = rgb(...hexRgb(o.col || '#ffffff')), due = typeof HITDUE !== 'undefined' ? HITDUE.find(h => h.t > n0 && Math.abs(h.x - o.x) < .5 && Math.abs(h.y - o.y - 1) < .5) : null; // 미룬 타격이면 닿을 때 뜬다
-        // 같은 대상 · 같은 색이 짧은 사이에 또 뜨면 숫자를 더한다. 가까이 다른 숫자가 있으면 위로 쌓는다
-        const same = nums.find(u => u.c === c && u.sign === num[1] && Math.abs(u.x0 - p.sx) < 12 && Math.abs(u.y0 - p.sy) < 12 && n0 - u.t0 < 450);
+        const s0 = dispAt(o.x, o.y + 1, r), p = project(wx(s0[0]), wy(s0[1]), 2.7), c = rgb(...hexRgb(o.col || '#ffffff'));
+        // 같은 대상 · 같은 색이 같은 타에(거의 같은 때) 또 뜨면 숫자를 더한다 (무기 피해 + 붙은 주사위). 다른 타의 숫자는 따로 — 가까이 다른 숫자가 있으면 위로 쌓는다
+        const same = nums.find(u => u.c === c && u.sign === num[1] && Math.abs(u.x0 - p.sx) < 12 && Math.abs(u.y0 - p.sy) < 12 && n0 - u.t0 < 90);
         if (same) { same.v += val; same.s = num[1] + same.v; same.t0 = n0 - 60; same.bump = n0; continue; }
         let y = p.sy; for (let g = 0; g < 4 && nums.some(u => Math.abs(u.x - p.sx) < 26 && Math.abs(u.y - y) < 12); g++) y -= 12;
-        nums.push({ v: val, sign: num[1], s: num[1] + val, x: p.sx, y, x0: p.sx, y0: p.sy, c, t0: due ? due.t : n0 });
+        nums.push({ v: val, sign: num[1], s: num[1] + val, x: p.sx, y, x0: p.sx, y0: p.sy, c, t0: n0 });
         continue;
       }
-      const dueT = typeof HITDUE !== 'undefined' ? HITDUE.find(h => h.t > now() && Math.abs(h.x - o.x) < .5 && Math.abs(h.y - o.y - 1) < .7)?.t : 0; // 빗나감 · 회피도 무기가 닿을 때
       const spawn = () => {
       let [sx, sy] = toScreen(wx(o.x), wy(o.y + (o.ent ? 0 : 1)), 3.1); const el = document.createElement('div');
         // 겹치지 않게: 같은 말이 같은 자리에 0.5초 안에 또 뜨면 하나만 · 다른 말은 위로 쌓는다
@@ -89,14 +89,16 @@ function drawFx(r) {
         el.className = 'fl'; el.textContent = o.s; el.style.left = sx + 'px'; el.style.top = sy + 'px'; el.style.color = o.col === '#fff' || o.col === '#ffffff' ? 'var(--ink)' : o.col; el.style.fontSize = 13 + (o.sz || 1) * 4 + 'px';
         floats.append(el); const t0 = now();
         const tick = () => { const q = (now() - t0) / 900; if (q >= 1) { el.remove(); return; } el.style.transform = `translate(-50%,calc(-100% - ${q * 22}px))`; el.style.opacity = q > .7 ? (1 - q) / .3 : 1; requestAnimationFrame(tick); }; tick();
-        }; if (dueT) setTimeout(spawn, dueT - now()); else spawn();
+        }; spawn();
     } else if (o.k === 'proj' && o.x2 != null) {
-      const pr = clamp(1 - o.t / (o.max || 1), 0, 1), a0 = dispAt(o.x, o.y, r), b0 = dispAt(o.x2, o.y2, r), A = project(wx(a0[0]), wy(a0[1]), 1.3), B = project(wx(b0[0]), wy(b0[1]), 1.1), X = lerp(A.sx, B.sx, pr), Y = lerp(A.sy, B.sy, pr) - Math.sin(pr * 3.14) * 7;
+      if (o._fly && !o._t0) { o._t0 = now(); o._hold = 1; } // 타가 정한 나는 시간: 화면 시계로 날린다 (엔진의 수명은 멈춰 둔다 — G.fxTick)
+      const pr = o._fly ? clamp((now() - o._t0) / o._fly, 0, 1) : clamp(1 - o.t / (o.max || 1), 0, 1), a0 = dispAt(o.x, o.y, r), b0 = dispAt(o.x2, o.y2, r), A = project(wx(a0[0]), wy(a0[1]), 1.3), B = project(wx(b0[0]), wy(b0[1]), 1.1), X = lerp(A.sx, B.sx, pr), Y = lerp(A.sy, B.sy, pr) - Math.sin(pr * 3.14) * 7;
       if (o.key === 'fx_arrow') { const sp = sprite('fx_arrow'); if (sp) blitRot(sp, X, Y, Math.atan2(B.sy - A.sy, B.sx - A.sx) + 1.57, .55, 1e5, { py: sp.h / 2 }); }
       else {
         const cc = PROJC[o.key] || PROJC.fx_holy, core = rgb(...cc[0]), edge = rgb(...cc[1]);
         for (let i = 8; i >= 0; i--) { const q2 = pr - i * .035; if (q2 < 0) continue; const tx = lerp(A.sx, B.sx, q2), ty = lerp(A.sy, B.sy, q2) - Math.sin(q2 * 3.14) * 7, r2 = i === 0 ? 3 : Math.max(1, 3 - i * .35); for (let a = -r2; a <= r2; a++) for (let b = -r2; b <= r2; b++) if (a * a + b * b <= r2 * r2) { const k = (ty + b | 0) * W + (tx + a | 0); if (k >= 0 && k < pix.length && (i === 0 || (i + a + b) % 2 === 0)) pix[k] = i === 0 && a * a + b * b < 3 ? rgb(255, 250, 230) : i < 3 ? core : edge; } }
       }
+      if (o._fly && pr >= 1) { o._hold = 0; o.t = 0; } // 화면 시계로 다 날았다
       if (pr > .9 && !o._hitFx) { o._hitFx = 1; const cc = PROJC[o.key]; spark(B.sx, B.sy, cc ? 16 : 5, cc ? [rgb(...cc[0]), rgb(...cc[1]), rgb(255, 250, 230)] : [rgb(255, 240, 200)], cc ? 70 : 40); }
     } else if (o.k === 'bolt' || ((o.k === 'beam' || o.k === 'chain') && (o.x2 != null || o.pts))) {
       const pts = o.k === 'bolt' ? [project(wx(o.x), wy(o.y), 14), project(wx(o.x), wy(o.y), 0)] : o.pts ? o.pts.map(q2 => project(wx(q2[0]), wy(q2[1]), 1.5)) : [project(wx(o.x), wy(o.y), 1.5), project(wx(o.x2), wy(o.y2), 1.5)], c = rgb(...hexRgb(o.col || '#fff4c0')), fl = Math.floor(now() / 45);

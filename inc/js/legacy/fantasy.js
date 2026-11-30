@@ -472,7 +472,8 @@ G.Fantasy = (() => {
       if (mo) {
         // d20 명중 (DESIGN.md 56): 빗나가면 아무 일도 없다 · 1은 늘 빗나감 · 20은 치명타(피해 2배)
         const r = G.Dnd.attack(mo, p);
-        if (!r.hit) { G.J.lunge('fantasy', mo, p); G.Dnd.miss(rt, p); return; }
+        G.J.lunge('fantasy', mo, p); // 공격 하나 = 휘두름 하나: 굴린 직후에 알린다 — 그 뒤의 반응 · 피해가 이 타에 붙는다 (js/app/boot.js SEQ)
+        if (!r.hit) { G.Dnd.miss(rt, p); return; }
         if (p.images > 0 && p.imagesT > G.S.runTime) { let hitImg = false; for (let i = 0; i < p.images; i++) if (G.Dnd.dice(1, 6) >= 3) hitImg = true; if (hitImg) { p.images--; G.fx(rt, { k: 'text', x: p.x, y: p.y - 1.1, s: '분신이 맞았다', col: '#c9a6ff', t: 0.8, sz: 0.75 }); return; } } // 거울상 (SRD)
         if (G.Dnd.bon(p, 'fireShield') && Math.hypot(mo.x - p.x, mo.y - p.y) <= 1.6 && !G.Foe.ranged(mo) && mo.kind === 'mon') { const t0 = p.bf.fireShield.shieldT; G.Foe.dtype = t0; F.hurt(f, rt, mo, G.Dnd.dice(2, 8), 'smite', p); G.Foe.dtype = null; } // 화염 방패 (SRD): 근접으로 맞힌 생물에게 2d8
         if (p.merc && G.Res.species(p.merc) === 'tiefling' && Math.hypot(mo.x - p.x, mo.y - p.y) <= 1.6 && !G.Foe.ranged(mo) && mo.kind === 'mon') { G.Foe.dtype = G.SRD.line(p.merc, 'tiefling')?.dt || 'fire'; F.hurt(f, rt, mo, G.Dnd.dice(1, 4) + G.Dnd.prof(p.merc.lv), 'smite', p); G.Foe.dtype = null; } // 티플링 혈통 (2026-11-22, SRD 티플링을 줄임): 근접으로 맞힌 적에게 1d4 + 숙련 (혈통의 피해 유형)
@@ -506,7 +507,6 @@ G.Fantasy = (() => {
         dmg = Math.max(0, Math.floor(dmg)); // SRD: 피해는 정수 (소수는 내림)
         
         G.J.hit('fantasy', p, 0, mo, dmg, G.Foe.dtype || null);
-        G.J.lunge('fantasy', mo, p);
         G.fx(rt, { k: 'splat', x: p.x, y: p.y, dx: p.x - mo.x, dy: p.y - mo.y, n: 4, s: 0.8, t: 0.45 });
         G.fx(rt, { k: 'slash', x: p.x, y: p.y, t: 0.22, rot: Math.random() - 0.5, flip: mo.x > p.x });
         G.fx(rt, { k: 'text', x: p.x, y: p.y - 0.6, s: '-' + U.fmt(dmg), col: '#ff6b6b', t: 0.7 });
@@ -633,10 +633,10 @@ G.Fantasy = (() => {
       const dmg = F.allyAtk(f, a) * DN.HIT_K * G.Turn.k(f, rt, a);
       const nd = !a.swing && DN.caster(a) && a.merc.cls !== 'warlock' ? DN.tier(a) : 1; // 소마법: 5 · 11 · 17레벨에 주사위가 늘어난다 (SRD)
       const bfx = G.SkillFx?.TABLE[BASIC_FX[def.proj]] ? BASIC_FX[def.proj] : null;
+      G.J.lunge('fantasy', a, tg); // 공격 하나 = 휘두름 하나 — 그 공격의 그림 · 판정보다 먼저 알린다 (화면이 타마다 나눠 보인다: js/app/boot.js SEQ)
       if (bfx) G.SkillFx.play(rt, a, bfx, tg);
       else if (def.proj) G.fx(rt, { k: 'proj', key: def.proj, x: a.x, y: a.y, x2: tg.x, y2: tg.y, t: def.proj === 'fx_arrow' ? 0.3 : 0.25 });
       else G.fx(rt, { k: 'slash', x: tg.x, y: tg.y, t: 0.25, rot: Math.random() - 0.5, flip: a.x > tg.x });
-      G.J.lunge('fantasy', a, tg);
       const area = def.splash || def.chain, dc = area ? DN.dc(a) : 0, sv = mo => (DN.save(mo, 'dex', dc) ? 0.5 : 1);
       if (area && tg.kind !== 'rival') {
         const ad = dmg * DN.rollK(a, false, nd); // 범위 공격은 한 번 굴려 모두에게 (SRD)
@@ -656,7 +656,7 @@ G.Fantasy = (() => {
       const n = a.swing ? 1 : a.merc && DN.ebOf(a.merc) && !DN.melee(a) ? DN.tier(a) : DN.attacks(a), critAt = F.critAt(a), now = G.S.runTime;
       let any = false;
       for (let i = 0; i < n && tg.hp > 0; i++) {
-        if (i > 0) { if (bfx) G.SkillFx.play(rt, a, bfx, tg); else if (def.proj) G.fx(rt, { k: 'proj', key: def.proj, x: a.x, y: a.y, x2: tg.x, y2: tg.y, t: 0.25 + i * 0.06 }); else G.fx(rt, { k: 'slash', x: tg.x, y: tg.y, t: 0.25, rot: Math.random() - 0.5, flip: i % 2 === 0 }); }
+        if (i > 0) { G.J.lunge('fantasy', a, tg); if (bfx) G.SkillFx.play(rt, a, bfx, tg); else if (def.proj) G.fx(rt, { k: 'proj', key: def.proj, x: a.x, y: a.y, x2: tg.x, y2: tg.y, t: 0.25 + i * 0.06 }); else G.fx(rt, { k: 'slash', x: tg.x, y: tg.y, t: 0.25, rot: Math.random() - 0.5, flip: i % 2 === 0 }); }
         // 신성한 불꽃 (클레릭 기본): 명중 굴림 대신 민첩 내성 — 버티면 피해 없음
         const r = def.saveAtk ? { hit: !DN.save(tg, def.saveAtk, DN.dc(a) + (a.merc ? DN.basicDC || 0 : 0)), crit: false, adv: 0 } : DN.attack(a, tg, critAt);
         if (r.hit && def.saveAtk && def.saveCond && tg.kind === 'mon') DN.give(rt, tg, def.saveCond, G.Res_ROUND, a); // 잔인한 조롱: 다음 공격 불리 (SRD)

@@ -48,7 +48,7 @@ G.SkillAI = (() => {
   const DOWN = ['paralyzed', 'stunned', 'unconscious', 'petrified', 'incapacitated'];
   const dis = (C, o, w, dur) => {
     if (DOWN.some(c => DN().has(o, c))) return 0; const t = Math.min(C.R, dur);
-    const melee = C.ps.some(p => p !== C.a && !p.dead && !(DN().caster(p) && !DN().melee(p)) && Math.hypot(p.x - o.x, p.y - o.y) <= 2.5) ? 1 : 0.5, soon = dur <= 1 && C.after ? C.after : 1;
+    const melee = C.ps.some(p => p !== C.a && !p.dead && !(DN().caster(p) && !DN().melee(p)) && Math.hypot(p.x - o.x, p.y - o.y) <= 2.5) ? 1 : 0.5, soon = dur <= 1 && C.after != null ? C.after : 1;
     return (C.toE(C.fDPR(o)) * w[0] + C.pDPR * C.share(o) * w[1] * melee * soon) * t;
   };
   const repeat = (C, o, ab) => 1 / Math.max(0.15, 1 - C.pf(o, ab)); // 차례마다 다시 내성 — 묶여 있는 기대 라운드
@@ -123,7 +123,7 @@ G.SkillAI = (() => {
     // 공격에 붙는 주사위 (헥스 · 표식): 이번 라운드는 그 눈, 이어지면 다음 라운드부터 평균
     if (E.hit) { const L = diceList(E.hit), now = L.reduce((s, [n, d]) => s + n * face(C.a, d), 0), avg = L.reduce((s, [n, d]) => s + n * (d + 1) / 2, 0); v += (S.conc ? (now + avg * (R - 1)) * CONC : now) * C.g * C.ph; }
     // 라운드마다 굴리는 주사위 (영적 무기 · 자리 피해): 범위면 한 대상 몫 × 범위 안의 적
-    if (E.tick) { const L = diceList(E.tick), per = o?.area ? (L[0] ? L[0][0] * (L[0][1] + 1) / 2 : 0) : L.reduce((s, [n, d]) => s + n * (d + 1) / 2, 0), tg = o?.area ? (o.rng === 0 ? C.near(o.area) : AI.best(C.x, o.area)) : C.foes.slice(0, 1);
+    if (E.tick) { const L = diceList(E.tick), per = o?.area ? (L[0] ? L[0][0] * (L[0][1] + 1) / 2 : 0) : L.reduce((s, [n, d]) => s + n * (d + 1) / 2, 0), tg = o?.area ? (o.rng === 0 ? C.near(o.area) : AI.best(C.x, o.area)) : AI.one(C.a, C.x).filter(q => q.hp > 0);
       v += tg.reduce((s, q) => s + per * C.g * (o?.save ? C.pf(q, o.save) + (o.half ? (1 - C.pf(q, o.save)) * 0.5 : 0) : o?.atk ? pHit(C.a, q) : 1), 0) * R * cc; }
     // 불러낸 생물: 그 공격 × 라운드
     if (E.sum) v += E.sum.n * E.sum.d * C.g * SUM_HIT * R * cc;
@@ -139,7 +139,7 @@ G.SkillAI = (() => {
     if (!own) return v;
     // ── 여기부터는 DB · 수치표가 세지 않는 기술만 ──
     // 무기 공격에 붙는 기술 (기절 타격 · 연타 · 잔혹한 일격 · 교활한 일격): 그 공격의 피해 × 맞을 확률 — 행동 쇄도처럼 공격 행동을 더 하는 것은 위에서 셌다
-    const reach = E.wpn ? C.foes.filter(q => Math.hypot(q.x - C.a.x, q.y - C.a.y) <= Math.max(1.8, DN().rng(C.a) || 0) + 0.3) : C.foes, tgt = (reach.length ? reach : C.foes)[0];
+    const reach = E.wpn ? C.foes.filter(q => Math.hypot(q.x - C.a.x, q.y - C.a.y) <= Math.max(1.8, DN().rng(C.a) || 0) + 0.3) : C.foes, tgt = (reach.length ? reach : C.foes).slice().sort((p, q) => Math.hypot(p.x - C.a.x, p.y - C.a.y) - Math.hypot(q.x - C.a.x, q.y - C.a.y))[0];
     if (E.wpn && !E.atk && !S.bonus) v += atkAll(C); // 행동으로 쓰는 무기 기술은 공격 행동 그대로 + 더 준 몫 (E.dmg는 보통 공격보다 더 준 피해)
     if (E.dmg && !E.atk && tgt) v += E.dmg * C.g * (E.wpn ? pBasic(C.a, tgt) * crit2(C.a) : 1);
     // 상태 이상: 한 대상이면 가장 값진 적, 여럿이면 값 순으로 n까지. 무기에 붙은 것은 맞아야 걸린다 · 언데드에게만 쓰이는 것은 언데드만
@@ -168,10 +168,16 @@ G.SkillAI = (() => {
       return Math.max(0, hp / dpr / PARTY_ROUNDS) + (1 - hpK) + (foes.some(o => o.boss) ? 0.5 : 0);
     },
     // 범위 안에 가장 많이 잡히는 적
-    best(x, r) { let top = []; for (const o of x.seen) { const q = x.seen.filter(t => Math.hypot(t.x - o.x, t.y - o.y) <= r); if (q.length > top.length) top = q; } return top; },
+    best(x, r) { let top = [], th = -1; for (const o of x.seen) { const q = x.seen.filter(t => Math.hypot(t.x - o.x, t.y - o.y) <= r), h = q.reduce((s, t) => s + Math.max(0, t.hp), 0); if (q.length > top.length || (q.length === top.length && h > th)) { top = q; th = h; } } return top; }, // 수가 같으면 체력이 많은 무리 (목록 순서에 기대지 않는다)
     // 기본 공격 한 번의 피해 (넘치는 몫은 뺀다)
     // 워락의 기본 공격은 섬뜩한 폭발 — 광선이 단계만큼 나간다 (근접 계약 무기가 아니면). 한 줄기로 세면 다른 소마법이 더 좋아 보여 폭발을 안 쓴다
-    basic(a, x) { const t = x.seen[0]; if (!t) return 1; const n = !DN().caster(a) ? DN().attacks(a) : DN().ebOf(a.merc) ? (DN().melee(a) ? DN().attacks(a) : DN().tier(a)) : DN().tier(a) * DN().attacks(a); const p = pBasic(a, t), w = DN().weapon(a) || { n: 1, d: 6, b: 0 }, avgW = w.n * (w.d + 1) / 2 + (w.b || 0), fw = w.n * face(a, w.d), k = avgW > 0 ? (fw + (w.b || 0)) / avgW : 1, cr = crit2(a) > 1 ? fw / Math.max(1, avgW) : 0; // 무기 주사위도 그 눈 · 눈 20이면 첫 공격 치명타
+    // 기준 대상 (2026-11-29): 예전에는 x.seen[0](몬스터 목록의 첫 적)이라 목록 순서에 따라 모든 값이 몇 배씩 달라졌다 — 실제로 맞을 적으로 잰다
+    //   aim = 기본 공격이 칠 적: 차례 엔진의 표적 고르기(turn.js target — 집중 표적 · 맹세 · 동료 보호 · 전술 설정) · 그 적이 후보에 없으면 pick
+    //   pick = 한 대상 기술이 고르는 적: 기술 코드와 같은 식 (srd.js pick — 지정 표적, 아니면 G.Tactics.pick)
+    aim(a, x) { const L = x.seen; if (L.length <= 1) return L[0] || null; let t = null; try { t = G.Turn.io?.target ? G.Turn.io.target(x.rt, a) : null; } catch (e) { t = null; } return t && t.hp > 0 && L.includes(t) ? t : AI.pick(a, x); },
+    pick(a, x) { const L = x.seen; if (L.length <= 1) return L[0] || null; const f0 = x.rt.focus; if (f0 && f0.hp > 0 && L.includes(f0)) return f0; let t = null; try { t = G.Tactics.pick(x.rt, L, a); } catch (e) { t = null; } return t || L[0]; },
+    one(a, x, n = 1) { const t = AI.pick(a, x); return t ? [t, ...x.seen.filter(q => q !== t)].slice(0, Math.max(1, n)) : []; }, // 한 대상(또는 n명) 기술의 대상 — spells.js targets와 같은 차례
+    basic(a, x) { const t = AI.aim(a, x); if (!t) return 1; const n = !DN().caster(a) ? DN().attacks(a) : DN().ebOf(a.merc) ? (DN().melee(a) ? DN().attacks(a) : DN().tier(a)) : DN().tier(a) * DN().attacks(a); const p = pBasic(a, t), w = DN().weapon(a) || { n: 1, d: 6, b: 0 }, avgW = w.n * (w.d + 1) / 2 + (w.b || 0), fw = w.n * face(a, w.d), k = avgW > 0 ? (fw + (w.b || 0)) / avgW : 1, cr = crit2(a) > 1 ? fw / Math.max(1, avgW) : 0; // 무기 주사위도 그 눈 · 눈 20이면 첫 공격 치명타
       const raw = F().allyAtk(x.f, a) * (n * k + cr), rd = AI.rider(a, x, n, 1); // 기본 공격(+ 강타)으로 확실히 쓰러뜨리면 그 값 — 강타 팔라딘은 그 슬롯을 강타에
       return Math.max(1, Math.min(t.hp, raw * p + rd * (fateV(a) ? p : 1 - Math.pow(1 - p, n))) + (p >= 0.9 && raw + rd >= t.hp ? killV(AI.ctx(a, x), t, raw + rd, p) : 0)); },
     // 무기로 맞히면 붙는 기술(신성 강타 · 섬뜩한 강타 · 작열 강타): 그 슬롯을 주문에 쓰면 이것을 잃는다 — 무기 공격의 값에 더한다 (근접 팔라딘이 화염구보다 강타를 고르게)
@@ -216,18 +222,18 @@ G.SkillAI = (() => {
       if (useDB && x.seen.length) { let t = 0; try { const C = AI.ctx(a, x); t = fromDB(o, C, res, !!(E?.hit || E?.tick || E?.sum)); } catch (e) { t = 0; } v = t / base + effV; }
       else if (hasEff && E.wpn) v = effV; // 무기 공격에 붙는 기술 — 피해는 효과표의 그 공격 (아래 주문 피해식이 아니라)
       else if (S.heal || o?.k === 'heal' || o?.heal) {
-        const hurt = ps.filter(p => p.hp < p.max).sort((p, q) => p.hp / p.max - q.hp / q.max), n = o?.n || 1, g = H().G0 ? H().G0(x, a) : 1, each = rollAvg(a, num?.d) * (p => p.max / Math.max(1, DN().srdHP(p.merc)))(a), healed = hurt.slice(0, n).reduce((s, p) => s + Math.min(p.max - p.hp, each || p.max * 0.2), 0), whole = Math.max(1, ps.reduce((s, p) => s + p.max, 0)), low = hurt[0] ? hurt[0].hp / hurt[0].max : 1, dying = (x.rt.party || []).some(p => p.dying);
-        v = effV + (hurt.length ? (healed / whole) * HEAL_K * (dying ? 6 : low < 0.25 ? 4 : low < 0.5 ? 2 : 0.6) + (dying ? 12 : low < 0.25 ? 8 : low < 0.5 ? 2 : 0) : 0);
+        const hurt = ps.filter(p => p.hp < p.max).sort((p, q) => p.hp / p.max - q.hp / q.max), n = o?.n || 1, g = H().G0 ? H().G0(x, a) : 1, each = rollAvg(a, num?.d) * (p => p.max / Math.max(1, DN().srdHP(p.merc)))(a), healed = hurt.slice(0, n).reduce((s, p) => s + Math.min(p.max - p.hp, each || p.max * 0.2), 0), whole = Math.max(1, ps.reduce((s, p) => s + p.max, 0)), low = hurt[0] ? hurt[0].hp / hurt[0].max : 1;
+        v = effV + (hurt.length ? (healed / whole) * HEAL_K * (low < 0.25 ? 4 : low < 0.5 ? 2 : 0.6) + (low < 0.25 ? 8 : low < 0.5 ? 2 : 0) : 0); // 죽어 가는 동료는 여기서 세지 않는다: 치유 주문은 서 있는 사람에게만 가고(srd.js lowest), 일으키기는 차례 첫머리의 G.Story.aid가 한다 — 예전에는 그 보정이 엉뚱하게 다른 사람 치유에 붙었다
       } else if (num?.d && !S.heal) { let kill = 0;
         // 명중 굴림도 내성도 없는 피해 주문(마법 화살 · 금속 달구기 — SRD DB에 atk · save가 없다)은 자동 명중
-        const r = o?.area || (M.d && /반경 (\d+)칸|곁 (\d+)칸/.exec(M.d)?.slice(1).find(Boolean)) || 0, list = r ? AI.best(x, +r) : o?.n > 1 ? x.seen.slice(0, o.n) : x.seen.slice(0, 1), ab = o?.save || num.sv, half = o?.half, auto = o && !o.atk && !ab && GD().spLv(k) > 0, pt = q => (ab ? pFail(a, q, ab) * (half ? 0.5 : 1) + (half ? 0.5 : 0) : auto ? 1 : pHit(a, q)), g = H().G0(x, a), ty = G.Skill.spellType(k), upD = res?.slot && G.Skill.UP?.[k] ? rollAvg(a, G.Skill.UP[k]) * Math.max(0, G.Res.castLevel(m, res) - (S.base || 1)) : 0, dmg = list.reduce((s, q) => s + Math.min(q.hp, (rollAvg(a, num.d) * (!ab && !auto ? crit2(a) : 1) + upD) * g * pt(q) * (ty ? G.Foe.dealK(a, q, ty) : 1)), 0);
+        const r = o?.area || (M.d && /반경 (\d+)칸|곁 (\d+)칸/.exec(M.d)?.slice(1).find(Boolean)) || 0, list = r ? AI.best(x, +r) : AI.one(a, x, o?.n || 1), ab = o?.save || num.sv, half = o?.half, auto = o && !o.atk && !ab && GD().spLv(k) > 0, pt = q => (ab ? pFail(a, q, ab) * (half ? 0.5 : 1) + (half ? 0.5 : 0) : auto ? 1 : pHit(a, q)), g = H().G0(x, a), ty = G.Skill.spellType(k), upD = res?.slot && G.Skill.UP?.[k] ? rollAvg(a, G.Skill.UP[k]) * Math.max(0, G.Res.castLevel(m, res) - (S.base || 1)) : 0, dmg = list.reduce((s, q) => s + Math.min(q.hp, (rollAvg(a, num.d) * (!ab && !auto ? crit2(a) : 1) + upD) * g * pt(q) * (ty ? G.Foe.dealK(a, q, ty) : 1)), 0);
         { const C = AI.ctx(a, x); for (const q of list) { const one = (rollAvg(a, num.d) * (!ab && !auto ? crit2(a) : 1) + upD) * g * (ty ? G.Foe.dealK(a, q, ty) : 1), sure = ab ? (half ? one * 0.5 : pFail(a, q, ab) >= 0.9 ? one : 0) : one; kill += killV(C, q, sure, ab ? 1 : auto ? 1 : pHit(a, q)); } } // 확실히 쓰러뜨리는 적 /* 높은 슬롯으로 쓰면 주사위가 는다 (SRD) — 예전 스킬 레벨 배율 대신 */
         v = (dmg + kill) / base + effV;
         if (GD().spLv(k) === 0 && (!DN().caster(a) || (DN().ebOf(a.merc) && k !== 'sr_eb'))) v *= 0.5; // 고통의 폭발이 있는 워락도 섬뜩한 폭발이 먼저 // 무기 직업이 재주 · 종족으로 얻은 소마법: 무기를 먼저 쓴다 (강타 · 암습 · 표식이 무기에 붙는다 — 그 값은 위 계산에 없다)
         if (num.t && x.seen.every(q => G.Foe.typeK(q, num.t, a) <= 0)) v = -1; // 다 면역이면 쓰지 않는다
       } else if (hasEff) v = effV; // 효과표만으로 (격노 · 축복 · 행동 쇄도 …)
       else if (o?.k === 'cond' || num?.c?.length) {
-        const r = o?.area || 0, list = r ? AI.best(x, r) : x.seen.slice(0, 1), share = list.reduce((s, q) => s + q.hp, 0) / tot; v = COND_K * (list.length ? list.reduce((s, q) => s + pFail(a, q, o?.save || num?.sv || 'wis'), 0) / list.length : 0.6) * share * Math.min(1, threat) * Math.min(4, Math.max(1, list.length));
+        const r = o?.area || 0, list = r ? AI.best(x, r) : AI.one(a, x), share = list.reduce((s, q) => s + q.hp, 0) / tot; v = COND_K * (list.length ? list.reduce((s, q) => s + pFail(a, q, o?.save || num?.sv || 'wis'), 0) / list.length : 0.6) * share * Math.min(1, threat) * Math.min(4, Math.max(1, list.length));
       } else if (o?.k === 'buff' || /축복|방패|신앙/.test(M.n)) v = BUFF_K * Math.min(1, threat) * (o?.props?.self ? 0.7 : 1);
       else if (o?.k === 'summon' || o?.k === 'field') v = SUMMON_K * Math.min(1, threat);
       else if (!res) v = DEFAULT_K; else v = DEFAULT_K * Math.min(1.5, 0.5 + threat);

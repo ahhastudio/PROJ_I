@@ -41,7 +41,7 @@ const DIVEUI = (() => {
     PMAP.view = st => D.drawState(S, st); // 원정 중 지도 = 지도 기억 + 이번 판
     PMAP.render = (box, st, big) => { if (!box) return; box.querySelector('#pmap')?.style.setProperty('display', 'none'); let w = box.querySelector('.dvpmw'); if (!w) { w = document.createElement('div'); w.className = 'dvpmw'; box.append(w); const t = document.createElement('b'); t.className = 'dvpm-t'; box.append(t); }
       const V = D.drawState(S, st), ex = D.explored(S, st.floor); box.querySelector('.dvpm-t').textContent = `${RUN.zone(st.floor).n} · ${st.floor}층${ex ? ` · 탐사 ${ex[0]}/${ex[1]}` : ''}`; // 큰 지도 머리는 칸 밖(위)에 따로
-      DIVEMAP.mount(w, V, { plan: null, trail: st.path, fail: [], camp: [], S, gateInfo: q0 => D.gateInfo(S, V, q0), here: st.at, mini: !big, dark: true }); }; // 원정 중 지도: 작게 = 방 · 지금 위치 · 계획 점선 · 발자국 / 크게 = 길드 지도와 같은 그림
+      DIVEMAP.mount(w, V, { plan: null, trail: st.path, fail: [], camp: [], S, gateInfo: q0 => D.gateInfo(S, V, q0), here: st.at, mini: !big, dark: true, cell: !big && document.body.classList.contains('dv-pc') ? Math.max(6, Math.min(10, Math.round(box.clientHeight / 26))) : 0 }); }; // 원정 중 지도: 작게 = 방 · 지금 위치 · 계획 점선 · 발자국 / 크게 = 길드 지도와 같은 그림
     PMAP.bigBox = (svg, st) => { // 크게 본 지도: 아는 곳 + 계획한 길에 맞춘 틀 (길드 지도와 같은 방식, 칸 비율에 맞춰 넓힌다)
       const V = D.drawState(S, st), L = st.map._lay, cs = [], add = id => { const r = L.room[id]; cs.push([r.x, r.y], [r.x + r.w, r.y + r.h]); };
       V.map.nodes.forEach(q => { if (q.visited || q.seenMap || q.info >= 2) add(q.id); }); (st.plan || []).forEach(add); add(st.at);
@@ -276,7 +276,7 @@ const DIVEUI = (() => {
     const knack = D.knacksOf(m).map(g => `<span>${UI.px(D.KNACK[g].ic)}${esc(D.KNACK[g].n)}</span>`).join('');
     const box = panel('dv-lic'), no = String(1000 + (parseInt(String(c ?? h.fall?.n ?? '').replace(/\D/g, ''), 10) || 1) * 37).padStart(5, '0');
     box.innerHTML = `<div class="lc${h.fall ? ' dead' : ''}${ap ? ' ap' : ''}" style="--r:${r};--rd:${rd}"><div class="lc-in"><div class="lc-hd"><b>${ap ? '지원서' : '모험가 등록증'}</b> · 원정대 길드<span>${h.fall ? `${UI.px('skull')} ${h.fall.floor}층 · ` : ''}${ap ? '' : `No. ${no}`}</span><button class="lc-x dv-x">✕</button></div>`
-      + `<div class="lc-ph"><i class="lc-rar">${'★'.repeat(st)}</i><canvas width="112" height="136"></canvas></div><div class="lc-cls">${esc(sh.cls)}<small>${esc(G.Builds.byId(m.build)?.n || '')}</small></div>`
+      + `<div class="lc-ph"><i class="lc-rar">${'★'.repeat(st)}</i><canvas width="112" height="136"></canvas></div><div class="lc-cls">${esc(sh.cls)}<small>${esc([G.SRD.SPECIES[G.Res.species(m)]?.n, G.Builds.byId(m.build)?.n].filter(Boolean).join(' · '))}</small></div>`
       + `<div class="lc-xp"><small>${m.lv >= mx ? 'MAX' : `경험치 ${xp}%`}</small><i><em style="width:${xp}%"></em></i></div>`
       + `<div class="lc-main"><div class="lc-name"><b>${esc(m.name)}</b><em>Lv ${m.lv} / ${mx}</em></div>`
       + `<div class="lc-st"><span><b>${Q.hp}</b>체력</span><span><b>${sg(Q.hit)}</b>명중</span><span><b>${atk}</b>공격</span><span><b>${Q.ac}</b>방어</span></div>`
@@ -304,7 +304,7 @@ const DIVEUI = (() => {
   // ── 원정 중 알림: 주운 물건(고급 이상 — 등급 색) · 레벨 업 · 새 스킬. 작은 창에서 시끄럽지 않게 셋까지 쌓이고 3초 뒤 사라진다 ──
   // 물건 그림 (2026-11-24, itemart.js — 맞는 그림이 없거나 아직 안 실렸으면 '' → 지금 표시 그대로)
   const itemX = e => (e?.gem ? { gem: e.gem } : e?.x || (e?.k ? { kind: 'art', k: e.k } : null));
-  const ico = (x, cls = '') => { let u = null; try { u = x && typeof MD !== 'undefined' && MD.itemUrl ? MD.itemUrl(x) : null; } catch (er) { u = null; } return u ? `<img class="dv-ico${cls ? ' ' + cls : ''}" src="${u}" alt="" onerror="this.remove()">` : ''; };
+  const ico = (x, cls = '') => { let u = null; try { u = (x && typeof ITEMTILE !== 'undefined' ? ITEMTILE.url(x) : null) || (x && typeof MD !== 'undefined' && MD.itemUrl ? MD.itemUrl(x) : null); } catch (er) { u = null; } return u ? `<img class="dv-ico${cls ? ' ' + cls : ''}" src="${u}" alt="" onerror="this.remove()">` : ''; };
   // 얻는 순간: 그 물건 그림이 앞선 영웅 머리 위에서 떠오른다 (0.8초)
   // 상자: 보물 방 = 나무 · 정예 = 은 · 우두머리 = 금. 닫힌 것 → 열린 것, 그 위로 얻은 물건 그림이 떠오른다 (물건 그림은 상자가 열린 뒤)
   const CHEST_R = { wood: 1, silver: 2, gold: 3 };
@@ -322,7 +322,7 @@ const DIVEUI = (() => {
   const snap = () => new Map(G.Party.members(G.S.w.fantasy).map(m => [m, { lv: m.lv, sk: new Set((G.Builds.view(m)?.slots || []).filter(c => c.s).map(c => c.s.n)) }]));
   let growT = 0;
   function grow(dt) {
-    for (; run.lootN < D.LOOT.length; run.lootN++) { const e = D.LOOT[run.lootN]; lootPop(e); const im = ico(itemX(e)); if (e.r >= 1 || e.bag) toast(`${im}<b class="r${e.r}">${e.gem ? (im ? '' : `${UI.px('gem')} `) : `${D.RARITY[e.r]} · `}${esc(e.n)}</b> ${e.to ? `→ ${esc(e.to)}` : e.dropped ? '· 두고 감' : '→ 짐'}`, 'r' + e.r); }
+    for (; run.lootN < D.LOOT.length; run.lootN++) { const e = D.LOOT[run.lootN]; lootPop(e); const im = ico(itemX(e)); if (e.r >= 1 || e.bag) toast(`${im}<b class="r${e.r}">${e.gem ? (im ? '' : `${UI.px('gem')} `) : `${D.RARITY[e.r]} · `}${esc(e.n)}</b> ${e.to ? `→ ${esc(e.to)}` : e.dropped ? '· 두고 감' : '→ 가방'}`, 'r' + e.r); }
     if ((growT += dt) < 0.5) return; growT = 0;
     const now = snap();
     for (const [m, o] of now) { const p = run.seen.get(m); if (!p) continue;
@@ -396,12 +396,17 @@ const DIVEUI = (() => {
   //    재료: 전투 굴림(R.roll — 차례 띠의 행동 줄과 같은 것) · 탐사 기록(st.log) · 위 알림(toast). 판이 끝나면 저장(S.lastLog)해 길드의 지난 판 결과에서 다시 본다
   const LOG_MAX = 400, logK = t => (/금화|상자|합류|동료|레벨|스킬|두루마리|물약|도구|드롭|→ [^ ]+$/.test(t) && !/^갈림길/.test(t) ? 'got' : /전투|라운드|쓰러|기습|덮친|전멸|달아/.test(t) ? 'fight' : 'exp');
   let logSrc = { st: null, i: 0, roll: 0 };
-  function logPush(k, t, d = '') { if (!run || !t) return; const L = run.log = run.log || []; if (L.length && L[L.length - 1].t === t) return; L.push({ k, t, d }); if (L.length > LOG_MAX) L.shift(); run.logDirty = true; }
+  function logPush(k, t, d = '', o = null) { if (!run || !t) return; const L = run.log = run.log || []; if (L.length && L[L.length - 1].t === t) return; L.push(o ? { k, t, d, o } : { k, t, d }); // o: 전투 굴림의 짧은 꼴 (넓은 화면의 로그 판 — pcSide)
+    if (L.length > LOG_MAX) L.shift(); run.logDirty = true; }
   function logPoll() {
     const st = CRAWL.st; if (st) { if (logSrc.st !== st) { const keep = logSrc.st && st.log[logSrc.i - 1] === logSrc.st.log[logSrc.i - 1]; logSrc.st = st; logSrc.i = keep ? logSrc.i : 0; /* 계단: 새 층 기록은 지난 층 기록 뒤에 이어 붙는다 — 이미 읽은 줄은 건너뛴다 */ logPush('floor', `${st.floor}층 · ${RUN.zone(st.floor).n}`); } for (; logSrc.i < st.log.length; logSrc.i++) { gateSee(st, st.log[logSrc.i]); noteSee(st, st.log[logSrc.i]); const o = logLine(st, st.log[logSrc.i]); if (o) logPush(o[0], o[1], o[2]); } }
+    if (R.turn && R.turn.round !== logSrc.rd) { logSrc.rd = R.turn.round; logPush('rd', `${logSrc.rd}라운드`); } else if (!R.turn) logSrc.rd = null;
     const r = R.roll; if (R.turn && r && r.id !== logSrc.roll && r.who) { logSrc.roll = r.id;
-      const tw = D.tkTake(r.who); logPush('fight', rollLine(r) + (tw ? ` · ${tw}` : ''), `${r.nat ? `d20 ${r.nat}` : ''}${r.calc ? ` ${r.calc}` : ''}${r.need ? ` · 필요 ${r.need}` : ''}`.trim()); }
+      const tw = D.tkTake(r.who); logPush('fight', rollLine(r) + (tw ? ` · ${tw}` : ''), `${r.nat ? `d20 ${r.nat}` : ''}${r.calc ? ` ${r.calc}` : ''}${r.need ? ` · 필요 ${r.need}` : ''}`.trim(), rollShort(r)); }
   }
+  // 굴림의 짧은 꼴 (넓은 화면의 로그 판): 누가 (스킬) → 누구 · 결과 — 「3회 중 3 명중 · 38 피해 · 쓰러짐」 → 「3/3 · 38 · 쓰러짐」. 미리 보인 눈(pre)은 줄을 만들지 않는다
+  const rollShort = r => { if (r.pre) return { pre: 1 }; const miss = !!(r.atk && !r.ok), ps = (r.res || '').split(' · ').filter(Boolean).map(x => x.replace(/^(\d+)회 중 (\d+) 명중$/, '$2/$1').replace(/^(\d+) 피해$/, '$1'));
+    return { who: r.who, foe: !!r.foe, what: r.what && r.what !== '공격' ? r.what : '', tg: r.tg || '', miss, res: miss ? '빗나감' : (r.atk && r.nat === 20 ? '치명타 ' : '') + (ps.join(' · ') || (r.atk ? '명중' : r.word || '')) }; };
   // 굴림 한 줄 (2026-11-27 사용자: 「게임로그를 조금 더 trpg스럽게」): 누가 누구를 · 주사위 · 결과를 진행자가 읽듯이. 「엘티가 그림록을 공격한다 · 14+15=29 vs AC 11 · 명중! 11 피해 · 그림록이 쓰러진다」
   const jo = (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); }; // 받침이 있으면 a
   function rollLine(r) {
@@ -499,7 +504,8 @@ const DIVEUI = (() => {
   // 확대 (hud.js의 HUD.zoom이 원정 모드면 이것을 쓴다): 너비만 보던 것을 위아래 바를 뺀 높이와 함께 — 가로로 낮은 창(640×360)에서 파티가 화면 밖으로 밀리던 것
   function zoom(fight) {
     const w = STG.clientWidth || innerWidth, h = Math.max(120, (STG.clientHeight || innerHeight) - 100), wide = w >= 700;
-    return Math.max(1, Math.round(DPR * Math.min(w / (wide ? 560 : 230), wide ? (h + 100) / 190 : h / 200))); /* 넓은 가로 화면(폰 가로 844×340): 높이 항이 반올림으로 배율을 1로 떨어뜨려 캐릭터가 절반 크기가 됐다 (2026-11-24) — 가로에서는 위아래 막대가 전장 위에 얹히니 전체 높이로 본다 */ // 탐사 · 전투 같은 기본 배율 — 전투 중에는 fitZoom이 싸우는 사람들에 맞춰 한 칸씩 (카메라 가운데는 main.js)
+    const zf = DPR * Math.min(w / (wide ? 560 : 230), wide ? (h + 100) / 190 : h / 200);
+    return Math.max(1, Math.round(zf)); /* 넓은 가로 화면(폰 가로 844×340): 높이 항이 반올림으로 배율을 1로 떨어뜨려 캐릭터가 절반 크기가 됐다 (2026-11-24) — 가로에서는 위아래 막대가 전장 위에 얹히니 전체 높이로 본다 */ // 탐사 · 전투 같은 기본 배율 — 전투 중에는 fitZoom이 싸우는 사람들에 맞춰 한 칸씩 (카메라 가운데는 main.js)
   }
   // 스킬 효과 꼬리표 (설명 문장 대신 짧게 — 엔진 스킬 자료의 효과 줄을 그 영웅의 수치로, 추가 행동이면 표시)
   // 스킬 글 (2026-11-27 사용자: 「간결하게 효과만」 · 「8d6이라는거 자체가 현대식이 아니잖아 · 데미지 범위를 써줘야지 · 회피하면 절반 이런건 빼고」 · 「범위는 1칸 범위, 4칸 범위 같은 형태로 동일하게」)
@@ -589,7 +595,7 @@ const DIVEUI = (() => {
         + `<div class="iv-act">${invSel.p != null ? '<button data-drop="pend">버리기</button>' : run0 ? `<button data-drop="${invSel.i}"${fight ? ' disabled' : ''}>버리기</button>` : `<button data-sell="${invSel.i}">팔기 ${UI.px('coin')} ${pick.gold || 0}</button>`}</div>`; }
     else if (invSel?.slot) { const h = heroes.find(q => q.key === invSel.h), w = h?.worn.find(q => q.slot === invSel.slot);
       if (w) det = `<div class="iv-top">${UI.px(SLOT_IC[w.slot])}<b class="r${w.r || 0}">${esc(w.n)}</b><small>${esc(h.n)} · ${esc(w.slotN || '')}</small></div>${w.sub ? `<ul class="iv-ln"><li>${esc(w.sub)}</li></ul>` : ''}<div class="iv-act">${w.off ? `<button data-off="${w.slot}"${fight ? ' disabled' : ''}>빼기</button>` : ''}</div>`; }
-    el.innerHTML = `<div class="iv-pn"><header><h3>${run0 ? `${mi('inventory')} 짐 ${used}/${cap}` : `${mi('inventory')} 창고 ${items.length}/${cap}`}</h3>${run0 ? '' : `<span class="chip c-gold">${UI.px('coin')} ${S.gold}</span>`}<button class="chip iv-x">닫기</button></header>`
+    el.innerHTML = `<div class="iv-pn"><header><h3>${run0 ? `${mi('inventory')} 가방 ${used}/${cap}` : `${mi('inventory')} 창고 ${items.length}/${cap}`}</h3>${run0 ? '' : `<span class="chip c-gold">${UI.px('coin')} ${S.gold}</span>`}<button class="chip iv-x">닫기</button></header>`
       + `<div class="iv-body"><div class="iv-party">${heroes.map(row).join('')}</div><div class="iv-mid">${pend.length ? `<div class="iv-pend">${UI.px('warn')}${pend.map((e, k) => tile(e, `data-p="${k}"`, invSel?.p === k ? ' on' : '')).join('')}</div>` : ''}<div class="iv-grid">${cells.join('')}</div></div><div class="iv-det">${det}</div></div></div>`;
     el.querySelectorAll('canvas[data-f]').forEach((cv, k) => { const m = heroes[k]?.m; const draw = () => { if (cv.isConnected && m && !UI.face(cv, m)) setTimeout(draw, 400); }; draw(); });
     el.onclick = ev => { const b = ev.target.closest('button'); if (!b || b.disabled) return; const ds = b.dataset;
@@ -603,7 +609,7 @@ const DIVEUI = (() => {
       if (ds.drop != null) { D.bagDrop(st, ds.drop === 'pend' ? 'pend' : +ds.drop); invSel = null; return invWin(mode, true); }
       if (ds.sell != null) { D.stashSell(S, +ds.sell); put(S); invSel = null; return invWin(mode, true); } };
   }
-  const refreshHP = () => { barK = ''; };
+  const refreshHP = () => { barK = ''; pcK = ''; };
 
   // ── 원정 중 위 바 · 아래 파티 (읽는 것은 CRAWL.view · CRAWL.st) ──
   let barK = '', wasFight = null;
@@ -620,7 +626,7 @@ const DIVEUI = (() => {
     const earned = Math.max(0, st.gold - (st.gold0 ?? 0)), ps = v.party.map(p => ({ m: p.m, lv: p.m?.lv || 0, n: p.m?.name || '?', c: clsN(p.m?.cls), hp: Math.max(0, p.hp), max: p.max, xp: p.m ? Math.min(1, (p.m.xp || 0) / G.Guild.needOf(p.m)) : 0, dead: p.dead || p.hp <= 0 }));
     if (run.goldSeen == null) run.goldSeen = earned;
     const k = JSON.stringify([st.floor, !!v.fighting, v.sub, earned, st.items, (st.loot || []).length, G.Res.clock || 0, G.Turn.speed(G.S.w.fantasy), ps.map(p => [p.lv, p.n, p.hp, p.max, Math.round(p.xp * 50), p.dead])]); if (k === barK) return; barK = k;
-    const its = ITEM.filter(([id]) => st.items[id] > 0).map(([id, n]) => `<span class="chip">${n} ${st.items[id]}</span>`).join('') + `<button class="chip dv-bagchip${D.bagFull(st) ? ' full' : ''}">짐 ${D.bagUsed(st)}/${st.bagCap || 0}</button>`; // 파티 짐 (누르면 목록)
+    const its = ITEM.filter(([id]) => st.items[id] > 0).map(([id, n]) => `<span class="chip">${n} ${st.items[id]}</span>`).join('') + `<button class="chip dv-bagchip${D.bagFull(st) ? ' full' : ''}" aria-label="가방">${mi('inventory')}${D.bagUsed(st)}/${st.bagCap || 0}</button>`; // 인벤토리 단추 — 누르면 가방 창 (2026-11-29 사용자: 「가방은 그냥 인벤토리버튼 누르면 나오게」 · 「짐이라는 표현보다는 가방」) (누르면 목록)
     const goldUp = earned > run.goldSeen; run.goldSeen = earned;
     el.firstChild.innerHTML = `<div><b>${st.floor}층</b><small>${esc(RUN.zone(st.floor).n)} · ${esc(v.sub)}</small></div><div class="dv-r"><span class="chip c-gold${goldUp ? ' dv-flash' : ''}">${UI.px('coin')} ${earned}</span>${its}<button class="dv-spd"${D.speeds(S).length > 1 ? '' : ' disabled'}>×${(G.S.w.fantasy.turnX || D.speeds(D.fresh())[0]) / D.speeds(D.fresh())[0]}</button><button class="dv-zm" data-z="-1">−</button><button class="dv-zm" data-z="1">＋</button>${fsBtn()}<button class="dv-quit"${v.fighting ? ' disabled' : ''}>돌아가기</button></div>`;
     // 파티 카드 (시안 ①): 얼굴 · 레벨 · 이름 · 직업 · 체력 막대와 숫자 · 경험치 막대
@@ -629,6 +635,75 @@ const DIVEUI = (() => {
     pse.querySelectorAll('canvas').forEach((cv, i) => { if (ps[i]?.m) UI.face(cv, ps[i].m); });
     { const [ct, cb] = cover(); if (typeof camCover !== 'undefined') camCover = Math.max(0, cb - ct); }
     document.body.dataset.diveFl = st.floor;
+  }
+  // ── 넓은 화면 (PC, 2026-11-29): 방 화면 위에 얹는 아래 세 판 — 왼쪽 아래 = 작은 지도(#pmapbox를 옮겨 온다) · 가운데 아래 = 상태창(영웅 칸: 얼굴 · 체력 · 경험치 · 스킬 쿨타임, 그 위에 탐험 재주 줄) · 오른쪽 아래 = 로그(「기록」 탭 = 영웅마다 피해 · 받음 · 회복 · 처치), 위 바 가운데 = 야영 물자 계기. 좁은 화면은 예전 그대로 ──
+  //   사용자: 「좌우 채널을 따로 만들지말고 왼쪽하단 미니맵 중앙하단 상태창 오른쪽 하단 로그」 · 「탐험 스킬은 캐릭터얼굴 필요없고 그냥 활성화 비활성화로 표기」 · 「야영은 상단 중앙」 · 「보스방까지 필요한 양을 미리 알려주는건 빼는게」
+  //   아래 파티 카드 · 문 고르기 바(#dv-pick)는 감춘다 (CSS body.dv-pc). 야영 · 층 지도는 #dv-pick의 단추를 대신 누른다 — 규칙 · 조건은 그 단추 그대로. 금화 · 가방은 위 바의 칩 그대로
+  const PCQ = matchMedia('(min-width:1200px) and (min-height:600px)');
+  const PC_M = [['dmg', '피해'], ['took', '받음'], ['heal', '회복'], ['kills', '처치']];
+  let pcK = '', pcKnK = '', pcSupK = '', pcSupN = null, pcOn = null, pcDmgK = '', pcFt = {}, pcTab = 'log', pcDockH = -1, pcFgt = null, pcBagK = '', pcHdK = ''; // pcFt: 지금(지난) 전투 — 시작할 때의 집계 · 라운드 / pcTab: 오른쪽 아래 판의 탭
+  function pcSide() {
+    const v = CRAWL.view(), st = CRAWL.st, bar0 = $('dv-bar'); if (!v || !st || !bar0) return;
+    const on = PCQ.matches; let dk = $('dv-dock'), mp = $('dv-mapc'), lp = $('dv-logp'), g = $('dv-sup');
+    if (on !== pcOn) { pcOn = on; document.body.classList.toggle('dv-pc', on); pcK = pcKnK = pcSupK = pcDmgK = pcBagK = pcHdK = barK = ''; pcFgt = null; run.logDirty = true;
+      if (on && !dk) { const mk = (id, html) => { const e = document.createElement('div'); e.id = id; e.innerHTML = html; bar0.insertBefore(e, bar0.lastChild); return e; }; // .dv-top과 .dv-ps 사이 (cover가 첫 · 끝 자식을 본다)
+        dk = mk('dv-dock', '<div class="dk-kn"></div><div class="dk-ps"></div>');
+        mp = mk('dv-mapc', '<div class="mc-h"><b></b><small></small><button class="dv-spd"></button></div><div class="mc-m"></div>'); // 지도 판 = 머리줄(층 · 배속) + 야영 물자 줄 + 지도 (2026-11-29 사용자: 「최상단 띠가 쓸모없는거같아 · 배속이나 야영물품, 층수는 지도위에」 · 「하나의 ui인것처럼」)
+        mp.addEventListener('click', ev => { const b = document.querySelector('#dv-pick .pk-map'); if (b && ev.target.closest('.mc-m') && !$('pmapbox')?.classList.contains('big')) { ev.stopPropagation(); b.click(); } }, true); // 문을 고르는 중이면 층 지도 창(갈 방을 고른다), 아니면 크게 보기
+        g = document.createElement('div'); g.id = 'dv-sup'; mp.insertBefore(g, mp.lastChild); { const k0 = document.createElement('div'); k0.className = 'mc-kn'; mp.insertBefore(k0, mp.lastChild); } // 탐험 재주 줄: 지도 판 안 (2026-11-29 사용자: 「탐험스킬을 지도 위에 자연스럽게 · 전투시너지를 상태창 위에」) g.onclick = ev => { if (ev.target.closest('button')) document.querySelector('#dv-pick .pk-rest:not(:disabled)')?.click(); };
+        lp = mk('dv-logp', '<div class="lp-t"><button data-t="bag">가방</button><button data-t="log">로그</button><button data-t="rec">기록</button></div><ul></ul><div class="lp-bag"></div><div class="lp-rec"></div>'); // 가방 탭 (2026-11-29 사용자: 「탐험모드에서는 가방이 기본, 전투에서는 로그가 기본」)
+        lp.onclick = ev => { const b = ev.target.closest('.lp-t button'); if (b) { pcTab = b.dataset.t; pcDmgK = pcBagK = ''; run.logDirty = true; return; }
+          const c = ev.target.closest('.lp-bag .iv-c, .lp-bag .bg-h'); if (c && !c.classList.contains('iv-empty')) { invSel = c.dataset.i != null ? { i: +c.dataset.i } : null; invWin('bag', true); } }; // 칸을 누르면 가방 창 (자세히 · 끼우기 · 버리기는 그 창에서)
+        lp.addEventListener('wheel', ev => ev.stopPropagation()); } // 로그를 굴려 본다 (방 화면의 휠 확대로 넘어가지 않게)
+      const pm = $('pmapbox'); if (!on && pm && pm.parentNode !== $('stage')) $('stage').append(pm);
+      dispatchEvent(new Event('resize')); PMAP.draw(); }
+    if (!on) return;
+    { const h = dk.offsetHeight; if (h !== pcDockH) { pcDockH = h; document.body.style.setProperty('--pcdock', h + 'px'); } } // 배치의 시작 단추 · 웨이브 띠는 상태창 바로 위 (CSS)
+    { const pm = $('pmapbox'), mc = mp.lastChild; if (pm && pm.parentNode !== mc) { mc.append(pm); PMAP.draw(); } }
+    { const f0 = D.speeds(D.fresh())[0], hk = `${st.floor}|${RUN.zone(st.floor).n}|${(G.S.w.fantasy.turnX || f0) / f0}|${D.speeds(S).length}`;
+      if (hk !== pcHdK) { pcHdK = hk; const h = mp.firstChild; h.children[0].textContent = `${st.floor}층`; h.children[1].textContent = RUN.zone(st.floor).n; h.children[2].textContent = `×${(G.S.w.fantasy.turnX || f0) / f0}`; h.children[2].disabled = D.speeds(S).length <= 1; } }
+    const ps = v.party.filter(p => p.m);
+    // 가운데 아래: 영웅 칸
+    const k = JSON.stringify(ps.map(p => [p.m.uid, p.m.lv, p.hp, p.max, p.dead, p.cur, Math.round(50 * Math.min(1, (p.m.xp || 0) / G.Guild.needOf(p.m)))]));
+    if (k !== pcK) { pcK = k;
+      dk.lastChild.innerHTML = ps.map(p => { const m = p.m, hp = Math.max(0, p.hp), q = hp / Math.max(1, p.max);
+        return `<div class="dk-p${p.dead ? ' dead' : ''}${p.cur ? ' cur' : ''}"><div class="sp-f"><canvas width="26" height="30"></canvas><em>${m.lv}</em></div>`
+          + `<div class="sp-m"><div class="sp-n"><b>${esc(m.name)}</b><small>${esc(G.Guild.def(m)?.n || clsN(m.cls))}</small></div><div class="sp-hp${q < 0.5 ? ' mid' : ''}"><i style="width:${Math.round(q * 100)}%"></i><span>${hp} / ${p.max}</span></div><div class="sp-xp"><i style="width:${Math.round(100 * Math.min(1, (m.xp || 0) / G.Guild.needOf(m)))}%"></i></div>`
+          + `<div class="sp-sk">${G.Builds.slots(m).filter(Boolean).map(sk => `<i data-cu="${m.uid}" data-ck="${sk}" title="${esc(G.D.MSKILLS[sk]?.n || sk)}" style="background-image:url(${SKUI.icon(sk)})"><u></u></i>`).join('')}</div></div></div>`; }).join('');
+    }
+    dk.querySelectorAll('canvas:not([data-ok])').forEach(cv => { const p = ps[[...dk.lastChild.children].indexOf(cv.closest('.dk-p'))]; if (p && UI.face(cv, p.m)) cv.dataset.ok = '1'; }); // 인형 그림이 늦게 실리면 다음 프레임에 다시
+    // 그 위: 탐험 재주 줄 — 살아 있는 영웅 가운데 가진 사람이 있으면 켜진다 (전투 중에는 감춘다)
+    { const alive = ps.filter(p => !p.dead), kn = Object.keys(D.KNACK).map(g0 => [g0, alive.some(p => D.knacksOf(p.m).includes(g0))]), kk = (v.fighting ? 'F' : '') + kn.map(x => +x[1]).join('');
+      const sy = DIVEINN.syn(alive.map(p => p.m)), kk2 = kk + sy;
+      if (kk2 !== pcKnK) { pcKnK = kk2; barK = ''; dk.firstChild.innerHTML = sy; mp.querySelector('.mc-kn').innerHTML = kn.map(([g0, has]) => `<span class="${has ? 'on' : ''}" title="${D.KNACK[g0].n}">${UI.px(D.KNACK[g0].ic)}</span>`).join(''); } } // 상태창 위 = 시너지 · 지도 판 = 탐험 재주 (아이콘 — 문 표지와 같은 그림) // barK: 띠 높이가 달라졌다 — 카메라 가림(camCover)을 다시
+    // 오른쪽 아래: 로그 (run.log — 전투 굴림은 짧게: 누가 (스킬) → 누구 · 결과) / 기록 (2026-11-29 사용자: 「다음 전략 짜기 쉽게」) — 전투 중 = 이번 전투(시작할 때의 집계와 견준다 — G.Dive.statOf), 탐험 중 = 지난 전투 + 이번 판 누적
+    { const H = st.stat?.h || {}, key = p => p.m.hid || p.m.cls, val = (p, mk, base) => Math.round((H[key(p)]?.[mk] || 0) - (base?.[key(p)]?.[mk] || 0));
+      if (pcFt.run !== run) pcFt = { run };
+      if (v.fighting && !pcFt.on) { pcFt.on = true; pcFt.base = JSON.parse(JSON.stringify(H)); pcFt.rd = 1; }
+      if (v.fighting) pcFt.rd = R.turn?.round || pcFt.rd; else pcFt.on = false;
+      if (!!v.fighting !== pcFgt) { pcFgt = !!v.fighting; pcTab = pcFgt ? 'log' : 'bag'; pcDmgK = pcBagK = ''; run.logDirty = true; } // 탐험 = 가방 · 전투 = 로그
+      if (run.logDirty) { run.logDirty = false; lp.className = pcTab; for (const b of lp.firstChild.children) b.classList.toggle('on', b.dataset.t === pcTab);
+        if (pcTab === 'log') { const ul = lp.children[1], stick = ul.scrollHeight - ul.scrollTop - ul.clientHeight < 40;
+          ul.innerHTML = (run.log || []).slice(-80).filter(e => !e.o?.pre).map(e => e.k === 'rd' ? `<li class="rd">${esc(e.t)}</li>` : e.o ? `<li class="${e.o.foe ? 'f' : 'h'}${e.o.miss ? ' miss' : ''}"><span><b>${esc(e.o.who)}</b>${e.o.what ? ` <i>${esc(e.o.what)}</i>` : ''}${e.o.tg ? ` → ${esc(e.o.tg)}` : ''}</span><em>${esc(e.o.res)}</em></li>` : `<li class="lg-${e.k}"><span>${esc(e.t)}</span></li>`).join('');
+          if (stick) ul.scrollTop = ul.scrollHeight; } }
+      if (pcTab === 'rec') { const rowsOf = base => ps.map(p => [p.m.name, ...PC_M.map(([mk]) => val(p, mk, base))]), A = pcFt.base ? rowsOf(pcFt.base) : null, B = v.fighting ? null : rowsOf(null), dk0 = JSON.stringify([v.fighting, pcFt.rd, st.stat?.fights, A, B]);
+        if (dk0 !== pcDmgK) { pcDmgK = dk0;
+          const tbl = (title, sub, rows) => { const top = PC_M.map((_, j) => Math.max(1, ...rows.map(r => r[j + 1])));
+            return `<div class="sd-t"><b>${title}</b><span>${sub}</span></div><div class="sd-tb"><i></i>${PC_M.map(([mk, mn]) => `<em class="c-${mk}">${mn}</em>`).join('')}${rows.map(r => `<b>${esc(r[0])}</b>` + PC_M.map(([mk], j) => `<span class="c-${mk}${r[j + 1] > 0 && r[j + 1] === top[j] ? ' top' : ''}" style="--w:${Math.round(100 * r[j + 1] / top[j])}%">${r[j + 1]}</span>`).join('')).join('')}</div>`; };
+          lp.lastChild.innerHTML = (A ? tbl(v.fighting ? '이번 전투' : '지난 전투', `${pcFt.rd}라운드`, A) : '') + (B ? tbl('이번 판', `전투 ${st.stat?.fights || 0}`, B) : ''); } } }
+    if (pcTab === 'bag') { const items = st.loot || [], sup = D.SUP_KEYS.filter(k0 => st.items[k0] > 0), cap = st.bagCap || 0, used = D.bagUsed(st), earned = Math.max(0, st.gold - (st.gold0 ?? 0)), pend = (st.pend || []).length;
+      const bk = JSON.stringify([earned, items.map(e => [e.n, e.r, e.cnt]), sup.map(k0 => st.items[k0]), cap, used, pend]);
+      if (bk !== pcBagK) { pcBagK = bk;
+        const cells = [...sup.map(k0 => `<span class="iv-c iv-sup">${ico({ sup: k0 }) || UI.px(SUP_N[k0][1])}<em>${st.items[k0]}</em></span>`), ...items.map((e, i) => `<button class="iv-c r${e.r || 0}" data-i="${i}">${ico(itemX(e)) || UI.px(e.gem ? 'gem' : { w: 'sword', a: 'armor', s: 'shield', t: 'ring' }[e.sl] || 'dots')}${e.gem && e.cnt > 1 ? `<em>${e.cnt}</em>` : ''}</button>`)];
+        for (let k0 = Math.max(0, cap - used); k0 > 0; k0--) cells.push('<span class="iv-c iv-empty"></span>');
+        lp.children[2].innerHTML = `<button class="bg-h"><span class="c-gold">${UI.px('coin')} ${earned}</span>${pend ? `<span class="full">${UI.px('warn')} ${pend}</span>` : ''}<span${D.bagFull(st) ? ' class="full"' : ''}>${mi('inventory')} ${used}/${cap}</span></button><div class="bg-g">${cells.join('')}</div>`; } }
+    // 야영 물자 계기: 칸 하나 = 방 한 번. 줄어든 순간 −N이 떠오르고 깜빡 · 2 이하면 붉게 · 0이면 방마다 깎이는 체력
+    const n = st.items.camp || 0, cost = D.restCost(st), can = !!document.querySelector('#dv-pick .pk-rest:not(:disabled)'); run.supMax = Math.max(run.supMax || 0, n);
+    const sk = `${n}|${cost}|${can}|${run.supMax}`;
+    if (sk !== pcSupK) { pcSupK = sk; g.className = n <= 2 ? 'low' : '';
+      g.innerHTML = `${UI.px('tent')}<b>${n}</b><span class="sp-pips">${Array.from({ length: run.supMax }, (_, i) => `<u class="${i < n ? 'on' : ''}"></u>`).join('')}</span>` + (n <= 0 ? `<span class="sp-starve">체력 −${Math.round(D.STARVE * 100)}%</span>` : `<button${can ? '' : ' disabled'}>야영<s>−${cost}</s></button>`);
+      if (pcSupN != null && n < pcSupN) { g.classList.add('hit'); const d = document.createElement('i'); d.className = 'sp-dn'; d.textContent = `−${pcSupN - n}`; g.append(d); setTimeout(() => { d.remove(); g.classList.remove('hit'); }, 1200); }
+      pcSupN = n; }
   }
   // 교착 풀기: 전투가 6라운드 넘게 아무도 다치지 않고 돌면(양쪽이 서로에게 닿지 못하는 자리 — 원인은 못 찾았다, 몇십 판에 한 번) 남은 적이 달아난 것으로 끝낸다
   let stale = null;
@@ -650,7 +725,7 @@ const DIVEUI = (() => {
   let camPt = null;
   // 전투 중인 작은 방이 화면에 다 들어오는 배율 (벽 높이만큼 위아래 여유) — 넘치지 않으면 null
   // 위 막대 · 아래 파티 칸이 가리는 높이 (CSS px): 방은 그 사이에 담고(roomFit) 카메라도 그 가운데를 본다 (camCover — render/bake.js camFor)
-  const cover = () => { const el = $('dv-bar'); return el ? [el.firstChild.offsetHeight || 0, el.lastChild.offsetHeight || 0] : [0, 0]; };
+  const cover = () => { const el = $('dv-bar'); return el ? [pcOn ? 0 : el.firstChild.offsetHeight || 0, (pcOn ? $('dv-dock')?.offsetHeight : el.lastChild.offsetHeight) || 0] : [0, 0]; }; // 넓은 화면: 아래 가림 = 상태창(#dv-dock)
   function roomFit() { const st = CRAWL.st; if (!D.TUNE.FIT_ROOM || !st || !PXS) return null; const n = st.map.nodes[st.at]; if (!n) return null; const b = st.map._lay.room[st.at], K = G.Floor.K;
     const ps = [[b.x * K - 0.5, b.y * K - 0.5], [(b.x + b.w) * K - 0.5, b.y * K - 0.5], [b.x * K - 0.5, (b.y + b.h) * K - 0.5], [(b.x + b.w) * K - 0.5, (b.y + b.h) * K - 0.5]].map(([x, y]) => project(wx(x), wy(y), 0)), xs = ps.map(p => p.sx), ys = ps.map(p => p.sy);
     const w = Math.max(...xs) - Math.min(...xs), hr = Math.max(...ys) - Math.min(...ys), h = hr + VH * 0.12; if (!(w > 0)) return null; const wide = VW > VH * 1.4, [ct, cb] = cover(), k = Math.min(VW * 0.96 * (D.TUNE.FIT_W || 1) / w, wide ? (VH - (ct + cb) * DPR / PXS) * (D.TUNE.FIT_H || 0.95) / Math.max(1, hr) : VH * 0.78 / h); /* 가로 화면: 방 바닥이 위 막대와 파티 칸 사이 높이의 FIT_H배에 들어오게 (2026-11-27 — 배치 구역이 파티 칸 밑에 깔리지 않게. 벽 윗부분은 위 막대 밑으로 들어가도 된다) */ /* FIT_W: 방 폭의 몇 배까지 화면에 담나 (1 = 전부 · 1.2 = 좌우 끝 20%는 잘려도) */ return PXS * k; } // 지금 배율 기준의 맞는 배율 (넘치지 않으면 지금보다 크다 — 부르는 쪽이 min)
@@ -680,7 +755,7 @@ const DIVEUI = (() => {
   const setZk = v => { zk = Math.round(Math.max(ZK[0], Math.min(ZK[1], v)) * 100) / 100; S.zk = zk; barK = ''; };
   const pinch = new Map(); let pin0 = null;
   function zoomInit() { zk = S.zk || 1; if (zoomInit.done) return; zoomInit.done = true;
-    const onStage = t => run && !run.over && (t.id === 'c' || (t.closest?.('#stage') && t.tagName === 'CANVAS'));
+    const onStage = t => run && !run.over && (t.id === 'c' || (t.closest?.('#stage') && t.tagName === 'CANVAS' && !t.closest('#dv-bar')));  // 판 위(지도 · 얼굴 그림)는 빼고
     document.addEventListener('wheel', ev => { if (!onStage(ev.target)) return; ev.preventDefault(); ev.stopPropagation(); setZk(zk * (ev.deltaY < 0 ? 1.12 : 1 / 1.12)); }, { capture: true, passive: false });
     const gap = () => { const [a, b] = [...pinch.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
     document.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'touch' || !onStage(ev.target)) return; pinch.set(ev.pointerId, [ev.clientX, ev.clientY]); if (pinch.size === 2) { pin0 = { d: Math.max(20, gap()), z: zk }; } }, true);
@@ -697,7 +772,7 @@ const DIVEUI = (() => {
   const cdFull = (m, k) => Math.max(1, G.Res.cdOf ? G.Res.cdOf(k) || 0 : 0);
   function cdTick() {
     const el = $('dv-bar'); if (!el) return;
-    for (const b of el.querySelectorAll('[data-ck]')) { const p = R.party.find(q => q.merc?.uid === +b.dataset.cu); if (!p) continue; const k = b.dataset.ck, n = cdL(p.merc, k), f = n ? Math.max(0.02, Math.min(1, n / cdFull(p.merc, k))) : 0, pv = +(b._p || 0);
+    for (const b of document.querySelectorAll('#dv-bar [data-ck]')) { const p = R.party.find(q => q.merc?.uid === +b.dataset.cu); if (!p) continue; const k = b.dataset.ck, n = cdL(p.merc, k), f = n ? Math.max(0.02, Math.min(1, n / cdFull(p.merc, k))) : 0, pv = +(b._p || 0);
       if (Math.abs(f - pv) > 0.004 || (!f && pv)) { b.style.setProperty('--skp', f.toFixed(3)); if (pv && !f) { b.classList.remove('back'); void b.offsetWidth; b.classList.add('back'); } b._p = f; b.classList.toggle('cd', f > 0); }
       const u = b.querySelector('u'); if (u) { const t = n ? String(n) : ''; if (u.textContent !== t) u.textContent = t; } }
   }
@@ -707,7 +782,7 @@ const DIVEUI = (() => {
   function waveSee() {
     const w = R.wave, on = !!R.turn;
     if (on && w) { const k = `${CRAWL.st.floor}:${w.node.id}:${w.i}`; if (k !== wvKey) { wvKey = k; const us = (w.all || [])[w.i - 1] || [], boss = w.node.type === 'boss' && w.i === w.n; banner(boss ? us[0]?.[0] || '우두머리' : w.i === 1 ? '전투' : `${w.i} / ${w.n}`, boss ? '' : us.map(([n, c]) => `${n} ${c}`).join(' · '), boss ? 'boss' : ''); } }
-    if (wvOn && !on && !FIGHT.on) { SKUI.clear(); if (R.party.some(p => !p.dead)) banner('승리', '', 'win'); }
+    if (wvOn && !on && !FIGHT.on) { SKUI.clear(); if (R.party.some(p => !p.dead) && !R.dvDraw) banner('승리', '', 'win'); } // dvDraw: 시간 초과로 끝난 전투 (crawl.js fightDone)
     if (on) wvOn = true; else if (!FIGHT.on) wvOn = false;
     document.body.classList.toggle('dv-fight', on); if (!$('dv-vig')) { const v = document.createElement('div'), c = $('stage').querySelector('canvas'); v.id = 'dv-vig'; if (c) c.after(v); } // 전투 중 가장자리 붉게 (인형 · 막대 아래)
   }
@@ -743,7 +818,7 @@ const DIVEUI = (() => {
       const cv = el.querySelector('canvas'), draw = () => { if (el.isConnected && !UI.face(cv, d.who.hero)) setTimeout(draw, 400); }; if (cv && d.who?.hero) draw(); }); // 넘는 영웅의 얼굴 (인형 그림이 늦으면 다시)
     const bar = document.createElement('div'); bar.id = 'dv-pick'; bar.onpointerdown = stop; bar.onpointerup = stop;
     const restBtn = () => { const ok = D.canCamp(st) && !st.camped?.[`${st.floor}:${st.at}`] && st.party.some(m => !m.dead && m.hp < m.max); return `<button class="pk-rest" data-r="1"${ok ? '' : ' disabled'}>${UI.px('tent')} 야영 · ${D.restCost(st)}</button>`; };
-    const sup = () => { const n = st.items.camp || 0, need = D.toBoss(st), el = bar.querySelector('.pk-sup'); if (!el) return; el.querySelector('em').textContent = n; el.classList.toggle('low', n <= 2 || (Number.isFinite(need) && n < need)); // 적으면 빨갛게 (우두머리 방까지 드는 수보다 적거나 2 이하)
+    const sup = () => { const n = st.items.camp || 0, el = bar.querySelector('.pk-sup'); if (!el) return; el.querySelector('em').textContent = n; el.classList.toggle('low', n <= 2); // 2 이하면 빨갛게 (2026-11-29 사용자: 우두머리 방까지 드는 양을 미리 알리지 않는다)
       if (supSeen != null && n < supSeen) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); const f = document.createElement('i'); f.className = 'pk-dn'; f.textContent = `−${supSeen - n}`; el.append(f); setTimeout(() => f.remove(), 1200); } supSeen = n; }; // 줄어든 순간: −N이 떠오르고 깜빡 (2026-11-28 — FTL 연료식)
     bar.innerHTML = `<span class="pk-sup">${UI.px('tent')} <em></em></span>${restBtn()}<button class="pk-map" data-m="1">${mi('map')}</button>`;
     bar.onclick = ev => { const b = ev.target.closest('button'); if (!b || b.disabled) return; ev.stopPropagation();
@@ -758,9 +833,8 @@ const DIVEUI = (() => {
   function depWin(Z, slots, go) {
     if (run.over || S.autoOn || q.get('fork') === '0') return false;
     const sv = UI.svg('dvdepsvg', 3), bar = document.createElement('div'), stop = ev => ev.stopPropagation(); let t0 = performance.now(), moved = false, drag = null, tm = 0;
-    bar.id = 'dv-dep'; bar.onpointerdown = stop; bar.onpointerup = stop; bar.innerHTML = `<span class="dp-n">${UI.px('sword')}<em></em></span><button class="dp-go">시작</button><i class="pk-bar"></i>`; $('stage').append(bar);
-    const quad = ([x, y], cls) => { const P = [[x - 0.5, y - 0.5], [x + 0.5, y - 0.5], [x + 0.5, y + 0.5], [x - 0.5, y + 0.5]].map(([a, b]) => UI.toStage(a, b).map(v => v.toFixed(1)).join(',')); return `<path class="${cls}" d="M${P.join('L')}Z"/>`; };
-    const draw = () => { sv.innerHTML = Z.tiles.map(t => quad(t, 'dp-z')).join('') + (drag?.to ? quad(drag.to, 'dp-to') : '') + [...slots].filter(([p]) => !p.dead).map(([p]) => `<path class="dp-p${drag?.p === p ? ' on' : ''}" d="${UI.ring(p._dx ?? p.x, p._dy ?? p.y, 0.45)}"/>`).join(''); };
+    bar.id = 'dv-dep'; bar.onpointerdown = stop; bar.onpointerup = stop; bar.innerHTML = `<span class="dp-n">${UI.px('sword')}<em></em></span><button class="dp-go">전투 시작</button><i class="pk-bar"></i>`; $('stage').append(bar);
+    const draw = () => { sv.innerHTML = ''; window.DEP_GROUND = { z: Z.tiles, to: drag?.to || null, me: [...slots].filter(([p]) => !p.dead).map(([p]) => [Math.round(p._dx ?? p.x), Math.round(p._dy ?? p.y), drag?.p === p]) }; }; // 배치 칸은 바닥 그림에 (render/props.js drawRange — 인물 밑에 깔린다, 2026-11-29 사용자: 「바닥영역이 캐릭터 위로 올라오네」)
     const heroAt = ev => { const sb = $('stage').getBoundingClientRect(), X = ev.clientX - sb.left, Y = ev.clientY - sb.top; let best = null, bd = 44; for (const [p] of slots) { if (p.dead) continue; for (const z of [0, 1]) { const [px, py] = UI.toStage(p._dx ?? p.x, p._dy ?? p.y, z), d = Math.hypot(px - X, py - Y); if (d < bd) { bd = d; best = p; } } } return best; };
     const target = ev => { const [tx, ty] = UI.tileAt(ev.clientX, ev.clientY); return Z.near(tx, ty); };
     const down = ev => { if (!ev.target.closest?.('#stage') || ev.target.tagName !== 'CANVAS') return; const p = heroAt(ev); if (!p) return; drag = { p, to: null }; ev.stopPropagation(); ev.preventDefault(); };
@@ -769,7 +843,7 @@ const DIVEUI = (() => {
       const was = slots.get(d.p), o = [...slots].find(([q, t]) => q !== d.p && !q.dead && t[0] === to[0] && t[1] === to[1])?.[0]; if (o) slots.set(o, was); slots.set(d.p, to.slice()); moved = true; }; // 다른 영웅이 선 칸이면 자리를 바꾼다
     const ons = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]]; for (const [k, f] of ons) document.addEventListener(k, f, true);
     window.DEP_DRAW = draw;
-    const end = () => { clearInterval(tm); window.DEP_DRAW = null; for (const [k, f] of ons) document.removeEventListener(k, f, true); bar.remove(); sv.innerHTML = ''; if (moved) { D.depSave(S, Z, slots); put(S); } go(); };
+    const end = () => { clearInterval(tm); window.DEP_DRAW = null; window.DEP_GROUND = null; for (const [k, f] of ons) document.removeEventListener(k, f, true); bar.remove(); sv.innerHTML = ''; if (moved) { D.depSave(S, Z, slots); put(S); } go(); };
     bar.querySelector('.dp-go').onclick = ev => { ev.stopPropagation(); end(); };
     let last = performance.now();
     tm = setInterval(() => { if (!bar.isConnected) return clearInterval(tm); const now = performance.now(); if (drag) t0 += now - last; last = now; // 끄는 동안은 시간이 멈춘다 (칸 그리기는 main.js가 프레임마다)
@@ -779,8 +853,12 @@ const DIVEUI = (() => {
   // 문 표지 자리: 화면 밖이면 가장자리에 붙이고 화살표로 그쪽을 가리킨다 (방이 화면보다 클 때)
   function doorTick() { if (!doorEls.length) return; const sg = $('stage'), W = sg.clientWidth, H = sg.clientHeight, x0 = 46, x1 = W - 46, y0 = 120, y1 = H - 96;
     const P = doorEls.map(d => { const [X, Y] = UI.toStage(d.x, d.y, 1.1); return { d, X, Y, cx: Math.max(x0, Math.min(x1, X)), cy: Math.max(y0, Math.min(y1, Y)) }; });
+    const sb = sg.getBoundingClientRect(), pan = pcOn ? ['dv-mapc', 'dv-logp', 'dv-dock'].map(id => $(id)?.getBoundingClientRect()).filter(r => r?.width) : [];
+    const lift = () => { for (const p of P) for (const r of pan) { const t = r.top - sb.top, l = r.left - sb.left; if (p.cx + 39 > l && p.cx - 39 < l + r.width && p.cy > t - 4) p.cy = t - 4; } }; // 넓은 화면: 아래 판에 걸리는 표지는 판 위로 (2026-11-29)
+    lift();
     for (let k = 0; k < 4; k++) for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const a = P[i], b = P[j], dx = b.cx - a.cx, dy = b.cy - a.cy; if (Math.abs(dx) >= 78 || Math.abs(dy) >= 62) continue; // 겹치면 밀어낸다 (가장자리에 붙은 표지끼리)
       if (78 - Math.abs(dx) < 62 - Math.abs(dy)) { const m = (78 - Math.abs(dx)) / 2 * (dx >= 0 ? 1 : -1); a.cx -= m; b.cx += m; } else { const m = (62 - Math.abs(dy)) / 2 * (dy >= 0 ? 1 : -1); a.cy -= m; b.cy += m; } }
+    lift();
     for (const p of P) { const { d, X, Y, cx, cy } = p, far = Math.abs(cx - X) > 1 || Math.abs(cy - Y) > 1;
       d.el.style.transform = `translate(${Math.round(cx)}px,${Math.round(cy)}px) translate(-50%,-100%)`; d.el.classList.toggle('far', far);
       let a = d.el.querySelector('.dv-ar'); if (far && !a) { a = document.createElement('i'); a.className = 'dv-ar'; d.el.append(a); } if (a) { a.style.display = far ? '' : 'none'; a.style.transform = `rotate(${Math.atan2(Y - cy, X - cx)}rad)`; } } }
@@ -812,7 +890,7 @@ const DIVEUI = (() => {
   function frame(dt) {
     if (!R) return;
     if (run && run.over) return; // 끝난 뒤에는 탐사를 멈춘다 (결과 창 아래)
-    CRAWL.frame(dt); doorTick(); if (run) { cardTick(); if (CRAWL.st?.pend?.length && !CRAWL.view()?.fighting && !$('dv-inv') && !run.over) invWin('bag'); /* 짐이 넘쳤다: 무엇을 버릴지 */ if (R.turn && R.turn.round !== run.rd) { if (run.rd != null) G.Res.clock = (G.Res.clock || 0) + 1; run.rd = R.turn.round; } else if (!R.turn) run.rd = null; /* 전투 라운드마다 쿨타임 시계 +1 */ unstick(); firstLine(); gateTick(); D.statTick(CRAWL.st, R); bar(); cdTick(); skillSee(); keySee(); waveSee(); logPoll(); autoBack(); grow(dt); fitZoom(dt); if ((run.memT = (run.memT || 0) + dt) > 2 && CRAWL.st) { run.memT = 0; D.remember(S, CRAWL.st); } miniPlan(); }
+    CRAWL.frame(dt); doorTick(); if (run) { cardTick(); if (CRAWL.st?.pend?.length && !CRAWL.view()?.fighting && !$('dv-inv') && !run.over) invWin('bag'); /* 짐이 넘쳤다: 무엇을 버릴지 */ if (R.turn && R.turn.round !== run.rd) { if (run.rd != null) G.Res.clock = (G.Res.clock || 0) + 1; run.rd = R.turn.round; } else if (!R.turn) run.rd = null; /* 전투 라운드마다 쿨타임 시계 +1 */ unstick(); firstLine(); gateTick(); D.statTick(CRAWL.st, R); bar(); pcSide(); cdTick(); skillSee(); keySee(); waveSee(); logPoll(); autoBack(); grow(dt); fitZoom(dt); if ((run.memT = (run.memT || 0) + dt) > 2 && CRAWL.st) { run.memT = 0; D.remember(S, CRAWL.st); } miniPlan(); }
   }
   return { world, attach, frame, zoom, camAt, chest: k => chestShow(k), get on() { return ON && on; }, get zk() { return zk; } };
 })();

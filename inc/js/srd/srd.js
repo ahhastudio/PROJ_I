@@ -47,6 +47,7 @@
     const w = DN.weapon(c), base = [w.n, w.d, w.b + DN.bsum(c, 'dmgB')]; let any = null;
     for (let i = 0; i < DN.attacks(c) && o.hp > 0; i++) {
       if (Math.hypot(o.x - c.x, o.y - c.y) > Math.max(G.Dnd.rng(c) || 0, 1.5) + 0.3) break; // 밀려나 닿지 않으면 남은 공격은 못 한다
+      G.J.lunge('fantasy', c, o); // 공격 하나 = 휘두름 하나 (화면이 타마다 나눠 보인다 — js/app/boot.js SEQ)
       const r = DN.attack(c, o); if (!any || r.hit) any = r;
       if (!r.hit) { DN.miss(x.rt, o); continue; }
       DN.dieMin = DN.melee(c) && F().sk(c, 'fs_gwf') && G.SRD.styleOn(c.merc, 'fs_gwf') ? 3 : 0; let d = dmg(x, c, base, r.crit) + DN.bdice(c, 'dmgD') * G0(x, c) /* 확대 1d4 (SRD) */; DN.dieMin = 0; if (extra) d += dmg(x, c, extra, r.crit);

@@ -115,7 +115,9 @@ const DIVEINN = (() => {
   // 초상: 인형 그림이 아직이면 다시 시도
   const faces = (box, S) => box.querySelectorAll('canvas[data-f]').forEach(cv => { const go = () => { if (cv.isConnected && merc(S, cv.dataset.f) && !UI.face(cv, merc(S, cv.dataset.f))) setTimeout(go, 400); }; go(); });
   // 파티 초상 줄 (길드 · 지도가 같이 쓴다): 자리 수만큼 칸
-  const party = (S, key) => { const t = D.team(S); return `<div class="in-party">${Array.from({ length: D.seats(S) }, (_, i) => { const c = t[i]; if (!c) return '<i class="in-p empty"></i>'; const m = S.roster[c]?.m;
+  // 시너지 칩 (길드 · 지도 · 원정 상태창): 계열은 1명부터 · 종족은 2명부터 보인다 — 이름 · 인원 · 단계 칸 (수치는 title)
+  const syn = ms => G.Syn.list(ms).filter(s => s.kind === 'line' || s.cnt >= 2).map(s => `<span class="sy-c ${s.kind}${s.tier >= 0 ? ' on' : ''}" title="${s.at.map((c, i) => `${c} · ${G.Syn.fxTxt((s.kind === 'line' ? G.Syn.LINE : G.Syn.RACE)[s.k].at[i][1])}`).join('\n')}"><span class="sy-hx${s.tier < 0 ? '' : s.tier === s.at.length - 1 ? ' hi' : ' lo'}"><b>${s.cnt}</b></span><b class="sy-n">${s.n}</b><i>${s.at.map(c => `<u class="${s.cnt >= c ? 'on' : ''}">${c}</u>`).join('<s>›</s>')}</i></span>`).join('');
+  const party = (S, key) => { const t = D.team(S); return `<div class="in-syn">${syn(t.map(c => S.roster[c]?.m).filter(Boolean))}</div><div class="in-party">${Array.from({ length: D.seats(S) }, (_, i) => { const c = t[i]; if (!c) return '<i class="in-p empty"></i>'; const m = S.roster[c]?.m;
     return `<button class="in-p on" data-${key}="${c}"><canvas data-f="${c}" width="26" height="30"${m ? '' : ' class="sil"'}></canvas><b>${esc(m?.name || '')}</b><em>${m?.lv || ''}</em><i class="in-pk">${D.knacksOf(m || {}).map(g => UI.px(D.KNACK[g].ic)).join('')}</i></button>`; }).join('')}</div>`; };
   // 오른쪽 정보: 큰 그림 · 이름 · 직업 · 레벨 · 단추
   function info(S, c) {
@@ -127,5 +129,5 @@ const DIVEINN = (() => {
       + `<div class="in-lv">Lv ${m.lv}/${mx}<i><em style="width:${m.lv >= mx ? 100 : Math.round(100 * Math.min(1, (m.xp || 0) / need))}%"></em></i></div>`
       + `<div class="in-act">${inT ? `<button data-out="${c}"${team.length < 2 ? ' disabled' : ''}>빼기</button>` : `<button data-add="${c}"${team.length >= D.seats(S) ? ' disabled' : ''}>넣기</button>`}<button data-hero="${c}">상태</button></div>`;
   }
-  return { scene, party, info, faces };
+  return { scene, party, info, faces, syn };
 })();

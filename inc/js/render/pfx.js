@@ -25,9 +25,9 @@ function playCast(o, r) {
     const A = project(ax, ay, Z_CHEST), B = project(tx, ty, Z_CHEST), dx = B.sx - A.sx, dy = B.sy - A.sy, reach = Math.hypot(dx, dy), m = meta(o.id); if (!m) continue;
     const hit = () => { const m2 = meta(o.hit); if (!m2) return; const q = pfx(o.hit, tx, ty, 0, { k: speed(m2), e: bodyAt(p) }); if (q && m2.loop) q.life = LOOP_T; };
     if (m.options?.reach != null) { // 스스로 날아가는 탄: 머리 위치까지 맞춘다
-      const q = play(o.id, ax, ay, 0, { angle: Math.atan2(dy, dx), reach, height: 0 }); if (q) { q.rw = q.ru = q.rd = Math.max(q.rw, reach + 48); if (o.hit) { q.then = hit; q.thenAt = MISSILE_HIT * m.duration / q.k; } }
+      const q = play(o.id, ax, ay, 0, { angle: Math.atan2(dy, dx), reach, height: 0, ...(o._fly ? { k: MISSILE_HIT * m.duration / (o._fly / 1000) } : {}) }); // _fly: 타가 정한 나는 시간에 닿게 (boot.js SEQ) if (q) { q.rw = q.ru = q.rd = Math.max(q.rw, reach + 48); if (o.hit) { q.then = hit; q.thenAt = MISSILE_HIT * m.duration / q.k; } }
     } else if (o.mode === 'fly') {
-      const q = pfx(o.id, ax, ay, Z_CHEST, { ...o.opt, angle: Math.atan2(dy, dx), to: { x0: ax, y0: ay, x1: tx, y1: ty, t: FLY_T } }); if (q) { q.then = hit; q.thenAt = FLY_T; }
+      const q = pfx(o.id, ax, ay, Z_CHEST, { ...o.opt, angle: Math.atan2(dy, dx), to: { x0: ax, y0: ay, x1: tx, y1: ty, t: o._fly ? o._fly / 1000 : FLY_T } }); if (q) { q.then = hit; q.thenAt = o._fly ? o._fly / 1000 : FLY_T; } // _fly: 타가 정한 나는 시간 (boot.js SEQ — 닿을 때 결과가 뜬다)
     } else play(o.id, ax, ay, 0, dx < 0 ? { flip: true, angle: -Math.atan2(dy, -dx) } : { angle: Math.atan2(dy, dx) });
   }
 }

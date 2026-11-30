@@ -222,5 +222,5 @@ G.Gear = (() => {
     if (rng() < 0.35) { const d = rollMagic(floor, 'shop', rng, f, party); if (d) out.push(d); }
     return out.map(d => ({ d, cost: price(d) }));
   }
-  return { R_CAP, R_N, GP_CAP, N_DROP, SLOT_N, cap, roll, drops, take, bag, count, info, can, cmp, better, equip, unequip, worn, options, slotOf, price, stock, kindOf, bases, att, attuned, nameOf, held, off };
+  return { R_CAP, R_N, GP_CAP, N_DROP, SLOT_N, cap, roll, drops, take, bag, count, info, can, cmp, better, suits, equip, unequip, worn, options, slotOf, price, stock, kindOf, bases, att, attuned, nameOf, held, off };
 })();

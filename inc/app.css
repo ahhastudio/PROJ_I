@@ -818,6 +818,7 @@ body.dive #dm, body.dive #turnstrip .ts-act { display:none !important; }
 .dv-tog { display:grid; grid-template-columns:1fr 70px 70px; gap:4px; align-items:center; margin:4px auto; font-size:13px; } .dv-tog button { min-height:32px; } .dv-tog button.on { background:linear-gradient(#cba25d,#8c672f); color:#1d130a; font-weight:700; }
 #dv-bar .dv-p.dead { opacity:.5; filter:grayscale(1); } #dv-bar .dv-p .px-skull { position:absolute; right:3px; top:3px; }
 .dv-bagchip.full { color:#ff7a5c !important; border-color:#a0412d !important; }
+#dv-bar .dv-bagchip { display:inline-flex; align-items:center; gap:4px; } #dv-bar .dv-bagchip .dv-mi { width:18px; height:18px; margin:0; }
 #dv-bagpop { position:absolute; right:8px; top:52px; z-index:20; pointer-events:auto; background:rgba(20,14,9,.95); border:1px solid #8a6c3a; padding:6px 10px; font-size:12px; max-width:70vw; } #dv-bagpop p { margin:2px 0; }
 .dv-dot { display:inline-block; width:7px; height:7px; background:#ffd98a; border:1px solid #1d130a; margin-right:4px; vertical-align:middle; }
 #dvmap .dv-tent { fill:#d9a441; stroke:#2b1d14; stroke-width:1.4; pointer-events:none; }
@@ -1159,3 +1160,107 @@ body.dive #pmapbox.big { background:#0e0a08 !important; } body.dive #pmapbox .dv
 #dv-gacha { position:fixed; inset:0; z-index:70; background:#000; display:flex; align-items:center; justify-content:center; cursor:pointer; }
 #dv-gacha canvas { image-rendering:pixelated; display:block; }
 #dv-gacha .gc-skip { position:absolute; right:12px; top:10px; min-height:0; padding:4px 10px; font:700 13px "Galmuri11",sans-serif; color:#f0dcae; background:rgba(20,12,8,.6); border:1px solid #6a4a2a; border-radius:4px; }
+
+/* ── 원정: 넓은 화면 (PC, 2026-11-29 — dive_ui.js pcSide) — 방 위에 얹는 아래 세 판: 왼쪽 아래 작은 지도 · 가운데 아래 상태창(위에 탐험 재주 줄) · 오른쪽 아래 로그 + 위 바 가운데 야영 물자 계기. 양옆 칸은 없다 ── */
+#dv-dock, #dv-mapc, #dv-logp, #dv-sup { display:none; }
+body.dv-pc { --pcf:52px; --pcs:22px; --pclw:clamp(236px, 17vw, 330px); --pclh:clamp(184px, 28vh, 304px); --pcbg:linear-gradient(rgba(42,30,20,.94), rgba(22,15,9,.94)); }
+@media (max-height:800px), (max-width:1500px) { body.dv-pc { --pcf:34px; --pcs:15px; } }
+body.dv-pc #dv-bar .dv-ps, body.dv-pc #dv-pick { display:none !important; }
+body.dv-pc #dv-dock, body.dv-pc #dv-mapc, body.dv-pc #dv-logp { position:absolute; bottom:0; z-index:7; box-sizing:border-box; pointer-events:auto; user-select:none; color:#e9dcc0; font:13px/1.35 "Galmuri11","Noto Sans KR",sans-serif; }
+/* 가운데 아래: 상태창 */
+body.dv-pc #dv-dock { left:50%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; }
+#dv-dock .dk-ps { display:flex; background:linear-gradient(#3a2a1c, #20160e); border:2px solid #000; border-bottom:0; box-shadow:inset 0 0 0 1px #8a6c3a, 0 -3px 0 rgba(0,0,0,.45); padding-bottom:var(--safe-b); }
+#dv-dock .dk-p { position:relative; flex:none; display:grid; grid-template-columns:auto auto; gap:0 8px; align-items:center; padding:7px 10px; border-right:1px solid #000; box-shadow:inset -1px 0 0 #4a3520; }
+#dv-dock .dk-p:last-child { border-right:0; box-shadow:none; } #dv-dock .dk-p.dead { filter:grayscale(1) brightness(.5); }
+#dv-dock .dk-p.cur { background:rgba(232,184,74,.14); } #dv-dock .dk-p.cur::before { content:''; position:absolute; left:0; right:0; top:0; height:3px; background:#e8b84a; }
+#dv-dock .sp-f { position:relative; width:var(--pcf); aspect-ratio:26/30; background:#0a0705; box-shadow:0 0 0 1px #6a4a2a; } #dv-dock .sp-f canvas { display:block; width:100%; height:100%; image-rendering:pixelated; }
+#dv-dock .sp-f em { position:absolute; left:0; top:0; min-width:16px; padding:0 3px; font:700 11px "Galmuri11",sans-serif; font-style:normal; text-align:center; background:#e8b84a; color:#1d130a; }
+#dv-dock .sp-m { min-width:0; width:calc(6 * var(--pcs) + 20px); display:flex; flex-direction:column; gap:3px; }
+#dv-dock .sp-n { display:flex; align-items:baseline; gap:6px; white-space:nowrap; overflow:hidden; } #dv-dock .sp-n b { font:700 13px "Galmuri11",sans-serif; color:#f3e4c3; } #dv-dock .sp-n small { color:#9a8a70; font-size:11px; }
+#dv-dock .sp-hp { position:relative; height:14px; background:#0a0705; box-shadow:0 0 0 1px #4a3520; } #dv-dock .sp-hp i { position:absolute; left:0; top:0; bottom:0; background:linear-gradient(#d8483a, #a02c24); transition:width .25s; } #dv-dock .sp-hp.mid i { background:linear-gradient(#e08a3a, #b0601f); }
+#dv-dock .sp-hp span { position:absolute; inset:0; text-align:center; font:700 11px/14px "Galmuri11",sans-serif; color:#fff; text-shadow:0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000; }
+#dv-dock .sp-xp { height:2px; background:#0a0705; } #dv-dock .sp-xp i { display:block; height:100%; background:#6fa8ff; }
+#dv-dock .sp-sk { display:flex; gap:4px; min-width:0; overflow:hidden; margin-top:2px; }
+#dv-dock .sp-sk > i { position:relative; flex:none; width:var(--pcs); aspect-ratio:1; background:#0a0705 center/cover; image-rendering:pixelated; box-shadow:0 0 0 1px #4a3520; }
+#dv-dock .sp-sk > i::after { content:""; position:absolute; inset:0; background:conic-gradient(rgba(6,3,1,.8) calc(var(--skp, 0) * 1turn), transparent 0); pointer-events:none; }
+#dv-dock .sp-sk > i u { position:absolute; inset:0; z-index:1; display:grid; place-items:center; text-decoration:none; font:700 12px "Galmuri11",sans-serif; color:#ffd98a; text-shadow:0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000; }
+#dv-dock .sp-sk > i.back { animation:sdSkBack .45s ease-out; } @keyframes sdSkBack { 0% { box-shadow:0 0 0 2px #ffe2a8, 0 0 10px #ffd98a; } 100% { box-shadow:0 0 0 1px #4a3520; } }
+/* 그 위: 탐험 재주 줄 (가진 것 = 밝게 · 없는 것 = 흐리게) */
+#dv-dock .dk-kn { display:flex; background:#1a120b; border:2px solid #000; border-bottom:0; box-shadow:inset 0 0 0 1px #4a3520; font:700 11px "Galmuri11","Noto Sans KR",sans-serif; } #dv-dock .dk-kn[hidden] { display:none; } #dv-dock .dk-kn:empty { display:none; } #dv-dock .dk-kn { align-self:center; }
+#dv-dock .dk-kn span.kn { display:flex; align-items:center; gap:5px; padding:4px 10px; border-right:1px solid #000; white-space:nowrap; color:#4a3a28; } #dv-dock .dk-kn span.kn:last-child { border-right:0; }
+#dv-dock .dk-kn span.kn > .px { width:16px; height:16px; } #dv-dock .dk-kn span.kn.on { color:#f3e4c3; } #dv-dock .dk-kn span.kn.on > .px { color:#ffd98a; }
+@media (max-height:800px), (max-width:1500px) { #dv-dock .dk-p { padding:5px 6px; gap:0 6px; } #dv-dock .sp-m { gap:2px; width:calc(6 * var(--pcs) + 15px); } #dv-dock .sp-sk { gap:3px; } #dv-dock .sp-n small { display:none; } #dv-dock .sp-sk > i u { font-size:11px; } #dv-dock .dk-kn span.kn { padding:3px 7px; gap:4px; } }
+/* 왼쪽 아래: 작은 지도 */
+body.dv-pc #dv-mapc { display:flex; flex-direction:column; left:0; width:var(--pclw); height:var(--pclh); padding:0; background:var(--pcbg); border:2px solid #000; border-left:0; border-bottom:0; box-shadow:inset 0 0 0 1px #8a6c3a, 0 -3px 0 rgba(0,0,0,.45); }
+#dv-mapc #pmapbox:not(.big) { position:absolute !important; inset:0 !important; left:0 !important; right:0 !important; top:0 !important; bottom:0 !important; width:auto !important; height:auto !important; max-height:none !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; background:transparent !important; }
+#dv-mapc #pmapbox.big { position:fixed; }
+/* 오른쪽 아래: 로그 · 기록 */
+body.dv-pc #dv-logp { right:0; width:var(--pclw); height:var(--pclh); display:flex; flex-direction:column; padding:0 10px 8px; background:var(--pcbg); border:2px solid #000; border-right:0; border-bottom:0; box-shadow:inset 0 0 0 1px #8a6c3a, 0 -3px 0 rgba(0,0,0,.45); }
+body.dv-pc #dv-logp.rec { height:auto; max-height:70vh; }
+#dv-logp .lp-t { flex:none; display:flex; gap:2px; margin:1px -9px 6px; border-bottom:1px solid #5a4428; }
+#dv-bar #dv-logp .lp-t button { min-height:0; min-width:0; padding:5px 12px; background:none; border:0; border-radius:0; box-shadow:none; font:700 12px "Galmuri11",sans-serif; color:#7a6a52; cursor:pointer; } #dv-bar #dv-logp .lp-t button.on { color:#ffd98a; box-shadow:inset 0 -2px 0 #e8b84a; }
+#dv-logp ul { list-style:none; margin:0; padding:0; flex:1 1 0; min-height:0; overflow-y:auto; scrollbar-width:none; display:flex; flex-direction:column; gap:5px; } #dv-logp ul::-webkit-scrollbar { display:none; } #dv-logp ul > :first-child { margin-top:auto; }
+#dv-logp:not(.log) ul, #dv-logp:not(.rec) .lp-rec, #dv-logp:not(.bag) .lp-bag { display:none !important; } #dv-logp .lp-rec { overflow-y:auto; scrollbar-width:none; }
+#dv-logp li { flex:none; display:flex; gap:8px; align-items:baseline; font-size:12px; color:#c9b68e; white-space:nowrap; }
+#dv-logp li span { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; } #dv-logp li b { font-weight:700; color:#f3e4c3; } #dv-logp li i { font-style:normal; color:#9fc4ff; }
+#dv-logp li em { flex:none; font-style:normal; font-weight:700; color:#ffd98a; } #dv-logp li.f b { color:#ffb09a; } #dv-logp li.f em { color:#ff8a6a; } #dv-logp li.miss em { font-weight:400; color:#6a5a46; }
+#dv-logp li.rd { justify-content:center; font-size:11px; color:#9a8a70; border-top:1px solid #2c2017; padding-top:4px; margin-top:2px; } #dv-logp li.lg-got { color:#a8e6a3; } #dv-logp li.lg-floor { color:#ffd98a; } #dv-logp li.lg-exp { color:#9a8a70; }
+#dv-logp .sd-t { display:flex; align-items:center; gap:8px; margin-bottom:6px; font:700 12px "Galmuri11",sans-serif; color:#9a8a70; } #dv-logp .sd-t span { margin-left:auto; color:#f3e4c3; } #dv-logp .sd-tb + .sd-t { margin-top:12px; }
+#dv-logp .sd-tb { display:grid; grid-template-columns:minmax(0,1fr) repeat(4, 3.1em); gap:4px 5px; align-items:end; font-size:12px; }
+#dv-logp .sd-tb em { font-style:normal; font-size:11px; color:#9a8a70; text-align:right; } #dv-logp .sd-tb b { font-weight:400; color:#c9b68e; white-space:nowrap; overflow:hidden; }
+#dv-logp .sd-tb span { --c:#d98a2c; padding-bottom:3px; text-align:right; color:#c9b68e; background:linear-gradient(var(--c), var(--c)) right bottom / var(--w, 0%) 3px no-repeat, linear-gradient(#241a11, #241a11) right bottom / 100% 3px no-repeat; }
+#dv-logp .sd-tb span.top { font-weight:700; color:#fff3d6; } #dv-logp .sd-tb .c-took { --c:#c0402c; } #dv-logp .sd-tb .c-heal { --c:#5fae6a; } #dv-logp .sd-tb .c-kills { --c:#a59c8a; }
+@media (max-height:800px) { #dv-logp li { font-size:11px; } #dv-logp ul { gap:3px; } }
+/* 위 바 가운데: 야영 물자 계기 */
+body.dv-pc #dv-sup { position:relative; flex:none; display:flex; align-items:center; gap:7px; margin:0 1px; padding:4px 8px; border-bottom:1px solid #5a4428; color:#f3e4c3; font:700 13px "Galmuri11","Noto Sans KR",sans-serif; }
+#dv-sup > .px { width:20px; height:20px; color:#ffb45a; } #dv-sup > b { min-width:18px; font:700 18px "Galmuri11",sans-serif; color:#ffe2a8; text-align:right; }
+#dv-sup .sp-pips { flex:1 1 0; min-width:0; display:flex; align-items:center; gap:2px; height:22px; padding:2px 3px; background:#0e0906; border:1px solid #000; box-shadow:0 0 0 1px #4a3520; } #dv-sup .sp-pips u { flex:1 1 0; max-width:9px; width:7px; height:100%; background:#2a1e14; text-decoration:none; } #dv-sup .sp-pips u.on { background:linear-gradient(#ffd27a, #d98a2c); }
+#dv-bar #dv-sup button { min-height:28px; min-width:0; padding:2px 10px; font:700 12px "Galmuri11",sans-serif; } #dv-sup button s { text-decoration:none; color:#ffb45a; margin-left:4px; }
+#dv-sup.low > b, #dv-sup.low > .px { color:#ff7a5a; } #dv-sup.low .sp-pips u.on { background:linear-gradient(#ff8a6a, #c0402c); } #dv-sup.low { background:rgba(192,64,44,.16); }
+#dv-sup .sp-starve { color:#ff7a5a; } #dv-sup.hit > b { animation:pkHit .9s ease-out; }
+#dv-sup .sp-dn { position:absolute; left:50%; top:100%; font:700 15px "Galmuri11",sans-serif; font-style:normal; color:#ff6a50; text-shadow:0 1px 0 #000, 0 0 3px #000; pointer-events:none; white-space:nowrap; animation:pkDn 1.2s ease-out forwards; }
+@media (max-height:800px) { body.dv-pc #dv-sup { gap:5px; padding:3px 6px; } #dv-sup .sp-pips { height:16px; } #dv-sup > b { font-size:15px; } #dv-bar #dv-sup button { min-height:22px; padding:1px 7px; } }
+/* 넓은 화면: 배치 시작 단추 · 웨이브 띠는 상태창 바로 위 가운데 (2026-11-29) */
+body.dv-pc #dv-dep { left:50%; top:auto; bottom:calc(var(--pcdock, 90px) + 8px); transform:translateX(-50%); }
+body.dv-pc #dv-band { top:auto; bottom:calc(var(--pcdock, 90px) + 54px); left:25%; right:25%; padding:3px 0 4px; }
+body.dv-pc #dv-band b { display:inline; font-size:17px; margin-right:8px; } body.dv-pc #dv-band.boss b { font-size:20px; }
+/* 넓은 화면: 위 막대를 없앤다 — 층 · 배속 · 야영 물자는 지도 판 머리, 금화 · 가방은 오른쪽 판 가방 탭, 오른쪽 위 구석엔 전체 화면 · 돌아가기만 (2026-11-29) */
+body.dv-pc #dv-bar .dv-top { left:auto; right:0; padding:calc(6px + var(--safe-t)) 8px 0; background:none; border:0; box-shadow:none; }
+body.dv-pc #dv-bar .dv-top > div:first-child, body.dv-pc #dv-bar .dv-top .chip:not(.dv-fsb), body.dv-pc #dv-bar .dv-top .dv-spd, body.dv-pc #dv-bar .dv-top .dv-zm { display:none; }
+body.dv-pc #turnstrip { top:calc(var(--safe-t, 0px) + 6px); }
+body.dv-pc #dv-toasts { top:calc(10px + var(--safe-t)) !important; } body.dv-pc:has(#turnstrip) #dv-toasts { top:calc(76px + var(--safe-t)) !important; }
+#dv-mapc .mc-h { flex:none; display:flex; align-items:baseline; gap:7px; margin:1px 1px 0; padding:5px 8px 4px; border-bottom:1px solid #5a4428; white-space:nowrap; }
+#dv-mapc .mc-h b { font:700 15px "Galmuri11",sans-serif; color:#ffe2a8; } #dv-mapc .mc-h small { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:11px; color:#9a8a70; }
+#dv-bar #dv-mapc .mc-h .dv-spd { align-self:center; flex:none; min-height:0; min-width:0; padding:2px 9px; font:700 12px "Galmuri11",sans-serif; color:#ffd98a; background:#120c08; border:1px solid #000; border-radius:0; box-shadow:0 0 0 1px #5a4428; cursor:pointer; }
+#dv-mapc .mc-m { position:relative; flex:1 1 0; min-height:0; margin:4px; }
+/* 오른쪽 판 가방 탭 */
+#dv-logp .lp-bag { flex:1 1 0; min-height:0; overflow-y:auto; scrollbar-width:none; } #dv-logp .lp-bag::-webkit-scrollbar { display:none; }
+#dv-bar #dv-logp .bg-h { display:flex; width:100%; align-items:center; gap:12px; min-height:0; margin:0 0 6px; padding:0; background:none; border:0; box-shadow:none; font:700 13px "Galmuri11",sans-serif; color:#f3e4c3; cursor:pointer; }
+#dv-logp .bg-h > span { display:inline-flex; align-items:center; gap:4px; } #dv-logp .bg-h > span:last-child { margin-left:auto; } #dv-logp .bg-h .c-gold { color:#ffd98a; } #dv-logp .bg-h .full { color:#ff7a5a; }
+#dv-logp .bg-h .px, #dv-logp .bg-h .dv-mi { width:16px; height:16px; margin:0; }
+#dv-logp .bg-g { display:grid; grid-template-columns:repeat(auto-fill, minmax(34px, 1fr)); gap:4px; }
+#dv-bar #dv-logp .iv-c { --rc:#5a4a38; position:relative; aspect-ratio:1; min-width:0; min-height:0; display:grid; place-items:center; padding:0; background:#0e0907; border:2px solid var(--rc); border-radius:3px; box-shadow:inset 0 0 0 1px rgba(0,0,0,.6); cursor:pointer; color:#cdbb98; }
+#dv-logp .iv-c img { width:78%; height:78%; image-rendering:pixelated; } #dv-logp .iv-c .px { width:55%; height:55%; }
+#dv-logp .iv-c em { position:absolute; right:2px; bottom:0; font-style:normal; font-size:10px; font-weight:700; color:#fff; text-shadow:1px 1px 0 #000; }
+#dv-bar #dv-logp .iv-c.iv-empty { background:rgba(0,0,0,.28); border-color:#2a2017; cursor:default; } #dv-bar #dv-logp .iv-c.iv-sup { cursor:pointer; }
+#dv-logp .r1 { --rc:#4fae5a; } #dv-logp .r2 { --rc:#3f86d8; } #dv-logp .r3 { --rc:#9a62d8; } #dv-logp .r4 { --rc:#e0952e; }
+@media (max-height:800px) { #dv-logp .bg-g { grid-template-columns:repeat(auto-fill, minmax(28px, 1fr)); gap:3px; } }
+/* 넓은 화면 배치: 큰 전투 시작 단추 (남은 시간 막대는 단추 아래) · 배치 구역 칸을 더 밝게 */
+body.dv-pc #dv-dep { gap:12px; padding:7px 10px 12px; } body.dv-pc #dv-dep .dp-n { font-size:16px; } body.dv-pc #dv-dep .dp-n .px { width:18px; height:18px; }
+body.dv-pc #dv-dep button { height:50px; min-width:210px; font-size:20px; letter-spacing:1px; cursor:pointer; } body.dv-pc #dv-dep button:hover { filter:brightness(1.12); }
+body.dv-pc #dv-dep .pk-bar { height:4px; bottom:4px; left:10px; width:calc(100% - 20px); }
+/* 시너지 칩 (game/synergy.js — 길드 파티 줄 · 원정 상태창 위): 육각 배지(인원, 단계 색: 낮은 단계 동 · 끝 단계 금) · 이름 · 단계 숫자 — TFT 특성 추적기 결 */
+.sy-c { display:inline-flex; align-items:center; gap:6px; padding:3px 10px 3px 4px; background:linear-gradient(#2a1e14, #170f09); border:2px solid #000; box-shadow:inset 0 0 0 1px #3a2a1a; font:700 12px "Galmuri11","Noto Sans KR",sans-serif; color:#7a6a52; white-space:nowrap; cursor:default; }
+.sy-c.on { color:#f3e4c3; box-shadow:inset 0 0 0 1px #8a6c3a; }
+.sy-hx { position:relative; flex:none; width:24px; height:26px; display:grid; place-items:center; clip-path:polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background:#000; }
+.sy-hx::before { content:''; position:absolute; inset:2px; clip-path:inherit; background:var(--hc, #2a2017); }
+.sy-hx b { position:relative; font:700 13px "Galmuri11",sans-serif; color:var(--ht, #7a6a52); }
+.sy-hx.lo { --hc:linear-gradient(#c08454, #7a4a26); --ht:#fff1dc; } .sy-hx.hi { --hc:linear-gradient(#ffe08a, #c08a2a); --ht:#3a2408; }
+.sy-c i { display:inline-flex; align-items:center; gap:3px; font-style:normal; } .sy-c u { text-decoration:none; font-size:11px; color:#5a4a38; } .sy-c u.on { color:#ffd98a; } .sy-c s { text-decoration:none; font-size:10px; color:#3a2a1c; }
+#dv-dock .dk-kn { gap:4px; background:none; border:0; box-shadow:none; margin-bottom:5px; }
+.in-syn { display:flex; flex-wrap:wrap; justify-content:center; gap:3px; margin:0 0 4px; } .in-syn:empty { display:none; }
+/* 지도 판 안 탐험 재주 줄 (아이콘 여섯 — 가진 것만 밝게) */
+#dv-mapc .mc-kn { flex:none; display:flex; margin:0 1px; padding:3px 6px; border-bottom:1px solid #5a4428; }
+#dv-mapc .mc-kn span { flex:1 1 0; display:grid; place-items:center; height:22px; color:#3e3022; cursor:default; } #dv-mapc .mc-kn span .px { width:18px; height:18px; }
+#dv-mapc .mc-kn span.on { color:#ffd98a; }
+@media (max-height:800px) { .sy-c { padding:2px 8px 2px 3px; gap:4px; font-size:11px; } .sy-hx { width:20px; height:22px; } .sy-hx b { font-size:11px; } #dv-mapc .mc-kn span { height:18px; } #dv-mapc .mc-kn span .px { width:15px; height:15px; } }

@@ -26,8 +26,8 @@ function drawEnt(e, r, t) {
   else if (m.ghost) ghost(x, y, m, t, flash);
   else person(x, y, e._yaw, m, { flash, step, arm, up, lean, scale, armL: e.kind !== 'mon' && m.o === 'shield' ? 1.2 : .5 });
   // 체력 막대 (적, 또는 다친 사람만)
-  if (e.max && (e.kind === 'mon' ? e.hp < e.max || st : e.hp < e.max)) {
-    const tp = project(x, y, (m.blob || m.mush ? 1.5 : m.quad || m.spider ? 1.9 : 2.75) * (m.b || 1) * scale), w = 16, f = clamp(e.hp / e.max, 0, 1), L = tp.sx - w / 2 | 0, Y = tp.sy | 0;
+  if (e.max && (e.kind === 'mon' ? hpShown(e) < e.max || st : hpShown(e) < e.max)) {
+    const tp = project(x, y, (m.blob || m.mush ? 1.5 : m.quad || m.spider ? 1.9 : 2.75) * (m.b || 1) * scale), w = 16, f = clamp(hpShown(e) / e.max, 0, 1), L = tp.sx - w / 2 | 0, Y = tp.sy | 0;
     for (let i = -1; i <= w; i++) for (let j = -1; j <= 1; j++) { const k = (Y + j) * W + L + i; if (k >= 0 && k < pix.length) pix[k] = rgb(...C.ink); }
     for (let i = 0; i < Math.round(f * w); i++) { const k = Y * W + L + i; if (k >= 0 && k < pix.length) pix[k] = rgb(...(e.kind === 'mon' ? C.red : f > .4 ? [110, 196, 110] : C.orange)); }
   }
@@ -36,7 +36,7 @@ function drawEnt(e, r, t) {
 const MIN_D = .9; // 전투는 칸마다 한 명이라 거의 밀리지 않는다
 const DISP_V = 8, SNAP_D = 26, PUSH_V = .8; // SNAP_D: 이보다 멀면 바로 옮긴다 — 전투의 가장 긴 이동(이동력 60피트 질주 = 24칸)보다 커야 질주가 순간이동으로 보이지 않는다 (흐르는 턴제는 한 차례 길을 진짜 위치에 한 번에 옮긴다)
 function settle(r, dt) {
-  const m = r.map, es = r.party.concat(r.mons).filter(e => !e.dead && !e.dying), open = (x, y) => isFloor(m, Math.round(x), Math.round(y));
+  const m = r.map, n0 = now(), es = r.party.concat(r.mons).filter(e => (!e.dead && !e.dying) || e._hitDue > n0) /* 걷다가 맞아 쓰러진 사람: 그 타가 닿을 때까지는 진짜 자리로 마저 걷는다 */, open = (x, y) => isFloor(m, Math.round(x), Math.round(y));
   const X = G.Turn.speed(G.S.w.fantasy) || 1; // 배속
   // 보이는 위치: 속도 상한을 두고 진짜 위치를 쫓는다. 벽이 가로막으면 길을 따라 돌아가고, 길이 없거나 너무 멀면 바로 옮긴다
   const GR = G.Grid, clear = (x0, y0, x1, y1) => GR.walkable(m, x0, y0, x1, y1), via = { x: 0, y: 0 };
@@ -74,8 +74,9 @@ const LUNGE_MS = QPX.on ? 430 : 300, LUNGE_0 = .22;
 // 쓰러지는 적 (2026-11-27 사용자: 「죽였을때 적이 너무 빨리 사라져」): 엔진은 죽은 적을 목록에서 바로 지운다 → 화면이 붙잡아 무기가 닿을 때까지 서 있다가 · 움찔 · 넘어지고 · 누웠다가 · 점점이 사라진다.
 //   마지막 적이면 전투 끝(G.Turn.hold → turn.js finish)도 넘어질 때까지 기다린다
 const DIE_FLINCH = 170, DIE_FALL = 280, DIE_LIE = 950, DIE_FADE = 450, DYING = [];
-{ const F = G.Fantasy, rm = F.removeMon; F.removeMon = function (rt, m) { if (!G.quiet && m && m.hp <= 0 && m.spotted && rt === G.Fantasy.rt(G.S.w.fantasy)) { m._dieT = Math.max(now(), m._hitDue || 0); DYING.push({ e: m, map: rt.map }); } return rm.apply(this, arguments); };
-  G.Turn.hold = () => DYING.some(d => now() - d.e._dieT < DIE_FLINCH + DIE_FALL + 150) || (typeof HITDUE !== 'undefined' && HITDUE.some(h => h.t > now())); }
+{ const F = G.Fantasy, rm = F.removeMon; F.removeMon = function (rt, m) { if (!G.quiet && m && m.hp <= 0 && m.spotted && rt === G.Fantasy.rt(G.S.w.fantasy)) { m._dieT = now() + 6e4; m._diePend = true; DYING.push({ e: m, map: rt.map }); SEQ.arm(); } /* 쓰러지기 시작하는 때는 이 타가 닿는 시각 — 엔진 틱이 끝난 뒤 정해진다 (boot.js SEQ.flush). 그때까지 서 있다 */ return rm.apply(this, arguments); };
+  G.Turn.hold = () => DYING.some(d => now() - d.e._dieT < DIE_FLINCH + DIE_FALL + 150) || SEQ.busy(); }
+const hpShown = e => Math.min(e.max, e.hp + (e._hpLag || 0)); // 체력 막대: 아직 닿지 않은 타격의 피해는 닿을 때 깎인다 (boot.js J.hit · hitNow)
 function prepDying(r, t, dt) { const n = now(); for (let i = DYING.length - 1; i >= 0; i--) if (DYING[i].map !== r.map || n - DYING[i].e._dieT > DIE_LIE + DIE_FADE) DYING.splice(i, 1); return DYING.map(d => prep(d.e, r, t, dt)).filter(Boolean); }
 // 근접 공격의 세 토막 (ms): 모으기 · 휘두름 · 마무리. 배속만큼 짧아지되 바닥을 둔다 — 빠른 배속에서도 누가 누구를 치는지 보이게 (2026-11-27 — 예전에는 ×4 이상에서 동작 전체가 0.11초라 적이 치는 게 안 보였다)
 //   피해 숫자 · 맞는 효과 · 쓰러짐은 무기가 닿는 때(모으기 + 휘두름)로 미룬다 (boot.js J.hit · fxlayer.js drawFx)
@@ -198,8 +199,8 @@ function drawRec(R0, t) {
       blitRot(W0, hx, hy, face * ang, .62 * sc, d + (e._flipS ? -.02 : .08), { flip: e._flipS });
     }
   }
-  if (e.max && (e.kind === 'mon' ? e.boss || e.hp < e.max || st : e.hp < e.max)) {
-    const w = e.boss ? 40 : 14, th = e.boss ? 2 : 0, f2 = clamp(e.hp / e.max, 0, 1), L = sx - w / 2 | 0, Y = (sy - (sp.hh ?? sp.foot) * sc * (R0.pose ? 1.12 : 1) - 5) | 0, ink = rgb(...C.ink); // 보스는 굵고 긴 막대
+  if (e.max && (e.kind === 'mon' ? e.boss || hpShown(e) < e.max || st : hpShown(e) < e.max)) {
+    const w = e.boss ? 40 : 14, th = e.boss ? 2 : 0, f2 = clamp(hpShown(e) / e.max, 0, 1), L = sx - w / 2 | 0, Y = (sy - (sp.hh ?? sp.foot) * sc * (R0.pose ? 1.12 : 1) - 5) | 0, ink = rgb(...C.ink); // 보스는 굵고 긴 막대
     for (let i = -1; i <= w; i++) for (let j = -1; j <= 1 + th; j++) { const k = (Y + j) * W + L + i; if (k >= 0 && k < pix.length && L + i >= 0 && L + i < W) pix[k] = ink; } // 화면 밖 x가 다음 줄로 넘어가 엉뚱한 곳에 찍히지 않게
     const c = rgb(...(e.kind === 'mon' ? C.red : f2 > .4 ? [110, 196, 110] : C.orange));
     for (let j = 0; j <= th; j++) for (let i = 0; i < Math.round(f2 * w); i++) { const k = (Y + j) * W + L + i; if (k >= 0 && k < pix.length && L + i >= 0 && L + i < W) pix[k] = c; }

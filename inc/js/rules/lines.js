@@ -16,8 +16,11 @@
   const say = (x, c, s, col = '#ffe08a') => G.fx(x.rt, { k: 'text', x: c.x, y: c.y - 1.2, s, col, t: 1, sz: 0.9, pop: true });
   const ring = (x, p, r, col) => G.fx(x.rt, { k: 'ring', x: p.x, y: p.y, r, t: 0.45, col });
   // 기본 공격 ×k 한 번: 명중을 굴려 맞으면 (무기 주사위 × 공격 횟수) × k. 치명타는 주사위 두 배
+  // 휘두름 알리기 (G.J.lunge — 화면이 타마다 나눠 보인다): 스킬 하나에 한 번(첫 타격 때 그 대상 쪽으로), 「N번 치기」는 번마다 again()으로 새 휘두름
+  let swung = false; const again = () => { swung = false; };
   function hitK(x, c, o, k, opt = {}) {
     if (!live(o)) return { hit: false };
+    if (!swung) { swung = true; G.J.lunge('fantasy', c, o); }
     const r = DN.attack(c, o); if (!r.hit && !opt.sure) { DN.miss(x.rt, o); return r; }
     const w = DN.weapon(c), n = opt.once ? 1 : DN.attacks(c), s = [w.n * n, w.d, (w.b + DN.bsum(c, 'dmgB')) * n];
     F().hurt(x.f, x.rt, o, H().dmg(x, c, s, r.crit) * k * (opt.mul || 1), r.crit ? 'crit' : 'hit', c);
@@ -39,13 +42,13 @@
   const P = (id, n, d, t) => L.push({ id, n, d, t, p: true });
   // 파이터
   A('ln_carve', '가르기', 4, '2칸 일직선 · 피해 ×1.8', 'w_spear', { when: (c, x) => inReach(x, c).length > 0, ai: (c, x) => { const o = inReach(x, c)[0]; return o ? V(line(x, c, o, 2).length, 1.8) : -1; }, run(c, x) { const o = inReach(x, c)[0]; for (const q of line(x, c, o, 2)) hitK(x, c, q, 1.8); } });
-  A('ln_gale', '칼바람', 8, '2칸 범위 · 피해 ×2.0 · 처치하면 한 번 더 (최대 3)', 'w_spear', { when: (c, x) => around(x, c, 2).length > 0, ai: (c, x) => V(around(x, c, 2).length, 2), run(c, x) { ring(x, c, 2, '#ffe08a'); for (let i = 0; i < 3; i++) { const L0 = around(x, c, 2); let kill = false; for (const q of L0) { hitK(x, c, q, 2); if (!live(q)) kill = true; } if (!kill || !around(x, c, 2).length) break; say(x, c, '한 번 더!'); } } });
+  A('ln_gale', '칼바람', 8, '2칸 범위 · 피해 ×2.0 · 처치하면 한 번 더 (최대 3)', 'w_spear', { when: (c, x) => around(x, c, 2).length > 0, ai: (c, x) => V(around(x, c, 2).length, 2), run(c, x) { ring(x, c, 2, '#ffe08a'); for (let i = 0; i < 3; i++) { again(); const L0 = around(x, c, 2); let kill = false; for (const q of L0) { hitK(x, c, q, 2); if (!live(q)) kill = true; } if (!kill || !around(x, c, 2).length) break; say(x, c, '한 번 더!'); } } });
   A('ln_bash', '방패 강타', 3, '피해 ×0.8 · 넘어뜨림', 'd_shield', { when: (c, x) => inReach(x, c, 1.8).length > 0, ai: (c, x) => V(inReach(x, c, 1.8).length ? 1 : 0, 0.8, 0.5), run(c, x) { const o = inReach(x, c, 1.8)[0], r = hitK(x, c, o, 0.8); if (r.hit) cond(x, c, o, 'str', 'prone', 1); } });
   P('ln_parry', '받아넘기기', '라운드의 첫 근접 피해 −30%', 'd_shield');
   P('ln_cover', '가로막기', '곁의 동료가 받을 근접 피해를 대신 받음 (라운드 1회)', 'd_shield');
   A('ln_bulwark', '철벽', 10, '3턴 · 3칸 안 동료 방어 +3 · 곁의 적은 나만 공격', 'd_shield', { when: (c, x) => around(x, c, 3).length > 0, ai: (c, x) => (around(x, c, 1.8).length ? 1.6 : 0.8) * Math.min(1, G.SkillAI.threat(c, x)) * 1.5, run(c, x) { ring(x, c, 3, '#9fd8ff'); for (const p of x.rt.party.filter(p => !p.dead && dist(p, c) <= 3)) buff(p, 'bulwark', 3, { ac: 3 }); buff(c, 'taunt', 3, { taunt: 1.8 }); } });
   P('ln_flank', '협공', '동료가 붙은 적을 치면 추가 피해 2~12 (차례당 1회)', 'w_spear');
-  A('ln_dance', '칼춤', 8, '1칸 범위 · 피해 ×0.7 다섯 번', 'w_spear', { when: (c, x) => around(x, c, 1.8).length > 0, ai: (c, x) => V(Math.min(5, around(x, c, 1.8).length * 2), 0.7), run(c, x) { for (let i = 0; i < 5; i++) { const L0 = around(x, c, 1.8); if (!L0.length) break; hitK(x, c, L0[i % L0.length], 0.7); } } });
+  A('ln_dance', '칼춤', 8, '1칸 범위 · 피해 ×0.7 다섯 번', 'w_spear', { when: (c, x) => around(x, c, 1.8).length > 0, ai: (c, x) => V(Math.min(5, around(x, c, 1.8).length * 2), 0.7), run(c, x) { for (let i = 0; i < 5; i++) { const L0 = around(x, c, 1.8); if (!L0.length) break; again(); hitK(x, c, L0[i % L0.length], 0.7); } } });
   A('ln_aim', '조준 사격', 3, '8칸 · 피해 ×1.8', 'w_bow', { when: (c, x) => inReach(x, c, 8).length > 0, ai: (c, x) => V(inReach(x, c, 8).length ? 1 : 0, 1.8), run(c, x) { const o = G.Tactics.pick(x.rt, inReach(x, c, 8), c) || inReach(x, c, 8)[0]; G.fx(x.rt, { k: 'proj', x: c.x, y: c.y, x2: o.x, y2: o.y, key: 'fx_arrow', t: 0.2 }); hitK(x, c, o, 1.8); } });
   A('ln_pierce', '관통 볼트', 4, '일직선 범위 · 피해 ×1.3', 'w_bow', { when: (c, x) => inReach(x, c, 8).length > 0, ai: (c, x) => { const o = inReach(x, c, 8)[0]; return o ? V(line(x, c, o, 8).length, 1.3) : -1; }, run(c, x) { const o = inReach(x, c, 8)[0]; G.fx(x.rt, { k: 'beam', x: c.x, y: c.y, x2: o.x, y2: o.y, col: '#e8d8a8', w: 2, t: 0.25 }); for (const q of line(x, c, o, 8)) hitK(x, c, q, 1.3); } });
   A('ln_volley', '일제 사격', 8, '사거리 안 4명 · 피해 ×1.5', 'w_bow', { when: (c, x) => inReach(x, c, 8).length > 0, ai: (c, x) => V(Math.min(4, inReach(x, c, 8).length), 1.5), run(c, x) { for (const q of inReach(x, c, 8).slice(0, 4)) hitK(x, c, q, 1.5); } });
@@ -66,11 +69,11 @@
   P('ln_riposte', '받아치기', '근접 공격이 빗나가면 ×0.7 반격 (라운드 1회)', 'w_knife');
   A('ln_disarm', '무장 해제', 4, '피해 ×1.0 · 2턴 적의 피해 −30%', 'w_knife', { when: (c, x) => inReach(x, c, 1.8).length > 0, ai: (c, x) => V(inReach(x, c, 1.8).length ? 1 : 0, 1, 0.5 * Math.min(1, G.SkillAI.threat(c, x))), run(c, x) { const o = inReach(x, c, 1.8)[0], r = hitK(x, c, o, 1); if (r.hit && live(o)) buff(o, 'disarm', 2, { outK: 0.7 }); } });
   A('ln_duel', '결투 선언', 10, '4턴 · 한 적과 서로 피해 +50%', 'w_knife', { when: (c, x) => inReach(x, c, 1.8).some(o => o.boss || o.hp > c.max), ai: () => 1.6, run(c, x) { const o = inReach(x, c, 1.8).sort((a, b) => b.hp - a.hp)[0]; buff(c, 'duel', 4, { duelT: o }); buff(o, 'duel', 4, { duelT: c }); say(x, c, '결투!', '#ff8a6a'); } });
-  A('ln_knives', '단검 투척', 2, '6칸 · 피해 ×0.8 두 번', 'w_knife', { when: (c, x) => inReach(x, c, 6).length > 0, ai: (c, x) => V(inReach(x, c, 6).length ? 2 : 0, 0.8), run(c, x) { const o = inReach(x, c, 6)[0]; for (let i = 0; i < 2; i++) hitK(x, c, o, 0.8, { once: true }); } });
+  A('ln_knives', '단검 투척', 2, '6칸 · 피해 ×0.8 두 번', 'w_knife', { when: (c, x) => inReach(x, c, 6).length > 0, ai: (c, x) => V(inReach(x, c, 6).length ? 2 : 0, 0.8), run(c, x) { const o = inReach(x, c, 6)[0]; for (let i = 0; i < 2; i++) { again(); hitK(x, c, o, 0.8, { once: true }); } } });
   A('ln_smoke', '연막', 6, '2칸 범위 · 2턴 · 안의 동료를 노리는 원거리 명중 −5', 'c_invis', { when: (c, x) => x.seen.some(o => live(o) && G.Foe.ranged?.(o)), ai: () => 1.2, run(c, x) { ring(x, c, 2, '#b8b8b8'); for (const p of x.rt.party.filter(p => !p.dead && dist(p, c) <= 2)) buff(p, 'smoke', 2, { hitDis: 1 }); } });
   A('ln_bladestorm', '칼날 폭풍', 8, '사거리 안 모두 · 피해 ×1.2', 'w_knife', { when: (c, x) => inReach(x, c, 6).length > 0, ai: (c, x) => V(inReach(x, c, 6).length, 1.2), run(c, x) { for (const q of inReach(x, c, 6)) hitK(x, c, q, 1.2, { once: true, mul: DN.attacks(c) }); } });
   // 몽크
-  A('ln_tempest', '폭풍 연타', 5, '피해 ×0.6 다섯 번', 'b_monk', { when: (c, x) => inReach(x, c, 1.8).length > 0, ai: (c, x) => V(inReach(x, c, 1.8).length ? 5 : 0, 0.6), run(c, x) { for (let i = 0; i < 5; i++) { const o = inReach(x, c, 1.8)[0]; if (!o) break; hitK(x, c, o, 0.6); } } });
+  A('ln_tempest', '폭풍 연타', 5, '피해 ×0.6 다섯 번', 'b_monk', { when: (c, x) => inReach(x, c, 1.8).length > 0, ai: (c, x) => V(inReach(x, c, 1.8).length ? 5 : 0, 0.6), run(c, x) { for (let i = 0; i < 5; i++) { const o = inReach(x, c, 1.8)[0]; if (!o) break; again(); hitK(x, c, o, 0.6); } } });
   A('ln_nerve', '급소 찌르기', 4, '피해 ×1.0 · 2턴 적의 피해 −30%', 'b_monk', { when: (c, x) => inReach(x, c, 1.8).length > 0, ai: (c, x) => V(inReach(x, c, 1.8).length ? 1 : 0, 1, 0.5 * Math.min(1, G.SkillAI.threat(c, x))), run(c, x) { const o = inReach(x, c, 1.8)[0], r = hitK(x, c, o, 1); if (r.hit && live(o)) buff(o, 'nerve', 2, { outK: 0.7 }); } });
   P('ln_pressure', '점혈', '기절 · 넘어진 적에게 피해 +50%', 'b_monk');
   A('ln_quakefield', '진동장', 10, '3칸 범위 · 기절 1턴', 'b_monk', { when: (c, x) => around(x, c, 3).length > 1, ai: (c, x) => around(x, c, 3).length * 0.8, run(c, x) { ring(x, c, 3, '#ffe08a'); for (const q of around(x, c, 3)) cond(x, c, q, 'con', 'stunned', 1); } });
@@ -78,9 +81,9 @@
   // 레인저
   A('ln_snipe', '저격', 3, '사거리 +3 · 피해 ×2.0', 'w_bow', { when: (c, x) => inReach(x, c, reach(c) + 3).length > 0, ai: (c, x) => V(inReach(x, c, reach(c) + 3).length ? 1 : 0, 2), run(c, x) { const L0 = inReach(x, c, reach(c) + 3), o = L0.sort((a, b) => b.hp - a.hp)[0]; G.fx(x.rt, { k: 'proj', x: c.x, y: c.y, x2: o.x, y2: o.y, key: 'fx_arrow', t: 0.2 }); hitK(x, c, o, 2); } });
   A('ln_execute', '일격필살', 10, '피해 ×4.0 · 체력 30% 아래면 처치 (우두머리 제외)', 'w_bow', { when: (c, x) => inReach(x, c, reach(c) + 3).length > 0, ai: (c, x) => V(1, 4, inReach(x, c, reach(c) + 3).some(o => !o.boss && o.hp < o.max * 0.3) ? 2 : 0), run(c, x) { const L0 = inReach(x, c, reach(c) + 3), o = L0.find(o => !o.boss && o.hp < o.max * 0.3) || L0.sort((a, b) => b.hp - a.hp)[0], r = hitK(x, c, o, 4); if (r.hit && live(o) && !o.boss && o.hp < o.max * 0.3) { F().hurt(x.f, x.rt, o, o.hp + 1, 'crit', c); say(x, o, '필살!', '#ff5a3a'); } } });
-  A('ln_rapid', '속사', 2, '피해 ×0.6 세 번', 'w_bow', { when: (c, x) => inReach(x, c).length > 0, ai: (c, x) => V(inReach(x, c).length ? 3 : 0, 0.6), run(c, x) { for (let i = 0; i < 3; i++) { const o = inReach(x, c)[0]; if (!o) break; hitK(x, c, o, 0.6); } } });
+  A('ln_rapid', '속사', 2, '피해 ×0.6 세 번', 'w_bow', { when: (c, x) => inReach(x, c).length > 0, ai: (c, x) => V(inReach(x, c).length ? 3 : 0, 0.6), run(c, x) { for (let i = 0; i < 3; i++) { const o = inReach(x, c)[0]; if (!o) break; again(); hitK(x, c, o, 0.6); } } });
   A('ln_rain', '화살비', 5, '대상 주위 2칸 범위 · 피해 ×1.0', 'w_bow', { when: (c, x) => inReach(x, c).length > 0, ai: (c, x) => { const o = G.SkillAI.best({ seen: inReach(x, c) }, 2); return V(o.length, 1); }, run(c, x) { const L0 = G.SkillAI.best({ seen: inReach(x, c) }, 2), o = L0[0] || inReach(x, c)[0]; ring(x, o, 2, '#e8d8a8'); for (const q of around(x, o, 2)) hitK(x, c, q, 1); } });
-  A('ln_arrowstorm', '화살 폭풍', 8, '사거리 안 모두 · 피해 ×0.8 두 번', 'w_bow', { when: (c, x) => inReach(x, c).length > 0, ai: (c, x) => V(inReach(x, c).length * 2, 0.8), run(c, x) { for (let i = 0; i < 2; i++) for (const q of inReach(x, c)) hitK(x, c, q, 0.8); } });
+  A('ln_arrowstorm', '화살 폭풍', 8, '사거리 안 모두 · 피해 ×0.8 두 번', 'w_bow', { when: (c, x) => inReach(x, c).length > 0, ai: (c, x) => V(inReach(x, c).length * 2, 0.8), run(c, x) { for (let i = 0; i < 2; i++) { again(); for (const q of inReach(x, c)) hitK(x, c, q, 0.8); } } });
   A('ln_trap', '덫 놓기', 4, '가장 가까운 적 · 피해 2~12 · 속박 1턴', 'q_herb', { when: (c, x) => x.seen.some(live), ai: () => 1.3, run(c, x) { const o = x.seen.filter(live).sort((a, b) => dist(a, c) - dist(b, c))[0]; F().hurt(x.f, x.rt, o, DN.dice(2, 6) * H().G0(x, c), 'hit', c); cond(x, c, o, 'str', 'restrained', 1); say(x, o, '덫!', '#c89a5a'); } });
   A('ln_ground', '사냥터', 10, '4턴 · 4칸 범위의 적 느려짐 · 내 명중 +5', 'q_herb', { when: (c, x) => around(x, c, 4).length > 1, ai: (c, x) => around(x, c, 4).length * 0.6, run(c, x) { ring(x, c, 4, '#9fe79f'); buff(c, 'ground', 4, { hit: 5 }); for (const q of around(x, c, 4)) buff(q, 'ground', 4, { moveK: -0.5 }); } });
   P('ln_beast', '야수 동료', '전투가 시작되면 늑대 하나가 함께 싸움', 'm_wolf');
@@ -94,7 +97,7 @@
   function wolf(f, rt, c, rounds) { const B = G.SRD_MON?.wolf; if (!B || !G.Sum) return null; const k = Math.max(1, (c.merc?.lv || 1) / 3); return G.Sum.spawn(f, rt, { ...B, hp: Math.round(B.hp * k) }, { by: c, rounds, n: '늑대', src: 'ln_beast' }); }
 
   // 등록: 이름 · 설명 · 아이콘 (G.D.MSKILLS) + 몸 (G.Skill.SK). 계열 스킬은 칸 차례가 정하니 직업 레벨은 1
-  for (const s of L) { D.MSKILLS[s.id] = { n: s.n, t: s.t, d: s.d, lv: 1, ...(s.p ? { passive: true } : {}), line: true }; if (!s.p) SK[s.id] = { ...s.body, cd: s.cd }; }
+  for (const s of L) { D.MSKILLS[s.id] = { n: s.n, t: s.t, d: s.d, lv: 1, ...(s.p ? { passive: true } : {}), line: true }; if (!s.p) { const run0 = s.body.run; SK[s.id] = { ...s.body, cd: s.cd, run(c, x) { swung = false; return run0.call(this, c, x); } }; } }
 
   // 이펙트: 비슷한 기술의 것을 빌려 쓴다 (이펙트 표 js/rules/skill_fx.js는 건드리지 않는다)
   { const T = G.SkillFx?.TABLE, LIKE = { w_bow: 'sr_ensnare', m_wolf: 'sr_cleave', b_monk: 'sr_stun', q_herb: 'sr_entangle', b_rage: 'sr_intim', c_invis: 'sr_cunning', u_god: 'sr_smite', d_shield: 'sr_topple', a_escape: 'sr_cleave' }; if (T) for (const s of L) if (!s.p && !T[s.id]) T[s.id] = T[LIKE[s.t] || 'sr_cleave'] || T.sr_cleave; }

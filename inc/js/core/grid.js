@@ -352,6 +352,6 @@ G.fx = function (rt, o) {
 };
 G.fxTick = function (rt, dt) {
   if (!rt.fx || !rt.fx.length) return;
-  for (const f of rt.fx) f.t -= dt;
+  for (const f of rt.fx) if (!f._wait && !f._hold) f.t -= dt; // _wait: 화면이 보일 때를 미뤄 둔 것 · _hold: 화면이 제 시계로 날리는 탄 (js/app/boot.js SEQ)
   rt.fx = rt.fx.filter(f => f.t > 0 || (!f._seen && f.t > -1.5)); // 화면이 아직 못 본 것은 조금 더 남긴다: 빠른 배속은 한 프레임에 엔진을 여러 번 돌려, 0.2초짜리 기술 이펙트 · 글자가 그려지기 전에 사라졌다 (2026-11-23 — ×4에서 기술 이펙트 80%)
 };

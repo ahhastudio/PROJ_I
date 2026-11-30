@@ -24,18 +24,83 @@ const JU = { tr: 0, kx: 0, ky: 0, stop: 0, stopCd: 0, off: q.has('noshake') || m
 };
 G.quiet = false; G.DICE_ALL = q.get('dice') === 'all'; G.ISO = true; G.CHECK_DC = +q.get('dc') || 0; // ?dc=10 : 판정을 어렵게 (실패 장면 보기)
 const J = G.J, now = () => performance.now();
-// 근접 타격은 무기가 닿는 때에 보인다: 같은 차례에 휘두름(J.lunge)이 시작됐으면 (모으기 + 휘두름)만큼 미룬다. 몬스터는 hit 다음에 lunge를 부르므로 한 박자 뒤(마이크로태스크)에 본다
-const HITDUE = []; // 미룬 타격 [{ x, y, t }] — 피해 숫자도 그때 띄운다 (fxlayer.js drawFx)
-J.hit = (id, e, ...rest) => { const from = rest[1]; e._hitDue = now() + 1;
-  queueMicrotask(() => { const lu = from && from._lu && now() - from._lu < 25 && Math.hypot(from.x - e.x, from.y - e.y) < 2 && !isRanged(from);
-    if (!lu) { e._hitDue = 0; return hitNow(id, e, ...rest); }
-    const [A, B2] = lungeT(), d = Math.max(0, A + B2 - (now() - from._lu)), t = now() + d; e._hitDue = t;
-    while (HITDUE.length && now() - HITDUE[0].t > 1000) HITDUE.shift(); HITDUE.push({ x: e.x, y: e.y, t });
-    setTimeout(() => hitNow(id, e, ...rest), d); }); };
-const hitNow = (id, e, power = 0, from, dmg = 0, dtype = null) => { e._hit = now(); e._hitP = power;
+// ── 타격 순서 (SEQ, 2026-11-29): 엔진은 한 행동의 판정(여러 번 치기 · 쏘기 · 주문)을 한 틱에 끝낸다 → 화면은 그 결과를 「타」 하나씩 차례로 보여 준다.
+//   타 = 휘두름 · 발사 하나 (J.lunge마다 — 엔진이 공격마다 한 번 부른다) 또는 기술 하나 (G.SkillFx.cast). 타마다 시작 시각(start)과 닿는 시각(hit)이 있다:
+//     근접 = 모으기 + 휘두름 뒤 · 원거리 = 탄이 날아간 뒤 · 기술 = 날아가는 이펙트가 닿을 때. 앞 타가 끝나야 다음 타가 시작한다 (SEQ.free). 그림이 아직 걸어오는 중이면 닿은 뒤에 (전설 행동의 「이동 후 공격」).
+//   그 타에서 나온 것은 모두 닿는 시각에 보인다: 피해 숫자 · 빗나감 · 맞는 효과(J.hit) · 체력 막대(_hpLag) · 쓰러짐(_dieT — actors.js). 쏘는 그림(탄 · 광선 · 기술 이펙트)은 시작 시각에.
+//   엔진의 효과(rt.fx)에는 보일 시각만 적어 두고(_wait · _at) 그리는 쪽(fxlayer.js drawFx)이 그때 꺼낸다. 시각은 한 프레임의 엔진 틱이 다 끝난 뒤(마이크로태스크 flush) 정한다 — 탄의 그림이 타보다 먼저 올 수도 있어서.
+//   엔진은 화면이 다 보여 줄 때까지 다음 차례 · 전투 끝을 기다린다 (G.Turn.busy · G.Turn.hold).
+const SEQ = { open: [], fxs: [], hits: [], orphans: [], free: 0, end: 0, armed: false, R: () => G.Fantasy.rt(G.S.w.fantasy),
+  X: () => G.Turn.speed(G.S.w.fantasy) || 1,
+  flyT: () => clamp(280 / SEQ.X(), 130, 280), // 탄이 날아가는 시간 (ms) — 배속만큼 짧아지되 바닥을 둔다 (휘두름과 같은 박자)
+  arm() { if (!SEQ.armed) { SEQ.armed = true; queueMicrotask(SEQ.flush); } },
+  busy: () => now() < SEQ.end,
+  // 그 몸의 그림이 진짜 자리에 닿을 때까지 (ms): 엔진이 자리를 옮기고 같은 틱에 치는 행동은 그림이 도착한 뒤에 시작한다
+  arrive(e) { if (e._dx == null) return 0; const d = Math.hypot(e._dx - e.x, e._dy - e.y); return d < .15 || d > SNAP_D ? 0 : d / (DISP_V * SEQ.X()) * 1000; },
+  near: (x, y, bx, by) => Math.abs(x - bx) < .5 && y - by > -1.7 && y - by < .5, // 효과의 자리가 그 몸의 칸인가 (글자는 머리 위로 0.6~1.3칸 올려 찍는다)
+  // 타 하나를 연다: far = 닿는 데 휘두름이 필요 없는 공격 (원거리 · 멀리 달아나는 상대를 치는 기회 공격)
+  beat(a, tg, far) {
+    const [A, B, Cc] = lungeT(), start = Math.max(now() + SEQ.arrive(a), SEQ.free), R = SEQ.R();
+    const b = { a, tg, ax: a.x, ay: a.y, tx: tg.x, ty: tg.y, far, start, hit: far ? start : start + A + B, tail: far ? 90 : Cc * .5, launch: null, fx0: R.fx ? R.fx.length : 0 };
+    SEQ.free = start + (far ? clamp(200 / SEQ.X(), 100, 200) : A + B + Cc * .35); // 다음 타: 근접은 닿고 조금 뒤 (마무리 동작을 끊고 이어 친다) · 원거리는 잇달아
+    SEQ.end = Math.max(SEQ.end, b.hit + b.tail);
+    if (far) { const i = SEQ.orphans.findIndex(o => Math.hypot(o.x - a.x, o.y - a.y) < .5); if (i >= 0) SEQ.tag(SEQ.orphans.splice(i, 1)[0], b, 0); } // 타보다 먼저 온 쏘는 그림 (몬스터: G.Foe.shot이 공격들 앞에 한 번)
+    SEQ.open.push(b); SEQ.arm(); return b;
+  },
+  tag(o, b, role) { if (!o._beat) SEQ.fxs.push(o); o._beat = b; o._role = role; o._wait = 1; if (!role && !b.launch && !b.cast) b.launch = o; }, // role 0 = 시작할 때 (쏘는 그림) · 1 = 닿을 때 (결과)
+  // 엔진이 효과를 하나 남겼다: 지금 열려 있는 타가 있으면 그 타에 붙인다 — 그 칸을 치는 타 → 그 칸에서 치는 타 → 가장 늦게 열린 타 순으로 (반격이 끼어도 제 타에)
+  onFx(o) {
+    const L = SEQ.open, launch = o.k === 'proj' || o.k === 'beam' || o.k === 'chain' || o.k === 'bolt' || o.k === 'cast';
+    if (launch) { for (let i = L.length - 1; i >= 0; i--) { const b = L[i]; if (b.far && !b.launch && !b.cast && Math.hypot(o.x - b.ax, o.y - b.ay) < .5) return SEQ.tag(o, b, 0); } if (o.x != null) SEQ.orphans.push(o); return; }
+    if (!L.length || o.x == null) return;
+    let b = null; for (let i = L.length - 1; i >= 0 && !b; i--) if (SEQ.near(o.x, o.y, L[i].tx, L[i].ty)) b = L[i];
+    for (let i = L.length - 1; i >= 0 && !b; i--) if (SEQ.near(o.x, o.y, L[i].ax, L[i].ay)) b = L[i];
+    SEQ.tag(o, b || L[L.length - 1], 1);
+  },
+  // 기술 이펙트가 닿기까지 (ms): 날아가는 것은 나는 시간 · 스스로 날아가는 탄(마법 화살)은 그 그림의 박자 · 자리에서 터지는 것은 짧게
+  castT(c) {
+    if (c.mode === 'me') return 0; const m = G.PFX?.mods[c.id]?.meta, near = clamp(150 / SEQ.X(), 80, 150);
+    if (c.mode === 'to' || c.mode === 'all' || !m) return near;
+    if (m.options?.reach != null) return (c._fly = clamp(450 / SEQ.X(), 220, 450)); // 스스로 날아가는 탄: 그림을 이 시간에 닿게 빨리 돌린다 (pfx.js playCast — 원래 박자로는 1.1초)
+    return c.mode === 'fly' ? (c._fly = SEQ.flyT()) : near;
+  },
+  // 기술 하나 (G.SkillFx.cast가 남긴 cast 효과 c): 그 기술이 남긴 효과(n0부터) · 타격을 이 타에 묶는다. 기술 안에서 무기로 쳤으면(연타 · 가르기) 그 첫 휘두름과 같은 박자
+  cast(R, a, c, n0) {
+    let rider = null; if (G.Skill.SK[c.sk]?.rider) for (let i = SEQ.open.length - 1; i >= 0 && !rider; i--) if (SEQ.open[i].a === a && !SEQ.open[i].cast) rider = SEQ.open[i]; // 맞히면 붙는 기술(강타): 그 타가 닿는 순간에 함께
+    const inner = rider || SEQ.open.find(b => b.a === a && b.fx0 >= n0), start = rider ? rider.hit : inner ? inner.start : Math.max(now() + SEQ.arrive(a), SEQ.free);
+    const b = { a, tg: null, ax: a.x, ay: a.y, tx: 1e9, ty: 1e9, cast: true, far: true, start, hit: inner ? inner.hit : start + SEQ.castT(c), tail: 90, launch: c, fx0: n0 };
+    if (!inner) SEQ.free = start + clamp(200 / SEQ.X(), 100, 200); SEQ.end = Math.max(SEQ.end, b.hit + b.tail);
+    { const i = SEQ.orphans.indexOf(c); if (i >= 0) SEQ.orphans.splice(i, 1); } for (const q of SEQ.open) if (q.launch === c) q.launch = null; /* 기술 이펙트는 쏘는 그림이 아니다 (onFx가 그 기술 안의 원거리 타에 붙였을 수 있다) */ SEQ.tag(c, b, 0);
+    for (const o of R.fx.slice(n0)) if (o !== c && !o._own && (o.x != null || o.pts) && !(o._beat && o._beat.fx0 >= n0 && !o._beat.cast)) SEQ.tag(o, b, 1); // 기술 안의 휘두름에 이미 붙은 것은 그대로
+    for (const h of SEQ.hits) if (h.fx0 >= n0 && !(h.b && h.b.fx0 >= n0)) h.b = b;
+    SEQ.open.push(b); SEQ.arm();
+  },
+  // 이번 프레임의 엔진 틱이 다 끝났다: 타마다 닿는 시각을 굳히고, 붙은 효과 · 타격 · 쓰러짐에 시각을 적는다
+  flush() {
+    SEQ.armed = false; const n = now(), R = SEQ.R();
+    for (const b of SEQ.open) { if (!b.far || b.cast) continue;
+      if (!b.launch && R.fx) { const p = SEQ.open.find(q => q !== b && q.a === b.a && q.launch && !q.cast); if (p && p.launch.k !== 'cast') { const o = {}; for (const k in p.launch) if (k[0] !== '_') o[k] = p.launch[k]; o.t = o.max; R.fx.push(o); SEQ.tag(o, b, 0); } } // 여러 번 쏘는 몬스터: 탄도 타마다
+      const o = b.launch; b.fly = !o ? 0 : o.k === 'proj' ? SEQ.flyT() : o.k === 'cast' ? SEQ.castT(o) : 0; b.hit = b.start + b.fly; SEQ.end = Math.max(SEQ.end, b.hit + b.tail); }
+    for (const o of SEQ.fxs) { const b = o._beat; o._beat = null; o._at = o._role ? b.hit : b.start; if (o.k === 'proj' && b.launch === o) o._fly = b.fly; if (o._at <= n + 4) { o._at = 0; o._wait = 0; } }
+    for (const h of SEQ.hits) h.e._hitDue = 0;
+    for (const h of SEQ.hits) { const at = h.b ? h.b.hit : 0; if (at > n + 4) { h.e._hitDue = Math.max(h.e._hitDue, at); setTimeout(() => hitNow(...h.args), at - n); } else hitNow(...h.args); }
+    for (const d of typeof DYING !== 'undefined' ? DYING : []) if (d.e._diePend) { d.e._diePend = false; d.e._dieT = Math.max(n, d.e._hitDue || 0); } // 쓰러지는 연출은 마지막 타가 닿을 때부터 (actors.js)
+    SEQ.open.length = SEQ.fxs.length = SEQ.hits.length = SEQ.orphans.length = 0;
+  } };
+{ const fx0 = G.fx; G.fx = function (R, o) { const n0 = R.fx ? R.fx.length : 0; fx0.apply(this, arguments); if (R.fx && R.fx.length > n0 && o.k !== 'emote') SEQ.onFx(o); };
+  const cast0 = G.SkillFx.cast; G.SkillFx.cast = function (R, a, k, seen, n0) { const m0 = R.fx ? R.fx.length : 0; cast0.apply(this, arguments); const c = R.fx && R.fx.length > m0 ? R.fx[R.fx.length - 1] : null; if (c && c.k === 'cast' && c.who === a) SEQ.cast(R, a, c, n0 || 0); };
+  G.Turn.busy = () => SEQ.busy(); }
+// 타격: 그 공격의 타가 닿을 때 보인다 (열린 타가 없으면 바로). 체력 막대는 그때까지 맞기 전 값으로 (_hpLag — actors.js hpShown)
+J.hit = (id, e, power = 0, from, dmg = 0, dtype = null) => {
+  const L = SEQ.open; let b = null; if (from) for (let i = L.length - 1; i >= 0 && !b; i--) if (L[i].a === from && !L[i].cast) b = L[i];
+  if (!b && L.length) b = L[L.length - 1]; // 맞은 쪽의 반응(화염 방패 · 질책)도 그 타가 닿을 때
+  const kill = e.kind === 'mon' ? e.hp <= 0 : dmg >= e.hp; // 이 타가 끝냈나 (엔진: 몬스터는 깎은 뒤 · 동료는 깎기 전에 부른다)
+  e._hitDue = now() + 6e4; e._hpLag = (e._hpLag || 0) + dmg;
+  SEQ.hits.push({ e, b, fx0: SEQ.R().fx ? SEQ.R().fx.length : 0, args: [id, e, power, from, dmg, dtype, kill] }); SEQ.arm(); };
+const hitNow = (id, e, power = 0, from, dmg = 0, dtype = null, kill0) => { e._hit = now(); e._hitP = power; e._hpLag = Math.max(0, (e._hpLag || 0) - dmg);
   if (win.map && inWin(e.x, e.y)) { // 화면 안 타격만
     const R = rt(), crowd = (R?.party?.length || 0) + (R?.mons?.filter(o => o.hp > 0 && o.aggro).length || 0), damp = crowd > 16 ? 16 / crowd : 1; // 큰 전투: 한 대 한 대는 작게
-    const mon = e.kind === 'mon', kill = mon ? e.hp <= 0 : dmg >= e.hp, r = Math.min(1, dmg / (e.max || 1)), big = mon && (e.boss || e.major && e.s >= 2), me = !mon && (e.merc || e === rt()?.hero);
+    const mon = e.kind === 'mon', kill = kill0 != null ? kill0 : mon ? e.hp <= 0 : dmg >= e.hp, r = Math.min(1, dmg / (e.max || 1)), big = mon && (e.boss || e.major && e.s >= 2), me = !mon && (e.merc || e === rt()?.hero);
     // 쌓는 양: 체력 대비 피해 · 치명타 · 처치. 우리 편이 맞으면 더 크게 (위기감)
     JU.add((.05 + r * (me ? .7 : .45) + (power >= .25 ? .15 : 0) + (kill ? .2 : 0)) * damp + (kill && big ? .55 : 0));
     if (from) { const a = project(wx(from.x), wy(from.y), 0), b = project(wx(e.x), wy(e.y), 0); JU.push(b.sx - a.sx, b.sy - a.sy, (2.5 + r * 6 + (kill ? 3 : 0) + (power >= .25 ? 2 : 0)) * damp); }
@@ -63,16 +128,16 @@ const IMPACT_EL = { fire: [null, 'fire'], cold: [null, 'cold'], lightning: ['lig
 J.shake = (id, amp = 4) => JU.add(Math.min(1, amp / 12)); // 함정 · 미믹 · 전멸: 세기(px)를 흔들림 값으로
 J.finish = () => { JU.add(.6); JU.freeze(200); JU.flash(.32); JU.slow(800, .3); }; // 우두머리 처치: 크게 흔들고 · 번쩍 · 잠깐 멈췄다가 느리게
 J.lunge = (id, a, tg) => {
-  const dx = tg.x - a.x, dy = tg.y - a.y, l = Math.hypot(dx, dy) || 1; a._lu = now(); a._lx = dx / l; a._ly = dy / l;
-  // 근접 공격의 궤적. 같은 편에게 쓰는 치유 · 원거리는 그리지 않는다
-  if (!win.map || a.kind !== 'mon' && tg.kind !== 'mon') return;
-  const ranged = a.kind === 'mon' ? G.Foe.ranged(a) : a.def && a.def.range >= 2; if (ranged || l > 3.5) return;
-  const flip = (tg.x - tg.y) < (a.x - a.y), ax = wx(a._dx == null ? a.x : a._dx), ay = wy(a._dy == null ? a.y : a._dy);
-  const swing = () => { if (a.kind === 'mon') { const beast = STYLE(a.n || '') === 'quad'; return pfx(beast ? 'melee/claw-swipe' : 'melee/sword-slash', ax, ay, 0, { flip, k: 1.5, palette: FOE_SLASH }); }
+  const dx = tg.x - a.x, dy = tg.y - a.y, l = Math.hypot(dx, dy) || 1, tx = tg.x, ty = tg.y;
+  const go = () => { a._lu = now(); a._lx = dx / l; a._ly = dy / l; };
+  if (!win.map || a.kind !== 'mon' && tg.kind !== 'mon') return go(); // 같은 편에게 쓰는 치유: 동작만 (타를 열지 않는다)
+  const ranged = a.kind === 'mon' ? !!G.Foe.ranged(a) : !!isRanged(a), far = ranged || l > 3.5, b = SEQ.beat(a, tg, far), flip = (tg.x - tg.y) < (a.x - a.y);
+  // 근접 공격의 궤적: 모으기가 끝날 때 (그때 그림이 선 자리에서)
+  const swing = () => { const ax = wx(a._dx == null ? a.x : a._dx), ay = wy(a._dy == null ? a.y : a._dy); if (a.kind === 'mon') { const beast = STYLE(a.n || '') === 'quad'; return pfx(beast ? 'melee/claw-swipe' : 'melee/sword-slash', ax, ay, 0, { flip, k: 1.5, palette: FOE_SLASH }); }
     const id2 = SWING[(a.merc || f.leader).cls] || 'melee/sword-slash'; return pfx(id2, ax, ay, 0, { flip, k: id2 === 'melee/heavy-cleave' ? 2.2 : 1.4 }); };
-  setTimeout(swing, lungeT()[0]); const q = true; // 휘두름 궤적은 모으기가 끝날 때
-  { const [A, B2] = lungeT(); while (HITDUE.length && now() - HITDUE[0].t > 1000) HITDUE.shift(); HITDUE.push({ x: tg.x, y: tg.y, t: now() + A + B2 }); } // 빗나감 글자도 닿을 때
-  if (q) { const n = now(); while (SWUNG.length && n - SWUNG[0].t > 600) SWUNG.shift(); SWUNG.push({ x: tg.x, y: tg.y, t: n }); } // 이 휘두름을 그렸다 — 같은 타격의 픽셀 호(엔진의 'slash')는 겹쳐 그리지 않는다 (fxlayer drawFx)
+  const start = () => { go(); if (far) return; setTimeout(swing, lungeT()[0]);
+    const n = now(); while (SWUNG.length && n - SWUNG[0].t > 600) SWUNG.shift(); SWUNG.push({ x: tx, y: ty, t: n }); }; // 이 휘두름을 그렸다 — 같은 타격의 픽셀 호(엔진의 'slash')는 겹쳐 그리지 않는다 (fxlayer drawFx)
+  const d = b.start - now(); if (d > 4) setTimeout(start, d); else start();
 };
 const SWUNG = [];
 // 저장 (DESIGN.md 137): 시험용 주소가 아니면 이어서 한다. 옛 화면(index.html)의 저장과 섞지 않는다
@@ -157,7 +222,7 @@ addEventListener('keydown', ev => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
   const $q = s => document.querySelector(s), vis = b => b && !b.disabled && b.offsetParent !== null;
   if (ev.key === 'Enter' || ev.key === ' ') {
-    const b = ['#titlescreen .tt-go', '#checkroll', '#gearwin .gw-go', '#reward .rw-go:not(.rw-keep)', '#dicepick .go', '#tavern .tv-take', '#tavern .tv-go'].map($q).find(x => x && (x.id === 'checkroll' || vis(x)));
+    const b = ['#titlescreen .tt-go', '#checkroll', '#gearwin .gw-go', '#reward .rw-go:not(.rw-keep)', '#dicepick .go', '#tavern .tv-take', '#tavern .tv-go', '#dv-dep .dp-go'].map($q).find(x => x && (x.id === 'checkroll' || vis(x)));
     if (b) { ev.preventDefault(); b.click(); } return;
   }
   if (ev.key === 'Escape') { const b = ['#gearwin .gw-go', '#csheet .sh-x', '#tavern .tv-x'].map($q).find(vis); if (b) { ev.preventDefault(); b.click(); } return; }

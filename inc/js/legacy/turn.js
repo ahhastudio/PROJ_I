@@ -194,7 +194,7 @@ G.Turn = (() => {
     if ((st.ph === 'show' || st.ph === 'move' || st.ph === 'back') && !foes(rt).length) { pause(st, 0); return; } // 적이 다 쓰러졌으면 걸음을 마저 걷지 않는다
     if (st.ph === 'input') { if (!foes(rt).length || gone(rt, st.cur) || st.cur.dying) pause(st, 0); return; } // 플레이어의 명령을 기다린다 (G.Ctrl.cmd)
     if (st.ph === 'walk1') { if ((st.t -= dt) > -3.5 && !settled(rt)) return; const go = st.then; st.then = null; if (gone(rt, st.cur)) { pause(st, SKIP); return; } go(); return; } // 차례 처음의 걷기가 끝나기를 (3.5초까지)
-    if (st.ph === 'wait') { G.Tactics.snap(rt); if ((st.t -= dt) > 0) return; if (T.smooth && !G.quiet && st.t > -3.5 && !settled(rt)) return; next(f, rt, st); return; } // 앞 사람이 다 걸은 뒤에 다음 차례 (3.5초까지)
+    if (st.ph === 'wait') { G.Tactics.snap(rt); if ((st.t -= dt) > 0) return; if (T.smooth && !G.quiet && ((st.t > -3.5 && !settled(rt)) || (T.busy && T.busy(rt)))) return; /* T.busy: 화면이 방금 행동의 타격(여러 번 치기 · 날아가는 탄)을 아직 보여 주는 중 (앱이 건다 — js/app/boot.js SEQ) */ next(f, rt, st); return; } // 앞 사람이 다 걸은 뒤에 다음 차례 (3.5초까지)
     if (st.ph === 'idle') return; // 실시간 차선: 다음 시계까지 쉰다 // 행동이 끝나면 밀리거나 소환된 인물을 칸 위로
     if (st.ph === 'show') { G.Tactics.snap(rt, st.cur); if ((st.t -= dt) <= 0) { st.ph = 'move'; st.t = 0; } return; }
     if (st.ph === 'pre') {
@@ -206,7 +206,10 @@ G.Turn = (() => {
       return;
     }
     if (st.ph === 'back') { // 치고 빠지기: 걸어서 물러난 뒤 차례가 끝난다
-      { const e = st.cur, px = e.x, py = e.y, done = gone(rt, e) || !st.path.length || G.Tactics.walk(e, st.path, MOVE_V, st.fast || T.smooth ? 99 : dt); if (!gone(rt, e)) { F().fieldMove(f, rt, e, px, py); opportunity(f, rt, st, e, px, py); } if (gone(rt, e) || rt.phase === 'dead') { pause(st, SKIP); return; } if (!done) return; } // 물러나기 · 재빠른 도주가 아니면 기회 공격 (SRD)
+      { const e = st.cur; let done = gone(rt, e) || !st.path.length;
+        if (!done && (st.fast || T.smooth)) done = stride(f, rt, st, e, st.path); // 한 번에 걷는 길은 칸마다 판정
+        else if (!done) { const px = e.x, py = e.y; done = G.Tactics.walk(e, st.path, MOVE_V, dt); F().fieldMove(f, rt, e, px, py); opportunity(f, rt, st, e, px, py); }
+        if (gone(rt, e) || e.dead || rt.phase === 'dead') { pause(st, SKIP); return; } if (!done) return; } // 물러나기 · 재빠른 도주가 아니면 기회 공격 (SRD)
       pause(st, SKIP); return;
     }
     if (st.ph === 'move') {
@@ -216,10 +219,10 @@ G.Turn = (() => {
       G.Tactics.snap(rt, e); // 그사이 일어난 사람 등이 겹치지 않게
       // 칸을 따라 걷고, 다 걸었을 때 칠 수 있으면 친다. 아니면 그 자리에서 차례가 끝난다
       G.Tactics.blocked(rt, e, st.path); // 그사이 누가 길을 막았으면 거기서 멈춘다
-      const px = e.x, py = e.y, done = !st.path.length || G.Tactics.walk(e, st.path, MOVE_V, st.fast || T.smooth ? 99 : dt);
-      F().fieldMove(f, rt, e, px, py);
-      opportunity(f, rt, st, e, px, py);
-      if (gone(rt, e) || rt.phase === 'dead') { pause(st, SKIP); return; }
+      let done = !st.path.length;
+      if (!done && (st.fast || T.smooth)) done = stride(f, rt, st, e, st.path); // 한 번에 걷는 길은 칸마다 판정
+      else { const px = e.x, py = e.y; if (!done) done = G.Tactics.walk(e, st.path, MOVE_V, dt); F().fieldMove(f, rt, e, px, py); opportunity(f, rt, st, e, px, py); }
+      if (gone(rt, e) || e.dead || rt.phase === 'dead') { pause(st, SKIP); return; } // e.dead: 걷다가 기회 공격에 쓰러진 사람은 치지 않는다 (죽어 가는 사람은 gone이 아니다)
       if (!done) return;
       if (G.Act.noAttack(e)) { pause(st, SKIP); return; } // 달리기만 한 차례 · 행동을 숨기에 썼다
       if (canHit(m, e, e.x, e.y, tg)) { strike(f, rt, st, e, tg); return; }
@@ -228,6 +231,17 @@ G.Turn = (() => {
       if (alt) { st.tg = alt; strike(f, rt, st, e, alt); return; }
       pause(st, SKIP);
     }
+  }
+  // 한 번에 걷는 길(흐르는 턴제 · 같은 선제권 무리)은 칸마다 끊어 판정한다 (2026-11-29): 지나가는 칸의 바닥 효과(가시 · 마름쇠 · 타는 기름)와 곁을 스쳐 떠나는 기회 공격.
+  //   예전에는 출발 칸과 도착 칸만 봐서 가시밭을 가로질러도 · 적 곁을 스쳐 지나가도 아무 일이 없었다. 쓰러지거나 마름쇠에 멈추면 거기서 끝난다. 다 걸었으면 true
+  function stride(f, rt, st, e, path) {
+    while (path.length) {
+      const px = e.x, py = e.y, c = path.shift(); e.x = c.x; e.y = c.y; e.moving = true;
+      F().fieldMove(f, rt, e, px, py); if (!gone(rt, e) && !e.dead) opportunity(f, rt, st, e, px, py);
+      if (gone(rt, e) || e.dead || rt.phase === 'dead') { path.length = 0; return false; }
+      if (e.x !== c.x || e.y !== c.y) { path.length = 0; break; } // 마름쇠에 멈췄다 (G.Ground — 뒤쪽 칸은 지나가지 않는다)
+    }
+    return true;
   }
   // 기회 공격 (SRD): 근접 상대의 곁을 떠나면 그 상대가 라운드에 한 번 친다. 그래서 전열이 후열을 지킨다. 날렵한 도주는 빠져나간다
   // 몬스터의 공격 하나: 주사위 × 배율. 명중 보정은 그 공격의 값을 쓴다
@@ -303,11 +317,15 @@ G.Turn = (() => {
   }
 
   function next(f, rt, st) {
+    if (!st.ended) { // 차례를 마칠 때의 일은 한 번만 — 전설 행동이 무언가를 쳤으면 그 연출 · 걸음이 끝난 뒤 다시 들어온다 (다음 차례의 행동과 겹쳐 보이지 않게)
     if (st.cur) st.cur.longNow = false;
     if (st.cur && !gone(rt, st.cur)) G.Skill.endTurn?.(f, rt, st.cur); /* 차례를 마칠 때의 효과 (SRD) */
     st.done = null;
     G.Foe.turnEnd(f, rt, st); // 히드라 머리 (SRD)
     if (st.cur && rt.phase !== 'dead') G.MonAct.legendary(f, rt, st.cur); G.MonAct.flush(); // 전설 행동 (SRD): 다른 생물의 차례가 끝날 때
+    st.ended = true;
+    if (T.smooth && !G.quiet && T.busy && T.busy(rt)) { st.ph = 'wait'; st.t = 0; return; }
+    }
     // 적이 다 쓰러지면 라운드 중간이라도 바로 끝난다
     if (!foes(rt).length) { finish(f, rt, st); return; }
     // 끝: 남은 적이 없다
@@ -316,7 +334,7 @@ G.Turn = (() => {
       roster(f, rt, st);
       if (!st.order.some(x => x.e.kind === 'mon')) { finish(f, rt, st); return; }
     }
-    const x = st.order[++st.i];
+    const x = st.order[++st.i]; st.ended = false;
     if (!x || gone(rt, x.e)) { pause(st, 0); return; }
     startTurn(f, rt, st, x);
   }
@@ -355,7 +373,7 @@ G.Turn = (() => {
       if (e.fleeT) e.fleeT = 0;
       const hand = !!G.Ctrl?.is(e); // 플레이어가 조종하는 사람 (js/game/ctrl.js): 저절로 걷기 · 저절로 쓰는 물건 없이 입력을 기다린다
       // 함께 싸우는 치유 직업은 앞사람 곁으로 먼저 걷고 나서 주문을 쓴다 (새 게임 — 뒤에 혼자 남지 않게). 이 차례의 이동은 여기서 썼다
-      st.pm = null; if (!hand && T.smooth && (G.Tactics.escorts(e) || G.Tactics.trails(e)) && !DN().held(e) && !G.Act.adjacent(rt, e).length) { const p = G.Tactics.escorts(e) ? G.Tactics.follow(rt, e, moveOf(e)) : G.Tactics.follow(rt, e, moveOf(e), 6, 4); if (p.length) { const px = e.x, py = e.y; G.Tactics.walk(e, p, MOVE_V, 99); F().fieldMove(f, rt, e, px, py); st.pm = e; } }
+      st.pm = null; if (!hand && T.smooth && (G.Tactics.escorts(e) || G.Tactics.trails(e)) && !DN().held(e) && !G.Act.adjacent(rt, e).length) { const p = G.Tactics.escorts(e) ? G.Tactics.follow(rt, e, moveOf(e)) : G.Tactics.follow(rt, e, moveOf(e), 6, 4); if (p.length) { stride(f, rt, st, e, p); st.pm = e; if (gone(rt, e) || e.dead || rt.phase === 'dead') { pause(st, SKIP); return; } } }
       const rest = () => {
         if (!hand && G.Story.aid(f, rt, e)) { pause(st, BEAT); return; }
         if (!hand && G.Trinket.beads(f, rt, e)) { pause(st, BEAT); return; } // 화염구 구슬 (SRD)
@@ -482,6 +500,6 @@ G.Turn = (() => {
     }
   }
   // 조종 모듈(G.Ctrl)이 쓰는 차례 엔진의 손잡이 — 걷기 · 기회 공격 · 치기 · 보고 · 차례 끝은 AI 차례와 같은 함수다
-  T.io = { foes, gone, seenBy, moveOf, reach, canHit, opportunity, strike, decide, pause, report, snapshot, BEAT, SKIP, MOVE_V };
+  T.io = { foes, gone, seenBy, moveOf, reach, canHit, opportunity, strike, decide, pause, report, snapshot, target, BEAT, SKIP, MOVE_V };
   return T;
 })();
