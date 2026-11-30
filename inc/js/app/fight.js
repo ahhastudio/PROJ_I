@@ -210,7 +210,7 @@ const FIGHT = (() => {
     }
     document.body.dataset.fight = `${F.round}r:${foes.length}foes:${ps.length}ps`;
     if (!ps.length) end(false); else if (F.t > 600) { F.timeout = true; end(true); } // 시간 초과(10분): 판은 이어지지만 이긴 것이 아니다 — 쓰는 쪽(crawl.js fightDone)이 보상 없이 넘긴다
-    else if (!foes.length) { if (G.Turn.hold && G.Turn.hold(R)) return true; /* 마지막 타격 · 쓰러지는 모습이 끝날 때까지 (actors.js) */ if (!(G.Turn.refill && G.Turn.refill(G.S.w.fantasy, R, R.turn))) end(true); }
+    else if (!foes.length) { if (G.Turn.hold && G.Turn.hold(R)) return true; /* 마지막 타격 · 쓰러지는 모습이 끝날 때까지 (actors.js) */ end(true); }
     return true;
   }
   function end(win) {

@@ -326,7 +326,7 @@ const CRAWL = (() => {
   function syncToRUN() { for (const [p, m] of pair()) { const hp = Math.max(0, p.hp); m.hp = Math.round(m.max * hp / p.max); if (p.dead || hp <= 0) { m.hp = 0; m.dead = true; } } st.items.potion = bag()[POT] || 0; }
   function startFight(n, mod) {
     clearMarks(); closeSign(); syncToG();
-    G.Encounter.spawnRoom(R, st.map._lay.room[n.id].cells.map(FL.tile), wave0(n), lead(), { boss: n.type === 'boss' && !R.wave?.list.length, spots: st.map._lay.room[n.id].spawns }).forEach(wvMark); // spots: 손으로 짠 방의 몬스터 자리
+    G.Encounter.spawnRoom(R, st.map._lay.room[n.id].cells.map(FL.tile), horde(n), lead(), { boss: n.type === 'boss', spots: st.map._lay.room[n.id].spawns }).forEach(wvMark); // spots: 손으로 짠 방의 몬스터 자리
     FIGHT.start(R, { n, mod, log: t => { st.log.push({ t }); say(); }, purse, done: fightDone, quiet: !!POL, calm: !!POL });
     st.log.push({ t: `${n.g.label} — 전투가 시작된다.` }); say();
   }
@@ -340,7 +340,7 @@ const CRAWL = (() => {
     const n = st.map.nodes[ex.to], door = ex.path[ex.path.length - 1], lane = ex.path.slice(0, -1), dts = cellTiles(door);
     openCor(ex.e.id); refreshSeen(); // 문은 벽으로 굽지 않는다 — 다시 굽기는 화면이 깜빡이고 인물 · 카메라가 튄다(main.js). 방 안은 시야가 가린다
     syncToG();
-    const mons = G.Encounter.spawnRoom(R, st.map._lay.room[n.id].cells.map(FL.tile), wave0(n), { x: door[0], y: door[1] }, { boss: n.type === 'boss' && !R.wave?.list.length, hidden: true, spots: st.map._lay.room[n.id].spawns });
+    const mons = G.Encounter.spawnRoom(R, st.map._lay.room[n.id].cells.map(FL.tile), horde(n), { x: door[0], y: door[1] }, { boss: n.type === 'boss', hidden: true, spots: st.map._lay.room[n.id].spawns });
     mons.forEach(wvMark);
     if (n.alert) for (const m of mons) m.aware = 'alert'; // 이미 우리를 기다린다
     // 다른 방의 적도 소리를 듣는다 (쫓아오면 전투 중에 증원)
@@ -367,11 +367,10 @@ const CRAWL = (() => {
     FIGHT.start(R, { n, mod: {}, log: t => { st.log.push({ t }); say(); }, purse, done: fightDone, onRound: r => fightRound(r, waiting, others), quiet: false, calm: false });
     st.log.push({ t: `${n.g.label} — 전투가 시작된다.` }); say();
   }
-  // 원정의 적 (2026-11-27 방 안에서 싸운다): 들어서는 동안 방 안쪽(문에서 먼 칸부터)에 첫 무리 — 다음 무리는 G.Turn.refill
+  // 원정의 적 (2026-11-27 방 안에서 싸운다): 들어서는 동안 방 안쪽(문에서 먼 칸부터)에 한 번에 선다
   function foes(n, door) {
     syncToG();
-    G.Encounter.spawnRoom(R, st.map._lay.room[n.id].cells.map(FL.tile), wave0(n), { x: door[0], y: door[1] }, { boss: n.type === 'boss' && !R.wave?.list.length, spots: st.map._lay.room[n.id].spawns }).forEach(wvMark);
-    if (R.wave) R.wave.door = door;
+    G.Encounter.spawnRoom(R, st.map._lay.room[n.id].cells.map(FL.tile), horde(n), { x: door[0], y: door[1] }, { boss: n.type === 'boss', spots: st.map._lay.room[n.id].spawns }).forEach(wvMark);
   }
   // 원정: 진형대로 선 파티 앞에 적이 보인다 → 배치(몇 초, 끌어 옮기기 — dive_ui.js POL.deploy) → 전투. 선공은 여기 한 곳에서 (2026-11-24 · 11-27):
   //   어둠(빛 없이 들어선 길 · 방) = 적 선공 · 배치 없음 / 잠든 무리 = 우리 선공 · 잠든 적은 첫 차례를 넘기고 맞으면 깬다 / 모르고 들어섬(탐사 규칙의 기습 시도 n.surprisedNow)은 영웅의 매복 살피기(G.Mission.roll 지각)로 — 성공 우리 선공 · 실패 적 선공(배치 없음).
@@ -407,40 +406,16 @@ const CRAWL = (() => {
   }
   // 적 무리: 구역 규칙표가 그 층의 기준 인원으로 정한 그대로 (파티 수로 깎거나 불리지 않는다)
   const units = g => g.units || [[g.name, g.count]];
-  // 원정: 적이 차례로 몰려온다 (POL.waves — G.Dive). R.wave = { list: 남은 무리들, i: 지금 몇째, n: 모두, k: 값 배율, node }
-  const wvMark = m => { if (R.wave) m.wvK = R.wave.k; };
-  function wave0(n) { R.wave = null; if (!POL?.waves) return units(n.g); const w = POL.waves(n.g, n.type === 'boss' ? 'boss' : n.type === 'elite' ? 'elite' : 'fight', R.party.filter(p => p.merc && !p.dead).length, st.floor); R.wave = { list: w.list.slice(1), i: 1, n: w.list.length, k: w.k, node: n, all: w.list }; return w.list[0]; }
-  // 다음 무리가 들어오는 자리 (2026-11-28 사용자: 「뒷줄 쪽에서 갑자기 소환되는게 불합리」): 들어온 문이 아닌 다른 문 중 영웅에게서 먼 문 · 없으면 들어온 문에서 가장 먼 안쪽.
-  //   영웅과 WV_GAP타일 안에는 안 나온다 · 남은 적이 하나가 되면 라운드마다 그 자리에 표시 (G.Turn.onRound)
-  const WV_GAP = 4, hyp = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  function wvAt(w) {
-    if (w.A) return w.A; const id = w.node.id, cells = st.map._lay.room[id].cells.map(FL.tile), live = R.party.filter(p => !p.dead).map(p => [p.x, p.y]), d0 = w.door;
-    const far = c => (live.length ? Math.min(...live.map(e => hyp(e, c))) : 99);
-    const ds = FL.exits(st.map, id).map(e => e.door).filter(p => !d0 || hyp(p, d0) > 3);
-    return (w.A = ds.length ? ds.sort((a, b) => far(b) - far(a))[0] : d0 ? cells.slice().sort((a, b) => hyp(b, d0) - hyp(a, d0))[0] : cells[0]);
-  }
-  function wvCells(w) {
-    const A = wvAt(w), all = st.map._lay.room[w.node.id].cells.map(FL.tile), live = R.party.filter(p => !p.dead), busy = R.party.concat(R.mons.filter(m => m.hp > 0));
-    const free = all.filter(([x, y]) => !busy.some(e => Math.abs(e.x - x) < 1 && Math.abs(e.y - y) < 1)), ok = free.filter(c => !live.some(e => hyp([e.x, e.y], c) < WV_GAP));
-    return (ok.length ? ok : free.length ? free : all).sort((a, b) => hyp(a, A) - hyp(b, A)).slice(0, 12);
-  }
-  G.Turn.onRound = (f, rt) => { const w = R?.wave; if (!FIGHT.on || rt !== R || !w || !w.list.length || R.mons.filter(m => m.hp > 0).length > 1) return;
-    const A = wvAt(w); G.fx(R, { k: 'ring', x: A[0], y: A[1], r: 1.6, col: '#ff6a4a', t: 2.4 }); G.fx(R, { k: 'text', x: A[0], y: A[1] - 1.1, s: '!', col: '#ff6a4a', t: 1.6 }); };
-  G.Turn.refill = (f, rt) => {
-    const w = R?.wave; if (!FIGHT.on || rt !== R || !w || !w.list.length || !R.party.some(p => !p.dead && p.hp > 0)) return false;
-    const us = w.list.shift(), boss = w.node.type === 'boss' && !w.list.length; w.i++;
-    const cells = wvCells(w), A = wvAt(w); w.A = null; // 무리마다 자리를 새로 (그때 영웅 자리에서)
-    const ms = G.Encounter.spawnRoom(R, cells, us, { x: A[0], y: A[1] }, { boss });
-    for (const m of ms) { wvMark(m); G.fx(R, { k: 'text', x: m.x, y: m.y - 1.1, s: '!', col: '#ffd45a', t: 0.8 }); } G.Story.heat(f, ms); G.Lore.meet(f, R, ms);
-    return ms.length > 0;
-  };
+  // 원정: 한 전투의 적은 한 번에 선다 (POL.horde — G.Dive. 2026-11-30 무리를 나눠 들이던 것을 없앴다). R.horde = { us: 선 적 [[이름, 수] …], k: 값 배율, node }
+  const wvMark = m => { if (R.horde) m.wvK = R.horde.k; };
+  function horde(n) { R.horde = null; if (!POL?.horde) return units(n.g); const w = POL.horde(n.g, n.type === 'boss' ? 'boss' : n.type === 'elite' ? 'elite' : 'fight', R.party.filter(p => p.merc && !p.dead).length, st.floor); R.horde = { us: w.us, k: w.k, node: n }; return w.us; }
   // 전투가 끝났다: 졌으면 판 끝, 이겼으면 금화 · 경험치 · 전리품 → 레벨업 고르기 → 정예 · 보스 3택1 (설계 5-12)
   function fightDone(win, F) {
     R.dvDark = false;
     const n = F.n; syncToRUN(); n.hostile = false;
     if (!win || !st.party.some(m => !m.dead)) { st.done = 'lose'; st.log.push({ t: '전멸.' }); say(); return end(); }
     if (F.timeout) { // 시간 초과(10분 — fight.js): 이긴 것이 아니다. 남은 적은 물러가고, 금화 · 전리품 · 우두머리 처치 없이 방을 지나간다 (판은 이어진다)
-      for (const m of R.mons.filter(o => o.hp > 0)) G.Fantasy.removeMon(R, m); if (R.wave) R.wave.list.length = 0; G.Fantasy.refreshEnts(R); R.dvDraw = true;
+      for (const m of R.mons.filter(o => o.hp > 0)) G.Fantasy.removeMon(R, m); G.Fantasy.refreshEnts(R); R.dvDraw = true;
       st.log.push({ t: '전투가 끝나지 않았다 — 적이 물러갔다. 얻은 것은 없다.', k: 'dv' }); say();
       refreshHP(); const L = lead(); trail.length = 0; trail.push([L.x, L.y]); refreshSeen(); doorTiles = doorsOf(); PMAP.draw(); showMarks(); return;
     }

@@ -7,11 +7,13 @@ const G = ctx.G, D = G.Dive, RUN = ctx.RUN; G.quiet = true; G.Reward.on = true;
 const fresh1 = D.fresh; D.fresh = () => Object.assign(fresh1(), { deep: 1, party: [], start2: ['dragoon'] }); // 명단은 검사마다 직접 채운다 (번호 대신 직업 이름을 열쇠로 써도 된다)
 let ok = 0, bad = 0; const t = (name, v, extra = '') => { if (v) ok++; else { bad++; console.log('  실패:', name, extra); } };
 
-// 차례로 몰려오는 적
-{ const cnt = w => w.list.map(L => L.reduce((a, u) => a + u[1], 0)), g = { units: [['고블린', 2], ['홉고블린', 1]] }, w = D.waves(g, 'fight', 4, 1), b = D.waves({ units: [['홉고블린', 1]] }, 'boss', 4, 1), last = b.list[b.list.length - 1];
-  t('무리 나누기: 1 · 2 · 3 차례로 늘고 합이 같다', [1, 2, 3, 4, 5, 6, 7, 9, 12].every(n => { const L = D.waveSizes(n, 4); return L.reduce((a, v) => a + v, 0) === n && L.every((v, i) => !i || v >= L[i - 1]); }) && D.waveSizes(6, 4).join() === '1,2,3');
-  t('보통 방: 셋 → 여섯, 값은 나눠서', cnt(w).join() === '1,2,3' && w.k > 0.5 && w.k < 1, JSON.stringify(w));
-  t('우두머리는 마지막 무리의 맨 앞 · 혼자면 졸개를 더하지 않는다', last[0][0] === '홉고블린' && b.list.length > 1 && D.waves({ units: [['홉고블린', 1]] }, 'boss', 1, 1).list.length === 1, JSON.stringify(b)); }
+// 한 전투의 적 (2026-11-30: 한 번에 다 나온다 — 무리를 나누지 않는다): 구역 표의 무리 + TUNE.WAVE가 더한 약한 놈 한 벌 · 우두머리가 맨 앞
+{ const W = D.TUNE.WAVE, n = h => h.us.reduce((a, u) => a + u[1], 0), g = { units: [['고블린', 2], ['홉고블린', 1]] }, w = D.horde(g, 'fight', 4, 1), e = D.horde(g, 'elite', 4, 1), b = D.horde({ units: [['홉고블린', 1], ['고블린', 2]] }, 'boss', 4, 1), solo = D.horde({ units: [['홉고블린', 1]] }, 'boss', 1, 1);
+  t('보통 방: 한 벌 · 셋 → 적어도 하나 더(배율 fight) · 더한 것은 가장 약한 놈 · 값은 나눠서', Array.isArray(w.us) && !w.list && n(w) === Math.max(4, Math.round(3 * W.fight)) && w.us.find(u => u[0] === '홉고블린')[1] === 1 && w.k > 0.5 && w.k <= 1 && Math.abs(n(w) * w.k - Math.min(n(w), 3 * W.pay)) < 1e-9, JSON.stringify(w));
+  t('정예 방: 배율 elite (늘지 않으면 값 그대로)', n(e) === Math.max(3, Math.round(3 * W.elite)) && (n(e) > 3 || e.k === 1), JSON.stringify(e));
+  t('우두머리 방: 우두머리가 맨 앞 · 졸개 = (영웅 수 − 1) × boss (표의 졸개보다 줄지 않는다) · 둘이면 표의 졸개 그대로 · 혼자면 졸개를 더하지 않는다', b.us[0][0] === '홉고블린' && b.us[0][1] === 1 && n(b) === 1 + Math.max(2, Math.round(3 * W.boss)) && n(D.horde({ units: [['홉고블린', 1], ['고블린', 2]] }, 'boss', 2, 1)) === 3 && n(solo) === 1 && solo.us[0][0] === '홉고블린', JSON.stringify([b, solo]));
+  t('혼자면 보통 방에만 하나 더', n(D.horde(g, 'fight', 1, 1)) === 4 && n(D.horde(g, 'elite', 1, 1)) === 3);
+  { const s = D.fresh(), V = D.view(s, 3), q = V.map.nodes.find(x => x.hostile && x.g); t('지도의 적 수 = 그 방에 실제로 서는 수 (D.foesOf)', !!q && D.foesOf(V, q).reduce((a, u) => a + u[1], 0) === n(D.horde(q.g, q.type === 'boss' ? 'boss' : q.type === 'elite' ? 'elite' : 'fight', V.party.length, 3)), q && JSON.stringify(D.foesOf(V, q))); } }
 t('값은 단계마다 오른다', D.TREE.every(x => x.cost.every((c, i) => i === 0 || c > x.cost[i - 1])), JSON.stringify(D.TREE.map(x => x.cost)));
 { const s = D.fresh(); s.gold = D.total(); let n = 0;
   for (let k = 0; k < 200; k++) { const can = D.TREE.filter(x => D.cost(s, x.id) != null); if (!can.length) break; if (D.buy(s, can[0].id)) n++; }

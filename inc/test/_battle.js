@@ -7,7 +7,7 @@ function boot(seed = 1) {
   const M = Object.create(Math); let s0 = 0;
   M.random = () => { s0 = (s0 + 0x6D2B79F5) >>> 0; let x = s0; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
   const ctx = { console, Math: M, JSON, Date, btoa, atob }; vm.createContext(ctx); LOAD.load(ctx); LOAD.load(ctx, ['run/core', 'run/data', 'run/rooms', 'run/combat', 'run/gen', 'run/rules']);
-  const G = ctx.G; G.quiet = true; G.Reward.on = true;
+  const G = ctx.G; G.quiet = true; G.Reward.on = true; G.Dive.TUNE.RT = true; // 실시간으로 도는 원정: 체력 배율 K가 걸린다 (화면은 아직 꺼 둔다 — js/game/dive.js TUNE.RT)
   const B = { G, RUN: ctx.RUN, ctx, seed(n) { s0 = (n * 7919) >>> 0; } }; B.seed(seed);
   return B;
 }

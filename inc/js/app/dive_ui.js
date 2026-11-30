@@ -37,7 +37,7 @@ const DIVEUI = (() => {
   function attach(r) {
     R = r; on = true; document.body.classList.add('dive'); if (typeof setZoom === 'function') setZoom(HUD.zoom(false), true); watch(); if (away?.gold) awayBox(away);
     if (!run) { FXUI.attach(R); PMAP.hide(); return guild(); }
-    CRAWL.policy = { ...D.POL, waves: D.waves, routeWin, slots: (Z, ps) => D.depForm(S, ps, Z), deploy: depWin, wantRest: st => D.wantCamp(S, st), chest: k => chestShow(k), busy: () => !!$('dv-card') || !!$('dv-ev') || !!$('dv-fork') || gateBusy(), event: (st, sc) => D.evDecide(S, st, sc), eventWin: (st, sc, pick) => evAuto(st, sc, pick), wait: () => 1500 / spd(), end: finish, note };
+    CRAWL.policy = { ...D.POL, horde: D.horde, routeWin, slots: (Z, ps) => D.depForm(S, ps, Z), deploy: depWin, wantRest: st => D.wantCamp(S, st), chest: k => chestShow(k), busy: () => !!$('dv-card') || !!$('dv-ev') || !!$('dv-fork') || gateBusy(), event: (st, sc) => D.evDecide(S, st, sc), eventWin: (st, sc, pick) => evAuto(st, sc, pick), wait: () => 1500 / spd(), end: finish, note };
     PMAP.view = st => D.drawState(S, st); // 원정 중 지도 = 지도 기억 + 이번 판
     PMAP.render = (box, st, big) => { if (!box) return; box.querySelector('#pmap')?.style.setProperty('display', 'none'); let w = box.querySelector('.dvpmw'); if (!w) { w = document.createElement('div'); w.className = 'dvpmw'; box.append(w); const t = document.createElement('b'); t.className = 'dvpm-t'; box.append(t); }
       const V = D.drawState(S, st), ex = D.explored(S, st.floor); box.querySelector('.dvpm-t').textContent = `${RUN.zone(st.floor).n} · ${st.floor}층${ex ? ` · 탐사 ${ex[0]}/${ex[1]}` : ''}`; // 큰 지도 머리는 칸 밖(위)에 따로
@@ -59,7 +59,7 @@ const DIVEUI = (() => {
     D.remember(S, st);
     const ex1 = D.explored(S, st.floor), maps = ex1 ? [[st.floor, ex1[0], ex1[1], ex1[0] - (run.ex0[st.floor] || 0), run.blk[st.floor] || 0]] : []; // 이 층의 탐사 (새로 밝힌 수 · 막힌 잠긴 문) — 한 판 = 한 층
     logPoll(); S.lastLog = (run.log || []).slice(-200); // 지난 판 로그 (길드에서 지난 판 결과를 펼치면)
-    // 사망 (G.Dive.fallen): 쓰러진 채 끝난 영웅 · 사망 내성에 실패해 엔진이 내보낸 영웅 · 전멸이면 전원. 살아 돌아오면 가방의 장비는 창고로 · 보석은 금화, 전멸하면 그 방 바닥에
+    // 사망 (G.Dive.fallen): 쓰러진 채 끝난 영웅 · 사망 내성에 실패해 죽은 영웅(몸은 파티에 남는다) · 탐험 중 죽은 영웅 · 전멸이면 전원. 살아 돌아오면 가방의 장비는 창고로 · 보석은 금화, 전멸하면 그 방 바닥에
     const lose = st.done === 'lose', fell = D.fallen(st, R, lose), deadC = fell.ids;
     const deadN = Object.fromEntries(deadC.map(c => [c, S.roster[c]?.m?.name || '?'])); // 영구 사망: 보고서를 만든 뒤 명단에서 지운다 (D.bury)
     const loot = st.loot || [], lootG = lose ? 0 : D.lootGold(st), gemN = loot.filter(e => e.gem).reduce((a, e) => a + (e.cnt || 1), 0);
@@ -783,12 +783,12 @@ const DIVEUI = (() => {
       if (Math.abs(f - pv) > 0.004 || (!f && pv)) { b.style.setProperty('--skp', f.toFixed(3)); if (pv && !f) { b.classList.remove('back'); void b.offsetWidth; b.classList.add('back'); } b._p = f; b.classList.toggle('cd', f > 0); }
       const u = b.querySelector('u'); if (u) { const t = n ? String(n) : ''; if (u.textContent !== t) u.textContent = t; } }
   }
-  // ── 전투 시작 · 다음 무리 · 승리 띠 ──
+  // ── 전투 시작 · 승리 띠 ──
   let wvKey = '', wvOn = false;
   function banner(t, sub, cls) { $('dv-band')?.remove(); const el = document.createElement('div'); el.id = 'dv-band'; el.className = cls || ''; el.innerHTML = `<b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}`; $('stage').append(el); setTimeout(() => el.remove(), 1500 / Math.max(1, spd() / (D.speeds(D.fresh())[0] || 1))); }
   function waveSee() {
-    const w = R.wave, on = !!R.turn;
-    if (on && w) { const k = `${CRAWL.st.floor}:${w.node.id}:${w.i}`; if (k !== wvKey) { wvKey = k; const us = (w.all || [])[w.i - 1] || [], boss = w.node.type === 'boss' && w.i === w.n; banner(boss ? us[0]?.[0] || '우두머리' : w.i === 1 ? '전투' : `${w.i} / ${w.n}`, boss ? '' : us.map(([n, c]) => `${n} ${c}`).join(' · '), boss ? 'boss' : ''); } }
+    const w = R.horde, on = !!R.turn;
+    if (on && w) { const k = `${CRAWL.st.floor}:${w.node.id}`; if (k !== wvKey) { wvKey = k; const boss = w.node.type === 'boss'; banner(boss ? w.us[0]?.[0] || '우두머리' : '전투', boss ? '' : w.us.map(([n, c]) => `${n} ${c}`).join(' · '), boss ? 'boss' : ''); } }
     if (wvOn && !on && !FIGHT.on) { SKUI.clear(); if (R.party.some(p => !p.dead) && !R.dvDraw) banner('승리', '', 'win'); } // dvDraw: 시간 초과로 끝난 전투 (crawl.js fightDone)
     if (on) wvOn = true; else if (!FIGHT.on) wvOn = false;
     document.body.classList.toggle('dv-fight', on); if (!$('dv-vig')) { const v = document.createElement('div'), c = $('stage').querySelector('canvas'); v.id = 'dv-vig'; if (c) c.after(v); } // 전투 중 가장자리 붉게 (인형 · 막대 아래)

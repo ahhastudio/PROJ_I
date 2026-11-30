@@ -1,8 +1,10 @@
 'use strict';
-// 실시간 전투 루프 (js/game/battle.js): node test/battle_rules.js — 화면 없이 전투 하나가 끝까지 도나 · 같은 씨앗이면 같은가 · 휘두름 주기(공격 횟수 × 공격 속도) · 걷는 빠르기 · 한 칸에 한 몸 · 쿨타임 시계 · 사건 · 다음 무리 · 쓰러짐
+// 실시간 전투 루프 (js/game/battle.js): node test/battle_rules.js — 화면 없이 전투 하나가 끝까지 도나 · 같은 씨앗이면 같은가 · 휘두름 주기(공격 횟수 × 공격 속도) · 걷는 빠르기 · 한 칸에 한 몸 · 쿨타임 시계 · 사건 · 쓰러짐
 //   SRD 차례 기반 장치의 번역 (2단계): 기회 공격 · 6초 창(암습) · 맥박(지속 피해 · 재생) · 전설 행동 · 선제 · 기습 · 소환수 · 몬스터 특수 행동 · 거리 유지 · 스킬 피해의 마법 무기
 //   2026-11-30: 무기별 공격 속도 · 계열 스킬 표기(든 무기의 피해 범위 = 실제 피해 식) · 계열 패시브 열 개 (칸에 들면 발동)
 //   쓰러짐 · 죽음 (3단계): 사망 내성 맥박 · 일으킴 · 몸은 파티에 남는다 · 전멸 · 전투 뒤처리 / 칸에 든 SRD 패시브 · 쌍수의 보조 손
+//   3단계 뒤 절반: 한 전투의 적은 한 번에 (무리 보충 없음) · 체력 배율 K(영웅 · 몬스터 · 우두머리 · 치유 · 임시 체력 — 사망 내성 20의 체력 1은 그대로) · 치유 스킬로 일으키기 · 쌍수는 경량 배율 없이
+//   이 시험은 체력 배율을 켜고 돈다 (G.Dive.TUNE.RT — _battle.js boot)
 const { boot, world, spawn, run, room } = require('./_battle.js');
 let ok = 0, bad = 0; const t = (name, v, extra = '') => { if (v) ok++; else { bad++; console.log('  실패:', name, extra); } };
 const GOB3 = [['고블린 전사', 14, 5], ['고블린 전사', 14, 7], ['고블린 전사', 14, 9]];
@@ -58,11 +60,10 @@ const dummy = (buff, at = 7, w = 'longsword') => { const B = boot(11), G = B.G, 
   t('이동력 6 · 여섯 걸음 · 걸음마다 0.5초', G.Battle.moveOf(p) === 6 && st.length === 6 && st.every(e => near(e.dur, 0.5, 1e-9) && Math.hypot(e.x1 - e.x0, e.y1 - e.y0) < 1.5), [G.Battle.moveOf(p), st.length]);
   t('6칸 밖에서 3.0초 ± 1틱에 붙어 휘두른다', at != null && near(at, 3, dt) && Math.hypot(p.x - m.x, p.y - m.y) < 1.5 && !lap, at); }
 
-// 다음 무리: 적이 다 쓰러지면 고리(G.Battle.refill)가 세운 무리와 이어 싸운다
-{ const B = boot(5), G = B.G, { f, r } = world(B); spawn(B, r, GOB3.slice(0, 1)); let left = 1;
-  G.Battle.refill = (f, rt) => { if (!left) return false; left--; spawn(B, rt, GOB3.slice(1)); return true; };
-  const o = run(B, f, r), wv = o.ev.filter(e => e.k === 'wave'); G.Battle.refill = null;
-  t('다음 무리가 들어와 끝까지 싸운다 · wave 사건', o.win && wv.length === 1 && wv[0].i === 2 && wv[0].n === 2 && r.mons.every(m => m.hp <= 0), JSON.stringify(wv)); }
+// 한 전투의 적은 한 번에 (2026-11-30): 무리 보충이 없다 — 선 적이 다 쓰러지면 끝난다. 보충 고리(옛 G.Battle.refill)를 걸어 두어도 부르지 않고 wave 사건도 없다
+{ const B = boot(5), G = B.G, { f, r } = world(B); spawn(B, r, GOB3); let asked = 0; G.Battle.refill = () => { asked++; spawn(B, r, GOB3); return true; };
+  const o = run(B, f, r); delete G.Battle.refill;
+  t('한 전투에 무리 보충이 없다: 선 적 셋이 쓰러지면 승리 · 보충 고리를 안 부른다 · wave 사건 없음', o.win && !asked && !o.ev.some(e => e.k === 'wave') && r.mons.length <= 3 && r.mons.every(m => m.hp <= 0), [o.win, asked, r.mons.length]); }
 
 // ── 2단계: SRD 차례 기반 장치의 번역 ──
 // 한 사람 대 체력 큰 상대 (스킬 없이 · 피해 주사위는 평균으로 고정 — 크기를 숫자 그대로 본다). mons = [[이름, x, y, 덮어쓸 것], …]
@@ -156,16 +157,24 @@ const FIVE = [['dragoon', 5, HUMAN], ['rogue', 5, HUMAN], ['archer', 5, HUMAN], 
   const rest = r.party.filter(q => !q.dead); r.shortDone = false; for (const q of rest) q.hp = 1; G.Res.afterFight(r); // 짧은 휴식을 억지로 한 번 더 (층에 한 번 · 체력이 낮을 때 쉰다)
   t('전투가 끝날 때 누워 있던 영웅은 뒤처리(짧은 휴식) 뒤에도 일어나지 않는다 · 판의 사망자', Q.rest === 2 && r.shortDone && rest.some(q => q.hp > 1) && p.dead && p.hp <= 0 && !p.stable && G.Dive.fallen(st, r, false).ids.join() === p.merc.hid, [Q.rest, r.shortDone, rest.map(q => q.hp), p.dead]); }
 
-// 쓰러진 영웅을 클레릭이 제 맥박에 일으킨다 (치유 스킬을 든 클레릭 — 쿨타임 'cure'): 일어나면 다시 걷고 휘두른다 (사망 내성은 꺼 둔다 — 치유로만 일어나게)
-{ const { G, r, ev, at } = fell(3, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']], [0], { hp: 600, tend: true, maxT: 40, save: 0 }), p = r.party[0], id = p.merc.uid, c = r.party[1];
-  const dn = at('down', id)[0], up = at('up', id)[0], sw = at('swing', id);
-  t('치유를 받으면 일어나 다시 휘두른다 (up 사건 · 6초 안 · 그 뒤의 휘두름)', dn != null && up != null && up - dn <= 6 + 0.1 && sw.some(v => v > up) && !sw.some(v => v > dn && v <= up) && c.merc.cdK.cure != null, [dn, up, sw.filter(v => v > up).length, JSON.stringify(c.merc.cdK)]); }
+// 쓰러진 영웅을 칸에 치유 스킬을 든 영웅이 그 스킬로 일으킨다 (2026-11-30 — 직업과 무관 · 그 스킬의 사거리 · 쿨타임 · 회복량 그대로 · 제 스킬 시계가 돌아올 때): 일어나면 다시 걷고 휘두른다 (사망 내성은 꺼 둔다 — 치유로만 일어나게)
+//   옛 길(클레릭 직업만 · 사거리 없이 · 따로 도는 쿨타임 'cure')은 이 루프에서 안 탄다
+for (const [cls, b] of [['cleric', 'cleric'], ['scout', 'druid_heal'], ['bard', 'bard_heal']]) {
+  const { G, r, ev, at } = fell(3, [['dragoon', 5, HUMAN], [cls, 5, HUMAN, b]], [0], { hp: 600, tend: true, maxT: 40, save: 0 }), p = r.party[0], id = p.merc.uid, c = r.party[1], T = G.Battle.TUNE;
+  const dn = at('down', id)[0], up = at('up', id)[0], sw = at('swing', id), by = ev.find(([t0, e]) => e.k === 'cast' && e.id === c.bid && near(t0, up, T.TICK) && G.Skill.SK[e.sk]?.heal)?.[1].sk;
+  t(`${b}: 치유 스킬로 일으킨다 (up 사건 · 스킬 시계 한 바퀴 안 · 그 스킬의 쿨타임이 돈다 · 그 뒤의 휘두름)`, dn != null && up != null && up - dn <= T.SK_GAP + T.SK_RETRY + 0.1 && !!by && c.merc.cdK[by] != null && c.merc.cdK.cure == null && sw.some(v => v > up) && !sw.some(v => v > dn && v <= up), [dn, up, by, JSON.stringify(c.merc.cdK)]); }
+// 사거리 밖이면 못 일으킨다 (치유 스킬의 사거리를 0.5칸으로 줄여 본다) · 치유 스킬을 든 영웅은 지혜 판정(숨 붙이기)도 하지 않는다
+{ let aid = 0; const { r, at } = fell(3, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']], [0], { hp: 600, tend: true, maxT: 30, save: 0, pre: G => { for (const k in G.Skill.SK) if (G.Skill.SK[k].heal) G.D.SK_RANGE[k] = 0.5; const a0 = G.Story.aid; G.Story.aid = function () { aid++; return a0.apply(this, arguments); }; } }), p = r.party[0];
+  t('치유 스킬의 사거리 밖에 쓰러진 동료는 못 일으킨다 (옛 일으키기 · 숨 붙이기 길도 안 탄다)', at('down', p.merc.uid).length === 1 && !at('up', p.merc.uid).length && p.dead && !aid, [at('up', p.merc.uid), aid]); }
+// 치유 스킬이 없는 동료는 지금대로 제 맥박에 숨을 붙인다 (지혜 판정 — 일으키지는 못한다)
+{ let aid = 0; const { r, at } = fell(3, [['dragoon', 5, HUMAN], ['rogue', 5, HUMAN]], [0], { hp: 600, tend: true, maxT: 30, save: 0, pre: G => { const a0 = G.Story.aid; G.Story.aid = function () { aid++; return a0.apply(this, arguments); }; } }), p = r.party[0];
+  t('치유 스킬이 없는 동료: 맥박마다 돌본다 (숨 붙이기) · 일으키지는 못한다', aid >= 2 && !at('up', p.merc.uid).length, aid); }
 
 // 전멸: 전원이 누우면 진다 — 전원이 사망자 · rt.turn은 null · 옛 엔진의 전멸 깃발이 남지 않는다. 그 저장으로 다음 판을 새로 세워 싸울 수 있다
 { const B = boot(2), G = B.G, D = G.Dive, { f, r, st, s } = world(B, [['dragoon', 1], ['cleric', 1]]), uids = r.party.map(p => p.merc.uid).join(); spawn(B, r, [['오우거', 12, 5], ['오우거', 12, 7], ['오우거', 12, 9]]);
   const o = run(B, f, r), dn = o.ev.filter(e => e.k === 'down'), fl = D.fallen(st, r, true);
   t('전멸: 지고 끝난다 · rt.turn · rt.bt는 null · 전멸 깃발(rt.phase)이 남지 않는다', !o.win && !o.timeout && r.turn === null && r.bt === null && r.phase === 'explore' && !r.reviveT, [o.win, o.t, o.timeout, r.phase]);
-  t('전멸: 묻지 않고 · 몸은 파티에 그대로 · 전원이 사망자', !r.ask && r.party.every(p => p.dead && !p.dying && !p.stable) && r.party.map(p => p.merc.uid).join() === uids && dn.length === 2 && fl.ids.length === 2 && fl.ms.length === 2, [!!r.ask, dn.length, fl.ids]);
+  t('전멸: 묻지 않고 · 몸은 파티에 그대로 · 전원이 사망자', !r.ask && r.party.every(p => p.dead && !p.dying && !p.stable) && r.party.map(p => p.merc.uid).join() === uids && dn.length >= 2 /* 일으켜 세워졌다가 다시 쓰러질 수 있다 */ && fl.ids.length === 2 && fl.ms.length === 2, [!!r.ask, dn.length, fl.ids]);
   st.done = 'lose'; D.settleRun(s, st, f, true, fl.ms); D.bank(s, f); D.bury(s, fl.ids); const empty = !D.heroes(s).length;
   const { f: f2, r: r2 } = D.world(s, room()), st2 = B.RUN.newRun(5, r2.party.map(() => 'fighter'), 1); D.outfit(st2, r2, s); r2.party.forEach((p, i) => { p.x = 5; p.y = 6 + i * 2; }); spawn(B, r2, GOB3.slice(0, 1));
   const o2 = run(B, f2, r2); t('전멸 뒤: 명단이 비고 · 신참 둘로 다음 판을 새로 세워 싸운다', empty && r2.party.length === 2 && r2.party.every(p => p.merc) && r2.phase === 'explore' && !o2.timeout && r2.turn === null && r2.bt === null, [empty, r2.party.length, o2.win, o2.t]); }
@@ -240,7 +249,7 @@ const twin = build => { const { B, G, f, r, p, m, S } = duel(8, ['dragoon', 5, H
   const h0 = G.Fantasy.hurt; G.Fantasy.hurt = function (f, rt, o, d, src, from) { if (now && from === p) { now = false; off.push(d); } return h0.apply(this, arguments); };
   const o = run(B, f, r, { maxT: 30 }); return { G, p, m, S, off, sw: o.ev.filter(e => e.k === 'swing' && e.id === p.bid).length, b: G.Dnd.weapon(p).b, per: G.Battle.period(p, m), style: G.Opt.of(p.merc).includes('fs_twf') }; };
 { const a = twin('fighter_twin'), b = twin('fighter'), T = a.G.Battle.TUNE, lo = v => v / a.S - 1e-9, hi = v => v / a.S + 1;
-  t('쌍수: 주기 = 6 ÷ (3 × (공격 2 + 보조 손 1) × 경량) · 30초 휘두름의 셋 중 하나가 둘째 무기', near(a.per, 6 / (3 * 3 * T.W_LIGHT), 1e-9) && Math.abs(a.sw - 30 / a.per) <= 1 && Math.abs(a.off.length - a.sw / 3) <= 1, [a.per, a.sw, a.off.length]);
+  t('쌍수: 주기 = 6 ÷ (3 × (공격 2 + 보조 손 1)) — 경량 배율 없이 공격 속도 1 · 30초 휘두름의 셋 중 하나가 둘째 무기', near(a.per, 6 / (3 * 3), 1e-9) && a.G.Battle.aspd(a.p) === 1 && T.W_LIGHT > 1 && Math.abs(a.sw - 30 / a.per) <= 1 && Math.abs(a.off.length - a.sw / 3) <= 1, [a.per, a.sw, a.off.length]);
   t('보조 손의 피해: 그 무기의 주사위(단검 1d4) + 능력치 — 쌍수 전투 방식이 없으면 능력치를 더하지 않는다', a.style && !b.style && a.b >= 3 && b.b >= 3 && a.off.every(d => d >= lo(4 + a.b) && d < hi(4 + a.b)) && b.off.length >= 15 && b.off.every(d => d >= lo(4) && d < hi(4)), [a.b, Math.min(...a.off), Math.max(...a.off), b.b, Math.min(...b.off), Math.max(...b.off)]); }
 { const B = boot(8), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN, 'fighter_twin']]), p = r.party[0], [m] = spawn(B, r, [['오우거', 7, 7]]); m.hp = m.max = 1e6; p.hp = p.max = 1e6;
   const o = run(B, f, r, { maxT: 30 }), sk = o.ev.filter(e => e.k === 'cast').map(e => e.sk);
@@ -251,6 +260,27 @@ const twin = build => { const { B, G, f, r, p, m, S } = duel(8, ['dragoon', 5, H
   const S = G.Skill.SK.fs_twf, r0 = S.run, who = new Set(); let n = 0, rounds = 0; S.run = function (c) { n++; who.add(c); return r0.apply(this, arguments); };
   for (let k = 0; k < 600 && rounds < 8; k++) { G.tick(0.1); rounds = r.turn ? r.turn.round : rounds; } S.run = r0;
   t('옛 턴 엔진: 쌍수 영웅이 라운드마다 보조 손으로 친다 (방패 든 동료는 아니다)', !r.bt && rounds >= 8 && n >= 5 && who.size === 1 && who.has(r.party[0]), [rounds, n, who.size]); }
+
+// ── 체력 배율 K (3단계 뒤 절반, 2026-11-30): 원정이 실시간으로 돌 때(G.Dive.TUNE.RT)만 양쪽 체력 × K — 피해는 SRD 그대로. 체력을 더하는 것(치유 · 임시 체력)도 같은 배율로, 한 번만 ──
+// 같은 씨앗의 세계를 켠 채 · 끈 채 세워 견준다: 영웅 · 등록증 · 몬스터 · 우두머리(× K_BOSS) · 소환수. 탐사 기록의 체력(함정 · 사건의 피해가 SRD 주사위)은 켜도 SRD 크기
+{ const B = boot(1), G = B.G, T = G.Battle.TUNE, kb = T.K_BOSS; T.K_BOSS = 1.5;
+  const hpOf = on => { G.Dive.TUNE.RT = on; B.seed(9); const { f, r, st } = world(B, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']]), [m] = spawn(B, r, [['오우거', 12, 7]]), [bs] = G.Encounter.spawnRoom(r, [[14, 7]], [['오우거', 1]], r.party[0], { boss: true }), w = G.Sum.spawn(f, r, G.SRD_MON.wolf, { by: r.party[0] }); return { p: r.party[0].max, sheet: G.Tavern.sheet(r.party[0].merc).hp, m: m.max, sc: m.scale, bs: bs.max, w: w.max, run: st.party[0].max, k: G.Battle.K() }; };
+  const on = hpOf(true), off = hpOf(false); G.Dive.TUNE.RT = true; T.K_BOSS = kb;
+  t('체력 배율: 켜면 영웅 · 등록증 · 몬스터 · 소환수 체력이 K배 · 우두머리는 K × K_BOSS배 · 탐사 기록의 체력은 SRD 크기', T.K > 1 && on.k === T.K && near(on.p, off.p * T.K, 1e-6) && near(on.sheet, off.sheet * T.K, 1e-6) && on.m === Math.round(off.m * T.K) && on.sc === T.K && on.bs === Math.round(off.m * T.K * 1.5) && on.w === Math.round(off.w * T.K) && on.run === off.run && on.run === Math.round(off.p), JSON.stringify([on, off]));
+  t('끄면 (화면이 옛 턴 엔진인 동안) 배율 1 — 우두머리도 SRD 체력 그대로', off.k === 1 && off.sc === 1 && off.bs === off.m && off.m === G.Foe.stat({ n: '오우거', ...G.D.F.mon['오우거'] }).block.hp, JSON.stringify(off)); }
+// 치유 스킬 한 번의 회복량이 K배 (주사위는 최대 눈으로 고정 — 치유의 말 2d4 + 능력치): 다친 영웅(최대 체력은 넉넉히)이 그 시전 틱에 얻은 체력을 켠 채 · 끈 채 견준다
+// 임시 체력(거짓 생명 2d4 + 4)도 K배 — 옛 규칙이 스스로 곱하는 체력 배율과 겹쳐 K²이 되지 않는다
+{ const once = (on, sk, who) => { const B = boot(4), G = B.G; G.Dive.TUNE.RT = on; const { f, r } = world(B, [['dragoon', 5, HUMAN], [who, 5, HUMAN]]), [m] = spawn(B, r, [['오우거', 16, 7]]), [p, c] = r.party; m.hp = m.max = 1e6; m.stop = 1e9; p.max = 1e6; p.hp = 1; G.Dnd.dice = (n, d) => n * d; G.Guild.active = mm => (mm === c.merc ? [sk] : []);
+    let got = null, hp = p.hp; run(B, f, r, { maxT: 20, each: (r, ev) => { if (got == null && ev.some(e => e.k === 'cast' && e.sk === sk)) got = [p.hp - hp, c.thp || 0]; hp = p.hp; } }); return { got, K: G.Battle.TUNE.K }; };
+  const a = once(true, 'sr_hword', 'cleric'), b = once(false, 'sr_hword', 'cleric'), ta = once(true, 'sp_false_life', 'mage'), tb = once(false, 'sp_false_life', 'mage');
+  t('치유 스킬 한 번의 회복량이 K배 (끈 채로는 SRD 그대로: 2d4 최대 8 + 능력치)', !!a.got && !!b.got && b.got[0] >= 8 && b.got[0] <= 8 + 5 && near(a.got[0], b.got[0] * a.K, 1e-6), [a.got, b.got]);
+  t('임시 체력도 K배 (거짓 생명 2d4 + 4 최대 12 — K²이 아니다)', !!ta.got && !!tb.got && tb.got[1] >= 12 && tb.got[1] <= 18 && near(ta.got[1], tb.got[1] * ta.K, 1e-6), [ta.got, tb.got]); }
+// 사망 내성 20: 체력 1로 일어난다 — K를 곱하지 않는다 (누운 영웅의 맥박은 회복 배율 밖)
+{ const hp = []; const { G, r, at } = fell(3, FIVE, [1], { save: 20, pre: G => { const s0 = G.Story.deathSave; G.Story.deathSave = function (f, rt, p) { const out = s0.apply(this, arguments); hp.push(p.hp); return out; }; } }), p = r.party[1];
+  t('사망 내성 20의 체력 1은 그대로 (K배가 아니다)', G.Battle.K() > 1 && hp.length >= 1 && hp.every(v => v === 1) && at('up', p.merc.uid).length === hp.length, hp); }
+// 일으킨 체력도 K배: 쓰러진 영웅(최대 체력 넉넉히)을 치유의 말로 일으키면 끈 채로 일으킨 체력의 K배로 선다 (주사위 최대 눈)
+{ const up = on => { let got = null; const { G } = fell(3, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']], [0], { hp: 600, tend: true, maxT: 30, save: 0, pre: (G, w) => { G.Dive.TUNE.RT = on; G.Dnd.dice = (n, d) => n * d; w.r.party[0].max = 1e6; G.Guild.active = (a0 => mm => a0(mm).filter(k => !G.Skill.SK[k]?.heal || k === 'sr_hword'))(G.Guild.active); }, each: (r, ev) => { if (got == null && ev.some(e => e.k === 'up')) got = r.party[0].hp; } }); return { got, K: G.Battle.TUNE.K }; }, a = up(true), b = up(false);
+  t('치유 스킬로 일으킨 체력도 K배 (치유의 말 2d4 최대 8 + 능력치 …)', a.got != null && b.got >= 8 && b.got <= 20 && near(a.got, b.got * a.K, 1e-6), [a.got, b.got]); }
 
 console.log(`battle_rules: 통과 ${ok} · 실패 ${bad}`);
 process.exit(bad ? 1 : 0);

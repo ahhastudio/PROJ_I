@@ -56,7 +56,7 @@ G.Gear = (() => {
 
   // ── 그 사람이 그 장비를 끼면 ──
   // 무기 종류의 공격 속도 (2026-11-30): 값 · 유도는 실시간 전투 쪽 한 곳(G.Battle.wSpd — SRD 무기 속성에서), 여기는 읽어서 적기만. spdTxt: 1.2 · 0.85 · 1.0 꼴
-  const spdOf = k => G.Battle?.wSpd(k) ?? 1, spdTxt = v => v.toFixed(2).replace(/0$/, '');
+  const spdOf = (k, dual) => G.Battle?.wSpd(k, dual) ?? 1, spdTxt = v => v.toFixed(2).replace(/0$/, '');
   const avg = (w, shield) => { const dd = !shield && w.vd ? w.vd : w.dd; return w.dn * (dd + 1) / 2 + (w.flat || 0); };
   const dmgTxt = (w, shield) => `${w.dn}d${!shield && w.vd ? w.vd : w.dd}`;
   const caster = m => { const q = N().weapon({ merc: m }), g = N().gearWeapon(m); return q.d !== g.d || q.t !== g.t || q.n !== g.n; }; // 기본 공격이 소마법이다 (든 무기를 안 쓴다)
@@ -96,7 +96,7 @@ G.Gear = (() => {
     if (v.slot === 's') return e.shield ? (x.kind === 'magic' ? '방패와 바꾼다' : '') : `AC ${N().acBase({ merc: m })} → ${acWith(m, { shield: true })}`;
     if (v.slot === 't') return h.t.length >= 2 ? '하나와 바꾼다' : '빈 칸';
     if (v.kind === 'focus') return h.w ? `${nameOf(h.w)}와 바꾼다` : '무기 대신 든다';
-    const w = S().WEAPON[v.k], cur = S().weaponOf(m), s0 = spdOf(e.w), s1 = spdOf(v.k); // 공격 속도는 달라질 때만 (기본 공격이 소마법인 사람은 무기 속도를 안 쓴다 — js/game/battle.js)
+    const w = S().WEAPON[v.k], cur = S().weaponOf(m), dual = !!off(m), s0 = spdOf(e.w, dual), s1 = spdOf(v.k, dual && light(v.k)); // 공격 속도는 달라질 때만 (기본 공격이 소마법인 사람은 무기 속도를 안 쓴다 · 쌍수인 사람은 경량 배율을 안 받는다 — js/game/battle.js)
     return `${cur.n} ${dmgTxt(cur, e.shield)} → ${w.n} ${dmgTxt(w, e.shield && !two(v.k))}${s0 !== s1 && !caster(m) ? ` · 공격 속도 ${spdTxt(s0)} → ${spdTxt(s1)}` : ''}${two(v.k) && e.shield ? ' · 방패를 내린다' : ''}${caster(m) ? ' (주문으로 싸운다)' : ''}`;
   }
   // 더 나아지나 (기본 장비의 굴림 · 추천용): 무기는 평균 피해, 갑옷 · 방패는 AC

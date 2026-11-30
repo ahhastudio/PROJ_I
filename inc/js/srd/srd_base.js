@@ -74,8 +74,9 @@ G.SRD = (() => {
     // 장비: 사람마다 m.eq = { w, a, shield }. 처음은 직업 시작 장비
     eq(m) {
       if (!m.eq || m.eqCls !== m.cls || !WEAPON[m.eq.w] || !ARMOR[m.eq.a]) { const st = (CLS[m.cls] || CLS.archer).start; m.eq = { ...st, shield: !!st.shield }; m.eqCls = m.cls; m.eqFs = null; }
-      // 파이터의 기본 무기는 전투 방식을 따른다. 직접 바꾼 무기는 건드리지 않는다
-      if (m.cls === 'dragoon' && G.Opt) { const fs = (m.opts || (m.opts = G.Opt.roll(m))).fs?.[0]; if (fs && m.eqFs !== fs) { const was = KIT[m.eqFs] || CLS.dragoon.start, kit = KIT[fs]; if (kit && m.eq.w === was.w && !!m.eq.shield === !!was.shield) Object.assign(m.eq, kit); m.eqFs = fs; } }
+      // 전투 방식을 가진 직업(파이터 · 팔라딘 · 레인저)의 기본 무기는 전투 방식을 따른다 (2026-11-30 — 전에는 파이터만: 강타 · 심판 팔라딘이 장검 + 방패로 시작해 대형 무기 방식이 꺼져 있었다). 직접 바꾼 무기는 건드리지 않는다.
+      //   방어 방식의 장검 + 방패는 파이터만 (팔라딘은 시작 장비가 이미 그것이고, 레인저는 활을 내려놓지 않는다). 전투 방식을 아직 안 고른 팔라딘 · 레인저는 시작 장비 그대로
+      if (['dragoon', 'paladin', 'archer'].includes(m.cls) && G.Opt) { const fs = (m.opts || (m.cls === 'dragoon' ? (m.opts = G.Opt.roll(m)) : {})).fs?.[0]; if (fs && m.eqFs !== fs) { const was = KIT[m.eqFs] || CLS[m.cls].start, kit = fs === 'fs_defense' && m.cls !== 'dragoon' ? null : KIT[fs]; if (kit && m.eq.w === was.w && !!m.eq.shield === !!was.shield) Object.assign(m.eq, kit); m.eqFs = fs; } }
       return m.eq;
     },
     // 전투 방식이 지금 장비로 효과를 내나 (SRD Fighting Style Feats)

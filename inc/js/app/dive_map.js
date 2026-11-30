@@ -118,7 +118,7 @@ const DIVEMAP = (() => {
         if (o.fogBox[n.id]) { const [fx, fy] = o.fogBox[n.id]; if (n.seenMap && ICON[n.type]) bitmap(x, ICON[n.type], Math.round((fx - x0 + 1.5) * c - 8), Math.round((fy - y0 + 1.5) * c - 8), 2); else text(x, '?', (fx - x0 + 1.5) * c, (fy - y0 + 1.5) * c + 5, PAL.ink, { size: 12, bold: true, plate: false }); continue; } // 종류만 본 방 (원정: 이웃 방) — 아이콘
         if (n.name) text(x, n.name, cx, ry + 13, PAL.ink, { size: 12, maxW: mw });
         const low = rh < 64, ic = ICON[n.type]; if (ic && n.visited && (!low || !(n.hostile && n.g))) bitmap(x, ic, Math.round(cx - 8), Math.round(ry + rh / 2 - 12), 2); // 낮은 방(3칸): 아이콘 없이 글씨만 (겹치지 않게)
-        if (n.hostile && n.g) { const u = n.g.units || [[n.g.name, n.g.count]]; text(x, `${u[0][0]} ×${u.reduce((a, q) => a + q[1], 0)}`, cx, ry + rh / 2 + (low ? 5 : 16), n.visited ? PAL.ink : PAL.pen, { size: 11, maxW: mw }); }
+        if (n.hostile && n.g) { const u = G.Dive.foesOf(V, n); text(x, `${u[0][0]} ×${u.reduce((a, q) => a + q[1], 0)}`, cx, ry + rh / 2 + (low ? 5 : 16), n.visited ? PAL.ink : PAL.pen, { size: 11, maxW: mw }); }
         const ev = n.type === 'event' ? G.Dive.evOf(st.S, fl, n.id) : null, rw0 = G.Dive.reward(n, fl), by = ry + rh - 4;
         if (rw0.gem) bitmap(x, GEM, Math.round(rx + 4), Math.round(ry + rh - 22), 1, { 1: PAL.ink, 3: '#5fc7d9' }); // 보석이 나오는 방
         if (rw0.items) { const t0 = `물건 ${rw0.items}`, tw = text(x, t0, cx - rw0.r.length * 3 - 2, by, PAL.ink, { size: 10 }); rw0.r.forEach((k, i) => { const dx = Math.round(cx + tw / 2 - rw0.r.length * 3 + 1 + i * 6), dy = by - 7; x.fillStyle = PAL.ink; x.fillRect(dx - 1, dy - 1, 6, 6); x.fillStyle = RC[k]; x.fillRect(dx, dy, 4, 4); }); }
