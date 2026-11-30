@@ -18,8 +18,8 @@ G.Gear = (() => {
   const R_W = [0, 6, 3, 1.5, 0.5];                   // 희귀도 무게 (상한 안에서)
   const R_N = ['', '고급', '희귀', '매우 희귀', '전설'];
   const GP_CAP = [75, 75, 200, 200, 750, 750, 1500, 1500, 1500, 1500]; // 층 → 기본 장비의 SRD 값 상한 (1 · 2층은 사슬 갑옷급, 7층부터 판금)
-  const P_MAGIC = { fight: 0.3, elite: 0.6, boss: 1, treasure: 0.7, shop: 1 }; // 마법 물건일 확률 (아니면 기본 장비). 1 · 2층은 절반
-  const N_DROP = { fight: 0.15, elite: 1, boss: 2, treasure: 1 };             // 방 종류 → 나오는 수 (1 미만은 확률)
+  const P_MAGIC = { fight: 0.3, elite: 0.6, boss: 1, treasure: 0.7, shop: 1, vault: 1 }; // 마법 물건일 확률 (아니면 기본 장비). 1 · 2층은 절반
+  const N_DROP = { fight: 0.15, elite: 1, boss: 2, treasure: 1, vault: 2 };   // 방 종류 → 나오는 수 (1 미만은 확률) · vault = 막힌 방(잠김 · 봉인 너머)의 상자
   const PRICE_R = [0, 120, 300, 700, 1500];          // 상인: 마법 물건 값 (금화)
   const f10 = floor => (G.Gear.half ? Math.ceil(floor / 2) : floor); // 원정(20층)은 10층용 표에 반으로 맞춘다 — G.Dive.hook이 켠다
   const cap = (floor, type) => (type === 'boss' && f10(floor) >= 9 ? 4 : R_CAP[Math.max(0, Math.min(9, f10(floor) - 1))]);
@@ -230,5 +230,5 @@ G.Gear = (() => {
     if (rng() < 0.35) { const d = rollMagic(floor, 'shop', rng, f, party); if (d) out.push(d); }
     return out.map(d => ({ d, cost: price(d) }));
   }
-  return { R_CAP, R_N, GP_CAP, N_DROP, SLOT_N, cap, roll, drops, take, bag, count, info, can, cmp, better, suits, equip, unequip, worn, options, slotOf, price, stock, kindOf, bases, att, attuned, nameOf, held, off, tOf, pinRes, spdTxt };
+  return { R_CAP, R_N, GP_CAP, N_DROP, SLOT_N, cap, roll, rollBase, rollMagic, drops, take, bag, count, info, can, cmp, better, suits, equip, unequip, worn, options, slotOf, price, stock, kindOf, bases, att, attuned, nameOf, held, off, tOf, pinRes, spdTxt };
 })();

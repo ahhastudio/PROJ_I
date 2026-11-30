@@ -121,7 +121,11 @@ G.Dive = (() => {
   // ── 죽음의 값 · 파티 짐 (2026-11-23) — 시험값은 이 표 하나 ──
   //   BAG_BASE: 짐 기본 칸 · BAG_STEP: 「짐 칸」 해금 한 단계 · SUP: 물자 하나 값(출발 때) · 힘 수정치(0 이상)만큼 영웅마다 칸이 는다
   const TUNE = { BAG_BASE: 4, BAG_STEP: 2, SUP: { torch: 5, camp: 3 }, RAID: 0.2, HIT: { pc: 5, mon: 3 }, SMALL_ROOMS: true, ROOM_TK: 3, FIT_ROOM: true, FIT_W: 1, FIT_H: 1, PACE: 0.7, WAVE: { fight: 1.3, elite: 1.15, boss: 1.2, pay: 1.2 },
-    VIEW_K: 0.87, RT: false }; // RT: 원정 전투가 실시간 루프(G.Battle)로 도는가 — 켜면 양쪽 체력에 G.Battle.TUNE.K가 걸린다 (G.Battle.K — 아래 hook). 원정 화면(js/app/dive_ui.js world)이 켠다 · 시험 · 랩은 켜고 돈다
+    VIEW_K: 0.87, RT: false,
+    // PICK: 전투 승리 보상 셋 중 하나 (lootOffer — 아래 「전투 승리 보상」, 2026-11-30 출발값 · 맞추지 않음). 양 배율 m = K[전투 종류] × (막힌 방이면 BIG)
+    //   GOLD: 금화 (a + b × 층) × m · CAMP: 야영 물자 × m · XP: 파티 전원 그 레벨 필요 경험치의 비율 × m · BOON: 축복 수치 + BOON_UP × (m − 1)
+    //   MAGIC: 장비가 마법 물건일 확률 (1 · 2층은 절반 — 아니면 기본 장비 = 일반) · UP: 전투 종류의 등급 보정 · PITY: 희귀(HI) 아래가 나올 때마다 한 단계 오를 확률이 이만큼 는다
+    PICK: { GOLD: [12, 4], CAMP: 1, XP: 0.15, BOON: 0.15, BOON_UP: 0.05, K: { fight: 1, elite: 2, boss: 3 }, BIG: 2, MAGIC: 0.3, UP: { fight: 0, elite: 1, boss: 2 }, PITY: 0.15, HI: 2 } }; // RT: 원정 전투가 실시간 루프(G.Battle)로 도는가 — 켜면 양쪽 체력에 G.Battle.TUNE.K가 걸린다 (G.Battle.K — 아래 hook). 원정 화면(js/app/dive_ui.js world)이 켠다 · 시험 · 랩은 켜고 돈다
     /* VIEW_K: 작은 방 모드의 화면 배율 (2026-11-24 사용자: 「캐릭터는 조금 더 줄여야」 — 인형 45px → 39px쯤, 예전 전투 33px와의 사이) */ // SMALL_ROOMS: 작은 방 · PACE: ×1의 빠르기 배율 (2026-11-24 — 0.7 = 30% 느리게) // HIT: 원정의 명중 보정 (d20에 더함) — 실측 영웅 60% · 몬스터 40%라 빗나감이 절반이었다 (2026-11-24, 시험값) // 물자는 야영 물자 · 횃불 둘 (치유 물약은 원정에서 없앴다) · RAID: 안전하지 않은 방에서 야영할 때 이웃한 안 치운 적 무리마다 습격 확률 // 도둑 도구 · 열림 두루마리는 없앴다 (자물쇠 따기 = 로그의 스킬, 열림 = 주문 스킬)
   const SUP_KEYS = ['torch', 'camp']; // 계단 야영: 살아 있는 사람의 최대 체력 대비 회복 (4단계는 주문 슬롯 · 기술 횟수도 — 긴 휴식)
   const byId = id => TREE.find(t => t.id === id);
@@ -368,9 +372,63 @@ G.Dive = (() => {
   const rOf = x => G.Gear.info(x).r || 0;
   // 원정의 희귀도 표 (시험값): 구역마다 [고급, 희귀, 매우 희귀, 전설]의 무게. 우두머리는 두 번 굴려 높은 쪽 (gear.js). 9~10층은 매우 희귀 · 전설이 실제로 나오게
   const R_TABLE = [[10, 2, 0, 0], [8, 4, 0.5, 0], [5, 5, 1.5, 0.1], [3, 5, 3, 0.5], [1, 4, 4, 1.5]];
-  const R_UP = { elite: 1, treasure: 1 }; // 정예 · 보물 방은 한 구역 깊은 표로
+  const R_UP = { elite: 1, treasure: 1, vault: 2 }; // 정예 · 보물 방은 한 구역 깊은 표로 · 막힌 방(잠김 · 봉인 너머)의 상자는 두 구역
   const rRow = (floor, type) => R_TABLE[Math.min(R_TABLE.length - 1, Math.floor((floor - 1) / 4) + (R_UP[type] || 0))]; // 그 층 · 방 종류의 무게 줄: 구역(네 층)마다 한 줄 (20층). 실제 굴림(pickR)과 지도의 미리보기(reward)가 이 하나를 쓴다
-  function pickR(floor, type, rng = Math.random) { const w = rRow(floor, type); let x = rng() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < 4; i++) if ((x -= w[i]) < 0) return i + 1; return 1; }
+  function pickR(floor, type, rng = Math.random) { if (rWant) return rWant; const w = rRow(floor, type); let x = rng() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < 4; i++) if ((x -= w[i]) < 0) return i + 1; return 1; }
+  // ── 전투 승리 보상: 셋 중 하나 (2026-11-30 사용자: 「장비 / 금화 / 야영물자 / 추가 경험치 … 세가지가 뜨게」 + 축복 · 횃불 · 회복은 없다) ──
+  //   기본 보상(금화 · 경험치 · 전리품 — crawl fightDone)은 그대로 받고 그 위에 다섯 종류(L3_KINDS)에서 셋이 떠 하나를 고른다. 전투마다 저절로 떨어지던 장비는 이것으로 바꿨다 (crawl fightDone)
+  //   보통 = 다섯 중 서로 다른 셋 / 정예 = 하나는 반드시 장비 · 등급 한 단계 위 / 우두머리 = 장비 · 금화 · 경험치, 모두 우두머리 몫 (판이 끝나 야영 물자 · 축복은 쓸 데가 없다)
+  //   막힌 방(barred — 맞는 재주가 있어야 들어가는 방) = 양 × BIG · 장비 등급 +1. 수치는 TUNE.PICK
+  //   장비 등급 (lootTier) = 보통 전투의 굴림(MAGIC이면 pickR의 등급, 아니면 0 기본 장비) + 전투 종류 UP + 막힌 방 1 + 보정 1 (확률 = s.pity × PITY — 희귀 아래가 나올 때마다 s.pity +1, 희귀 이상이 나오면 0 · 저장에 남는다)
+  //   축복 = 다음 전투 한 번 · 파티 전원 · 하나만 든다 (st.boon — 새로 고르면 바뀐다): aspd 공격 속도 · dmgP 주는 피해 · taken 받는 피해 (e.bf.boon — 전투가 시작될 때 걸고 끝나면 뗀다, hook)
+  const L3_KINDS = ['gear', 'gold', 'camp', 'xp', 'boon'], BOONS = ['aspd', 'dmgP', 'taken'];
+  const barred = n => PARTS[n?.part]?.kind === 'locked'; // 잠긴 문 · 창살 · 봉인 · 무너진 길 너머
+  let rWant = 0; // 등급을 정해 굴리는 동안 (lootGear): pickR이 이 등급을 낸다
+  const shuf = (a, rng) => a.map(x => [rng(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
+  function lootTier(floor, type, big, pity, rng = Math.random) {
+    const P = TUNE.PICK, r0 = rng() < P.MAGIC * (floor <= 2 ? 0.5 : 1) ? pickR(floor, 'fight', rng) : 0, up = rng() < Math.min(1, (pity || 0) * P.PITY) ? 1 : 0;
+    return Math.min(4, r0 + (P.UP[type] || 0) + (big ? 1 : 0) + up);
+  }
+  // 그 등급의 물건 하나 (굴린 것 drop): 0 = 기본 장비 · 1~4 = 그 등급 마법 물건 (그 등급에 파티가 쓸 것이 없으면 그 아래 · 그래도 없으면 기본 장비 — 기본 장비가 없으면 고급)
+  function lootGear(f, party, floor, r, rng) {
+    if (r <= 0) return G.Gear.rollBase(floor, rng, f, party) || lootGear(f, party, floor, 1, rng);
+    rWant = r; try { return G.Gear.rollMagic(floor, 'fight', rng, f, party) || G.Gear.rollBase(floor, rng, f, party); } finally { rWant = 0; }
+  }
+  const gearEntry = (f, d, floor) => { const x = G.Gear.take(f, d, floor), dd = xDesc(x); drain(f); return entryOf(dd); };
+  // 셋을 낸다 → [{ k: 'gear', e: 가방 줄(entryOf), r } | { k: 'gold' | 'camp', n } | { k: 'xp', p: 레벨 비율 } | { k: 'boon', b, v }]. s = 저장 (보정 s.pity) · party = 엔진 몸들 · type = fight | elite | boss · big = 막힌 방
+  function lootOffer(s, st, f, party, type, big, rng = Math.random) {
+    const P = TUNE.PICK, fl = st.floor || 1, m = (P.K[type] || 1) * (big ? P.BIG : 1), out = [];
+    const kinds = type === 'boss' ? ['gear', 'gold', 'xp'] : type === 'elite' ? ['gear', ...shuf(L3_KINDS.slice(1), rng).slice(0, 2)] : shuf(L3_KINDS, rng).slice(0, 3);
+    const spare = shuf(L3_KINDS.filter(k => k !== 'gear' && !kinds.includes(k)), rng); // 장비를 못 만들면 (파티가 쓸 것이 없다) 남은 종류로
+    for (const k of kinds) {
+      if (k === 'gear') { const d = lootGear(f, party, fl, lootTier(fl, type, big, s?.pity, rng), rng); if (!d) { if (spare.length) kinds.push(spare.shift()); continue; }
+        const e = gearEntry(f, d, fl); if (s) s.pity = e.r >= P.HI ? 0 : (s.pity || 0) + 1; out.push({ k, e, r: e.r }); }
+      else if (k === 'gold') out.push({ k, n: Math.round((P.GOLD[0] + P.GOLD[1] * fl) * m) });
+      else if (k === 'camp') out.push({ k, n: Math.round(P.CAMP * m) });
+      else if (k === 'xp') out.push({ k, p: Math.round(P.XP * m * 100) / 100 });
+      else if (k === 'boon') out.push({ k, b: BOONS[Math.floor(rng() * BOONS.length)], v: Math.round((P.BOON + P.BOON_UP * (m - 1)) * 100) / 100 });
+    }
+    return out;
+  }
+  const BOON_N = { aspd: '공격 속도', dmgP: '주는 피해', taken: '받는 피해' };
+  const lootTxt = o => (o.k === 'gear' ? `${RARITY[o.r || 0]} · ${o.e.n}` : o.k === 'gold' ? `금화 +${o.n}` : o.k === 'camp' ? `야영 물자 +${o.n}` : o.k === 'xp' ? `경험치 +${Math.round(o.p * 100)}%` : `${BOON_N[o.b]} ${o.b === 'taken' ? '−' : '+'}${Math.round(o.v * 100)}%`);
+  // 고른 것을 받는다: 장비 → 가방 (차면 기다리는 줄 — bagAdd) · 금화 · 야영 물자 → 탐사 기록 · 경험치 → 살아 있는 파티 전원 (엔진의 처치 경험치처럼 오르면 그 자리에서 레벨 업) · 축복 → st.boon
+  function lootTake(s, st, f, party, o) {
+    if (!o) return;
+    if (o.k === 'gear') { bagAdd(st, o.e); LOOT.push({ ...o.e }); if (o.e.k && s?.dex) s.dex.i[o.e.k] = (s.dex.i[o.e.k] || 0) + 1; }
+    else if (o.k === 'gold') st.gold += o.n;
+    else if (o.k === 'camp') st.items.camp = (st.items.camp || 0) + o.n;
+    else if (o.k === 'xp') for (const p of party) { const m = p.merc; if (!m || p.dead) continue; const lv0 = m.lv, cap = maxLv(m), Gd = G.Guild;
+      m.xp = (m.xp || 0) + Gd.needOf(m) * o.p; while (m.lv < cap && m.xp >= Gd.needOf(m)) { m.xp -= Gd.needOf(m); m.lv++; Gd.grow(m); Gd.giveBoons?.(m); } if (m.lv >= cap) m.xp = 0;
+      if (m.lv > lv0) { p.max = G.Fantasy.allyHP(f, p); if (G.Reward.pending(m)) autoPick(m); if (s?.cardOn === false) cardAuto(m); } }
+    else if (o.k === 'boon') st.boon = { b: o.b, v: o.v };
+    st.log?.push({ t: `보상 · ${lootTxt(o)}`, k: 'dv' });
+  }
+  // 사람 없이 도는 판(자동 · ?fork=0)에서 고르지 않으면 이것: 가방에 자리가 있으면 고급 이상 장비 > 야영 물자가 둘 이하면 물자 > 경험치 > 그 밖의 장비 > 금화 > 야영 물자 > 축복
+  function lootAuto(st, offer) { const room = (st.bagCap || 0) - bagUsed(st) >= 1, sc = o => (o.k === 'gear' ? (room && o.r >= 1 ? 0 : room ? 3 : 9) : o.k === 'camp' ? ((st.items.camp || 0) <= 2 ? 1 : 5) : o.k === 'xp' ? 2 : o.k === 'gold' ? 4 : 6);
+    return offer.reduce((b, o, i) => (sc(o) < sc(offer[b]) ? i : b), 0); }
+  // 축복을 뗀다 (전투가 끝났다 · 다음 전투가 시작되기 전)
+  function boonEnd(rt) { for (const p of rt?.party || []) if (p.bf) delete p.bf.boon; if (rt) rt.boon = null; }
   const LOOT = []; // 이번 판에 주운 것들: 가방에 넣은 그 줄(entryOf — { n, r, sl, k, gold, x, bag }) · 보석 { n, gem, gold, r: 0, cnt, bag } — 화면이 읽는다 (알림 · 결과 보고서), 판마다 outfit이 비운다
   const dexItems = () => Object.keys(G.D.ARTS).filter(k => !gearBan(G.D.ARTS[k])).map(k => ({ k, n: G.D.ARTS[k].n, r: G.D.ARTS[k].r || 1 })).sort((a, b) => a.r - b.r);
   const dexHeroes = () => G.Builds.LIST.filter(b => CLS.includes(b.cls) && !b.mc).map(b => ({ id: b.id, cls: b.cls, n: b.n }));
@@ -478,10 +536,11 @@ G.Dive = (() => {
       Lt.level = function (rt, x, y) { if (!rt?.dvDark || !rt.map) return lv0.apply(this, arguments); if (Lt.inDark(rt, x, y)) return -1; let v = 0; for (const q of Lt.sources(rt)) { const d = Math.hypot(x - q.x, y - q.y); if (d > q.d + 0.5) continue; if (d <= q.b + 0.5) return 2; v = 1; } return v; }; }
     { const F = G.Fantasy, hu0 = F.hurt, hm0 = F.hurtMember, kl0 = F.kill; // 결과 집계 (위)
       F.hurt = function (f, rt, m, dmg, src, from) { const c = cur?.stat && m ? ownerOf(from) : null, b = m?.hp; if (c) m._dvBy = c;
+        { const ow = from?.merc ? from : from?.kind === 'sum' ? from.by : null, k = ow ? G.Dnd.bsum(ow, 'dmgP') : 0; if (k && dmg > 0) arguments[3] = dmg * (1 + k); } // 축복 · 주는 피해 (받는 피해는 엔진의 taken 곱 — hurtMember 안)
         if (c && m.kind === 'mon' && m.stat && b > 0) { const dt = G.Skill.dtOver || G.Foe.dtype || (from?.merc ? G.Dnd.weapon(from).t : null), k = G.Foe.typeK(m, dt, from), w = tkWord(k); if (curS && m.n) affMark(curS, m.n); if (w) { const q = statOf(cur, c); q.tk = q.tk || {}; q.tk[w] = (q.tk[w] || 0) + 1; tkQ.push([from?.merc?.name || from?.by?.merc?.name || '', w]); if (tkQ.length > 8) tkQ.shift(); } } // 상성: 싸워 본 몬스터는 도감에 · 배율 기록
         const out = hu0.apply(this, arguments); if (c && b > 0) statOf(cur, c).dmg += b - Math.max(0, m.hp); return out; };
       F.hurtMember = function (f, rt, p, dmg, mo) { const b = p?.hp, out = hm0.apply(this, arguments); if (cur && p?.merc && b > 0 && p.hp <= 0) (cur.died = cur.died || {})[p.merc.uid] = cur.at; /* 쓰러진 방 (떨어진 장비 — settle) */ if (cur?.stat && p?.merc && b > 0) { const q = statOf(cur, hk(p.merc)); q.took += b - Math.max(0, p.hp); if (p.hp <= 0) q.downs++; hpSeen.set(p, { hp: Math.max(0, p.hp), max: p.max }); } return out; };
-      F.kill = function (f, rt, m, src, from) { if (cur?.stat && m?.kind === 'mon' && !m._dvDead) { m._dvDead = true; cur.stat.foes++; const c = ownerOf(from) || m._dvBy; if (c) statOf(cur, c).kills++; } return kl0.apply(this, arguments); }; }
+      F.kill = function (f, rt, m, src, from) { if (cur && m?.kind === 'mon') cur.fell = [m.x, m.y]; /* 마지막으로 쓰러진 적의 자리 (승리 보상이 놓이는 곳) */ if (cur?.stat && m?.kind === 'mon' && !m._dvDead) { m._dvDead = true; cur.stat.foes++; const c = ownerOf(from) || m._dvBy; if (c) statOf(cur, c).kills++; } return kl0.apply(this, arguments); }; }
     { const h0 = G.Story.heat; G.Story.heat = function (f, list) { h0.apply(this, arguments); for (const o of list) if (o.wvK && !o.wvDone) { o.wvDone = true; o.gold *= o.wvK; o.xpK = (o.xpK || 1) * o.wvK; } }; } // 늘어난 적의 값
     const m0 = G.Guild.mult; G.Guild.mult = function (m, k) { const v = m0.apply(this, arguments); return k === 'xp' ? v * XP_K * (curS ? catchK(m.lv, Math.max(...live.map(x => x.lv))) / pace(m.lv) : 1) : v; };
     const k0 = G.Guild.onKill; G.Guild.onKill = function (f, rt, mo) { if (cur && mo) cur.gold += killGold(mo); if (curS && mo?.n) { const e = curS.dex.m[mo.n] = curS.dex.m[mo.n] || { met: 1, kill: 0 }; e.kill++; }
@@ -505,6 +564,7 @@ G.Dive = (() => {
     { const DN = G.Dnd; DN.aura = tg => { const rt = G.RT.fantasy; if (!rt || tg.kind === 'mon' || tg.kind === 'rival') return 0; let v = 0; for (const a of rt.party) if (a.merc && !a.dead && G.Fantasy.sk(a, 'sr_aura') && Math.hypot(a.x - tg.x, a.y - tg.y) <= 3) v = Math.max(v, Math.max(1, DN.mod(DN.ab(a.merc).cha))); return v; }; }
     if (G.Lines) { const L = G.Builds.LIST, cls = new Set(G.Lines.LIST.map(b => b.cls)); for (let i = L.length - 1; i >= 0; i--) if (cls.has(L[i].cls) && !L[i].mc) L.splice(i, 1); L.push(...G.Lines.LIST); } // 밀리 · 원거리 직업은 계열 빌드로 (2026-11-27 — inc/SKILL_LINES.md)
     if (G.Builds?.CARD) { G.Builds.CARD.on = true; const gr0 = G.Guild.grow; G.Guild.grow = function (m) { cardInit(m); const out = gr0.apply(this, arguments); if (G.Builds.CARD.on && G.Builds.byId(m.build) && !G.Builds.byId(m.build).line) { const q = (m.cardq = m.cardq || []); if (CARD.PICK.includes(m.lv) && (m.picks || []).length + q.filter(x => x.kind === 'pick').length < G.Builds.SLOT_N) q.push({ lv: m.lv, kind: 'pick' }); else if (CARD.PICK.includes(m.lv) || CARD.SWAP.includes(m.lv)) q.push({ lv: m.lv, kind: 'swap' }); } return out; }; } // 레벨업 카드
+    if (G.Battle) { const b0 = G.Battle.begin; G.Battle.begin = function (f, rt) { boonEnd(rt); const out = b0.apply(this, arguments), b = cur?.boon; if (b) { cur.boon = null; rt.boon = b; for (const p of rt.party) if (p.merc && !p.dead) (p.bf = p.bf || {}).boon = { until: Infinity, [b.b]: b.b === 'taken' ? 1 - b.v : b.v }; } return out; }; } // 축복 (전투 승리 보상 — lootTake): 다음 전투가 시작될 때 파티 전원에게 · 든 것은 비운다 (공격 속도는 G.Battle aspd가 bsum으로 읽는다)
     G.Gear.pickR = pickR; G.Gear.noRand = true; G.Gear.half = true; G.Gear.ban = gearBan; // 원정의 희귀도 표 · 랜다트(지어낸 물건) 없이 SRD 물건만
     G.Gear.owned = () => (cur ? (cur.loot || []).concat(cur.pend || []) : []).concat(curS?.stash || []).map(e => e.x).filter(Boolean); // 굴림이 거르는 「이미 가진 것」: 원정의 가방(기다리는 줄까지) · 창고 — 세계의 가방(f.gearBag)은 원정에서 늘 비어 있다 (2026-11-30)
     // 하드코어 (2026-11-30, 실시간 전환 3단계 — 옛 턴 엔진과 실시간 루프 G.Battle이 같이 쓴다): 원정에는 부상 · 후퇴 · 내보내기 · 승계가 없다. 쓰러져도 죽어도 몸은 파티의 제자리에 남는다 (rt.party의 차례가 판 내내 그대로 — pair)
@@ -659,10 +719,13 @@ G.Dive = (() => {
   // ── 곁방 · 횃불 (설계서 층): 곁방(막다른 방)에 한 번 들를 때 횃불 하나 — 큰길 · 갈래는 공짜. 층마다 다시 채운다 (해금한 개수 + 빛 소마법이나 전원 암시야면 1)
   //    횃불이 없어도 들어간다: 적이 있는 방이면 기습당하고(적이 먼저), 그 밖이면 어둠 속 함정 피해 (탐사 규칙의 함정과 같은 2d6 · 민첩 13 내성이면 절반)
   // 방에서 얻는 것 (지도에 미리 — 실제 규칙의 값): 물건 수(G.Gear.N_DROP) · 나올 수 있는 등급(실제 굴림 pickR이 쓰는 무게 줄 rRow — 전에는 층을 2로 나눠 실제(4)보다 깊은 줄을 보였다, 2026-11-30) · 포로 구출 = 동료 +1 · 야영 = 긴 휴식(체력 100%)
+  //   전투 방 (2026-11-30 승리 보상 셋 중 하나): 정예 · 우두머리 · 막힌 방의 전투 = 장비 1 (고르면) · 그 장비가 낼 수 있는 등급 (lootTier — 보정 pity 몫은 빼고) / 막힌 방의 상자 = vault (물건 둘 · 두 구역 깊은 표)
+  const tierSet = (floor, type, big) => { const P = TUNE.PICK, w = rRow(floor, 'fight'), r0 = [0, ...w.map((x, i) => (x > 0 ? i + 1 : 0)).filter(Boolean)]; return [...new Set(r0.map(r => Math.min(4, r + (P.UP[type] || 0) + (big ? 1 : 0))))].filter(Boolean).sort(); };
   function reward(n, floor) {
-    const kind = n.type === 'treasure' || n.chest ? 'treasure' : n.type === 'elite' || n.type === 'boss' ? n.type : null, o = {};
+    const big = barred(n), chest = n.type === 'treasure' || n.chest, kind = chest ? (big ? 'vault' : 'treasure') : null, ft = n.type === 'elite' || n.type === 'boss' ? n.type : n.type === 'fight' && big ? 'fight' : null, o = {};
     if (kind) { o.items = G.Gear.N_DROP[kind]; const w = rRow(floor, kind); o.r = w.map((x, i) => (x > 0 ? i + 1 : 0)).filter(Boolean); }
-    if (kind) o.gem = true; // 보석이 나오는 방
+    else if (ft) { o.items = 1; o.r = tierSet(floor, ft, big); }
+    if (kind || n.type === 'elite' || n.type === 'boss') o.gem = true; // 보석이 나오는 방
     if (n.type === 'event' && n.ev === 'captive') o.ally = 1;
     if (n.type === 'camp') o.heal = 100;
     return o;
@@ -895,5 +958,5 @@ G.Dive = (() => {
   function evOut(evId, choiceName) { const ev = RUN.EVENTS.find(x => x.id === evId); if (!ev) return { ok: [], no: [] }; const o = ev.opts.find(q => choiceName === q.n || choiceName.endsWith(`] ${q.n}`)); if (!o) return { ok: [], no: [] };
     const f = r => (!r ? [] : [r.gold ? `금화 +${r.gold}` : '', r.ally ? '동료 +1' : '', r.healAll ? `체력 +${r.healAll}` : '', r.hurt ? `체력 −${r.hurt}` : '', r.fight ? '싸움' : '', r.mapPiece || r.revealRow || r.scoutAhead ? '지도' : '', r.bless ? '가호' : '', r.curse ? '저주' : '', r.warn || r.alert ? '경보' : ''].filter(Boolean));
     return { ok: f(o.ok), no: o.sk ? f(o.no) : [], cost: o.cost || 0 }; }
-  return { DEP, depZone, depForm, depSave, restCost, REST, REST_CAMP, CAMP_FREE, STARVE, STASH_CAP, gearBan, bagAdd, bagDrop, bagEquip, bagUnequip, settleRun, fallen, pair, dropsAt, xInfo, fitOf, stashWorn, stashFit, pickDrops, stashEquip, stashUnequip, stashSell, entryOf, KNACK, knacksOf, rollXsp, known, learn, KEYUSE, STATE, stateOf, passInfo, gateShut, USED, horde, foesOf, soloBuilds, sheetOf, firstLineOf, DT_N, TY_N, affOf, affKnown, affTag, edgeOf, planFoes, mainType, tkTake, endWhy, statTick, statOf, ownerOf, GEMS, GEM_STACK, gemDrop, slotsOf, evPass, BRANCH, evOf, evMark, evOpen, evPlanSet, evDecide, evOut, CARD, cardCands, cardRec, cardOffer, cardChoose, cardAuto, cardInit, cdOf, canCamp, campHere, wantCamp, gateTxt, PARTS, EXPL, XCD, XRUN, gateInfo, TUNE, SUP_KEYS, bury, FALLEN_N, strMod, bagCap, supMax, bagPlan, supCost, pack, supN, bagUsed, bagFull, stow, lootGold, drawState, segPts, reward, SPECS, FV, KEY, ZONES, LAST, CLS, TREE, CAMP, fresh, load: loadFix, noMc, dump, step, cost, buy, total, complete, seats, heroes, teamCls: s => team(s).map(h => s.roster[h]?.m?.cls || h), camp, lead, speeds, kit, team, toggle, bonus, bonusTo, starts, startFloor, reach, routes, toBoss, floorSeed, remember, recall, explored, view, killGold, finish, rate, xpRate, settle, AWAY_K, AWAY_CAP, XP_K, PACE_LV, PACE_K, pace, LV_MAX, CATCH, BENCH, NEW_GAP, catchK, gain, autoPick, totalXp, newLv, revive, bank, rebuild, dexMons, dexHeroes, dexItems, dexCount, RARITY, R_TABLE, pickR, rOf, LOOT, hook, member, world, outfit, POL, STAR_MAX, ROSTER_CAP, maxLv, starOf, addHero, ensure, migrate, BOARD, BIG_K, BIG_N, SMALL_N, FEE, FEE_LV, postCost, fee, post, canHire, hire, isLine, inheritOpts, inherit };
+  return { L3_KINDS, BOONS, BOON_N, barred, lootTier, lootGear, lootOffer, lootTake, lootTxt, lootAuto, boonEnd, tierSet, DEP, depZone, depForm, depSave, restCost, REST, REST_CAMP, CAMP_FREE, STARVE, STASH_CAP, gearBan, bagAdd, bagDrop, bagEquip, bagUnequip, settleRun, fallen, pair, dropsAt, xInfo, fitOf, stashWorn, stashFit, pickDrops, stashEquip, stashUnequip, stashSell, entryOf, KNACK, knacksOf, rollXsp, known, learn, KEYUSE, STATE, stateOf, passInfo, gateShut, USED, horde, foesOf, soloBuilds, sheetOf, firstLineOf, DT_N, TY_N, affOf, affKnown, affTag, edgeOf, planFoes, mainType, tkTake, endWhy, statTick, statOf, ownerOf, GEMS, GEM_STACK, gemDrop, slotsOf, evPass, BRANCH, evOf, evMark, evOpen, evPlanSet, evDecide, evOut, CARD, cardCands, cardRec, cardOffer, cardChoose, cardAuto, cardInit, cdOf, canCamp, campHere, wantCamp, gateTxt, PARTS, EXPL, XCD, XRUN, gateInfo, TUNE, SUP_KEYS, bury, FALLEN_N, strMod, bagCap, supMax, bagPlan, supCost, pack, supN, bagUsed, bagFull, stow, lootGold, drawState, segPts, reward, SPECS, FV, KEY, ZONES, LAST, CLS, TREE, CAMP, fresh, load: loadFix, noMc, dump, step, cost, buy, total, complete, seats, heroes, teamCls: s => team(s).map(h => s.roster[h]?.m?.cls || h), camp, lead, speeds, kit, team, toggle, bonus, bonusTo, starts, startFloor, reach, routes, toBoss, floorSeed, remember, recall, explored, view, killGold, finish, rate, xpRate, settle, AWAY_K, AWAY_CAP, XP_K, PACE_LV, PACE_K, pace, LV_MAX, CATCH, BENCH, NEW_GAP, catchK, gain, autoPick, totalXp, newLv, revive, bank, rebuild, dexMons, dexHeroes, dexItems, dexCount, RARITY, R_TABLE, pickR, rOf, LOOT, hook, member, world, outfit, POL, STAR_MAX, ROSTER_CAP, maxLv, starOf, addHero, ensure, migrate, BOARD, BIG_K, BIG_N, SMALL_N, FEE, FEE_LV, postCost, fee, post, canHire, hire, isLine, inheritOpts, inherit };
 })();

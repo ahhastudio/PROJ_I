@@ -980,6 +980,24 @@ canvas.sil { filter:brightness(.32); }
 .dv-door .ds-ok canvas { width:26px; height:30px; margin:-12px -3px 0 -2px; image-rendering:pixelated; }
 .dv-door .ds-tip { width:0; height:0; border:6px solid transparent; border-top:7px solid #0e0806; position:relative; } .dv-door .ds-tip::after { content:''; position:absolute; left:-4px; top:-7px; border:4px solid transparent; border-top:5px solid var(--c); }
 .dv-door.boss { --c:#e03a4a; } .dv-door.boss .ds-card { box-shadow:inset 0 0 0 1px var(--c), 0 0 10px rgba(224,58,74,.65); }
+/* 전투 승리 보상 셋 (2026-11-30 — dive_ui loot3): 적이 쓰러진 자리 바닥에. 장비는 등급색 테두리 · 우두머리 · 막힌 방은 금테 */
+#dv-l3 { position:absolute; inset:0; pointer-events:none; z-index:7; }
+#dv-l3 .l3-c { position:absolute; left:0; top:0; pointer-events:auto; --c:#c9a45a; filter:drop-shadow(0 3px 0 rgba(0,0,0,.6)); animation:l3in .35s ease-out; transition:opacity .25s; }
+#dv-l3 .l3-c.r1 { --c:#6fd06a; } #dv-l3 .l3-c.r2 { --c:#62a8ff; } #dv-l3 .l3-c.r3 { --c:#c58cff; } #dv-l3 .l3-c.r4 { --c:#ffb347; }
+#dv-l3 .l3-i { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; width:76px; min-height:76px; padding:6px 4px 5px; background:radial-gradient(ellipse at 50% 35%, #4a3420, #1c120c 75%); border:2px solid #0e0806; box-shadow:inset 0 0 0 2px var(--c); color:#f0d9a8; font-family:"Galmuri11",sans-serif; cursor:pointer; animation:dvdoor 1.4s ease-in-out infinite; }
+#dv-l3 .l3-i:hover { box-shadow:inset 0 0 0 2px var(--c), 0 0 10px var(--c); }
+#dv-l3 .l3-i .px { width:26px; height:26px; } #dv-l3 .l3-i .dv-ico { width:32px; height:32px; image-rendering:pixelated; }
+#dv-l3 .l3-i b { font:700 14px "Galmuri11",sans-serif; color:#ffd45a; line-height:1.1; max-width:70px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #dv-l3 .k-gear .l3-i b { font-size:11px; white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+#dv-l3 .l3-i small { font-size:10px; color:#bfae8e; white-space:nowrap; }
+#dv-l3 .l3-inf { position:absolute; top:-7px; right:-7px; width:20px; height:20px; border-radius:50%; background:#2a1c10; border:2px solid var(--c); color:#f0d9a8; font:700 12px/16px serif; text-align:center; font-style:italic; cursor:pointer; }
+#dv-l3 .l3-card { position:absolute; bottom:calc(100% + 8px); left:50%; transform:translateX(-50%); width:200px; padding:7px 9px; background:#1c120c; border:2px solid #0e0806; box-shadow:inset 0 0 0 1px var(--c); color:#e8d8b8; font-size:11px; text-align:left; z-index:2; pointer-events:none; }
+#dv-l3 .l3-card b { display:block; font-size:13px; } #dv-l3 .l3-card small { display:block; color:#a8987a; margin-bottom:3px; } #dv-l3 .l3-card ul { margin:0; padding-left:14px; } #dv-l3 .l3-card li { margin:1px 0; }
+#dv-l3.l3-boss .l3-i, #dv-l3.l3-big .l3-i { background:radial-gradient(ellipse at 50% 35%, #6a4a1a, #22150a 75%); } #dv-l3.l3-boss .l3-c:not([class*=" r"]), #dv-l3.l3-big .l3-c:not([class*=" r"]) { --c:#ffcf4a; }
+#dv-l3 .l3-c.got { opacity:0; transition:opacity .25s .05s; } #dv-l3 .l3-c.got .l3-i { box-shadow:inset 0 0 0 2px #fff, 0 0 16px #ffe08a; } #dv-l3 .l3-c.gone { opacity:0; }
+@keyframes l3in { from { opacity:0; } to { opacity:1; } }
+#dv-boon { position:absolute; z-index:8; display:flex; align-items:center; gap:4px; padding:3px 8px 3px 5px; background:#1c120c; border:2px solid #0e0806; box-shadow:inset 0 0 0 1px #8a7a5a; color:#e8d8b8; font-family:"Galmuri11",sans-serif; pointer-events:none; opacity:.8; }
+#dv-boon.on { box-shadow:inset 0 0 0 1px #ffcf4a, 0 0 8px rgba(255,207,74,.5); opacity:1; } #dv-boon .px { width:16px; height:16px; } #dv-boon b { font-size:13px; color:#ffd45a; } #dv-boon small { font-size:10px; color:#bfae8e; }
+@media (max-height:420px) { #dv-l3 .l3-i { width:62px; min-height:62px; padding:4px 3px; } #dv-l3 .l3-i .px { width:20px; height:20px; } #dv-l3 .l3-i .dv-ico { width:26px; height:26px; } #dv-l3 .l3-card { width:170px; } }
 .dv-door.shut { --c:#6a5f50; cursor:default; animation:none; } .dv-door.shut .ds-get { background:#221a14; } .dv-door.shut .ds-get img, .dv-door.shut .ds-get .px { filter:grayscale(1) brightness(.55); }
 .dv-door.seen { --c:#7a6c58; animation:none; opacity:.8; } .dv-door.seen .ds-card { min-width:0; } .dv-door.seen .ds-get { height:22px; padding:0 6px; background:#2a221a; color:#b8aa8c; } .dv-door.seen .ds-get .px { width:12px; height:12px; }
 .dv-door:not(.shut):active { filter:brightness(1.3); }

@@ -240,7 +240,7 @@ const CRAWL = (() => {
   const lootAt = {}, P_FLOOR = 0.12; // 바닥 장비가 있을 확률 (입구 · 우두머리 방 빼고, 시험값)
   function placeLoot() {
     const n = st.map.nodes[st.at]; if (!n || n.lootDone) return; n.lootDone = true;
-    const f = G.S.w.fantasy, chest = n.type === 'treasure' || !!n.chest, ds = chest ? G.Gear.drops(st.floor, n.bonus ? 'elite' : 'treasure', Math.random, f, R.party).concat(n.bonus ? G.Gear.drops(st.floor, 'treasure', Math.random, f, R.party) : []) : n.type !== 'start' && n.type !== 'boss' && Math.random() < P_FLOOR ? [G.Gear.roll(st.floor, 'fight', Math.random, f, R.party)].filter(Boolean) : [];
+    const f = G.S.w.fantasy, chest = n.type === 'treasure' || !!n.chest, big = n.bonus || !!G.Dive?.barred(n), ds = chest ? G.Gear.drops(st.floor, big ? 'vault' : 'treasure', Math.random, f, R.party) : n.type !== 'start' && n.type !== 'boss' && Math.random() < P_FLOOR ? [G.Gear.roll(st.floor, 'fight', Math.random, f, R.party)].filter(Boolean) : [];
     if (!ds.length) return;
     const [cx, cy] = centerOf(st.at), spot = [[1.5, -1], [-1.5, 1], [1.5, 1], [-1.5, -1], [0, 0]].map(([dx, dy]) => [Math.round(cx + dx), Math.round(cy + dy)]).find(([x, y]) => roomAt[TI(x, y)] === st.at && walkable(TI(x, y))) || [cx, cy];
     const o = lootAt[st.at] = { kind: chest ? 'chest' : 'drop', x: spot[0], y: spot[1], ds };
@@ -249,8 +249,9 @@ const CRAWL = (() => {
   function openLoot(o) {
     delete lootAt[st.at]; if (o.ent) { R.chests = R.chests.filter(c => c !== o.ent); G.Fantasy.refreshEnts(R); }
     st.log.push({ t: `${o.kind === 'chest' ? '상자' : '바닥'}: ${o.ds.map(d => G.Gear.info(d).n).join(' · ')}.`, c: 'good' }); say(); showMarks();
-    if (POL?.chest && o.kind === 'chest') POL.chest('wood'); // 원정 화면: 상자가 열리는 그림 (나무 · 은 · 금)
-    if (POL?.gem && o.kind === 'chest') POL.gem(st, st.map.nodes[st.at].bonus ? 'boss' : 'treasure'); // 잠김 · 봉인을 연 방은 보석 둘 // 원정: 상자 · 보물 방의 보석
+    const big = st.map.nodes[st.at].bonus || !!G.Dive?.barred(st.map.nodes[st.at]); // 막힌 방 (잠김 · 봉인 너머): 상자가 크다 — 물건 둘 · 두 구역 깊은 표(vault) · 보석 둘
+    if (POL?.chest && o.kind === 'chest') POL.chest(big ? 'gold' : 'wood'); // 원정 화면: 상자가 열리는 그림 (나무 · 은 · 금)
+    if (POL?.gem && o.kind === 'chest') POL.gem(st, big ? 'boss' : 'treasure'); // 원정: 상자 · 보물 방의 보석
     if (POL) { POL.gear(G.S.w.fantasy, o.ds, st.floor); return; } // 원정: 주운 장비는 가방으로 (끼우지도 팔지도 않는다 — G.Dive.POL.gear)
     GEARUI.found(o.ds, o.kind === 'chest' ? '상자' : '떨어진 장비', null);
   }
@@ -437,7 +438,7 @@ const CRAWL = (() => {
     };
     if (POL?.chest && (type === 'elite' || type === 'boss')) POL.chest(type === 'boss' ? 'gold' : 'silver');
     if (POL?.gem && (type === 'elite' || type === 'boss')) POL.gem(st, type, gold); // 원정: 보석 (보물로만)
-    if (POL) { POL.gear(f, G.Gear.drops(st.floor, type, Math.random, f, R.party), st.floor); return next(); } // 원정: 결과 창 · 3택1 없이 (장비는 가방으로 — G.Dive.POL.gear)
+    if (POL) { G.Dive.boonEnd(R); return POL.loot3 ? POL.loot3(st, type, G.Dive.barred(n), next) : next(); } // 원정: 결과 창 없이 — 적이 쓰러진 자리에 셋 중 하나 (dive_ui loot3 · 규칙 G.Dive.lootOffer). 전투마다 저절로 떨어지던 장비는 이것으로 바꿨다 · 축복은 이 전투로 끝
     REWARDUI.show({ title: `${n.g.label} — 이겼다 (${F.round}라운드)`, gold, xp, loot, gear: G.Gear.drops(st.floor, type, Math.random, f, R.party).map(d => G.Gear.take(f, d, st.floor)), big: type === 'fight' ? null : G.Reward.bigOffer(f, R.party, type), type, f }, next);
   }
   // 다음 층으로: 파티 · 금화 · 물자 · 기록은 그대로 들고, 층(지도 · 적 · 길)만 새로 세운다

@@ -38,7 +38,7 @@ const DIVEUI = (() => {
   function attach(r) {
     R = r; on = true; document.body.classList.add('dive'); if (typeof setZoom === 'function') setZoom(HUD.zoom(false), true); watch(); if (away?.gold) awayBox(away);
     if (!run) { FXUI.attach(R); PMAP.hide(); return guild(); }
-    CRAWL.policy = { ...D.POL, horde: D.horde, routeWin, slots: (Z, ps) => D.depForm(S, ps, Z), deploy: depWin, wantRest: st => D.wantCamp(S, st), chest: k => chestShow(k), busy: () => !!$('dv-card') || !!$('dv-ev') || !!$('dv-fork') || gateBusy(), event: (st, sc) => D.evDecide(S, st, sc), eventWin: (st, sc, pick) => evAuto(st, sc, pick), wait: () => 1500 / spd(), end: finish, note, lead: () => S.roster[D.lead(S)]?.m?.uid ?? null, man: { get: () => !!S.man, set: v => { S.man = !!v; put(S); } } }; // lead · man: 직접 조종 (fight.js startRT)
+    CRAWL.policy = { ...D.POL, horde: D.horde, routeWin, slots: (Z, ps) => D.depForm(S, ps, Z), deploy: depWin, wantRest: st => D.wantCamp(S, st), chest: k => chestShow(k), busy: () => !!$('dv-card') || !!$('dv-ev') || !!$('dv-fork') || !!$('dv-l3') || gateBusy(), loot3, event: (st, sc) => D.evDecide(S, st, sc), eventWin: (st, sc, pick) => evAuto(st, sc, pick), wait: () => 1500 / spd(), end: finish, note, lead: () => S.roster[D.lead(S)]?.m?.uid ?? null, man: { get: () => !!S.man, set: v => { S.man = !!v; put(S); } } }; // lead · man: 직접 조종 (fight.js startRT)
     PMAP.view = st => D.drawState(S, st); // 원정 중 지도 = 지도 기억 + 이번 판
     PMAP.render = (box, st, big) => { if (!box) return; box.querySelector('#pmap')?.style.setProperty('display', 'none'); let w = box.querySelector('.dvpmw'); if (!w) { w = document.createElement('div'); w.className = 'dvpmw'; box.append(w); const t = document.createElement('b'); t.className = 'dvpm-t'; box.append(t); }
       const V = D.drawState(S, st), ex = D.explored(S, st.floor); box.querySelector('.dvpm-t').textContent = `${RUN.zone(st.floor).n} · ${st.floor}층${ex ? ` · 탐사 ${ex[0]}/${ex[1]}` : ''}`; // 큰 지도 머리는 칸 밖(위)에 따로
@@ -805,8 +805,8 @@ const DIVEUI = (() => {
   const SKULLS = { fight: 1, elite: 2, boss: 3 }, chestImg = k => `<img src="assets/ll/chest_${k}.png" alt="">`;
   function doorSign(st, n, pi) {
     if (n.visited) return { cls: ' seen', html: `<div class="ds-get">${UI.px('down')}</div>` };
-    const bonus = pi && D.STATE[pi.k].gate && pi.k !== 'rubble' && !n.hostile; // 잠긴 문 · 봉인 너머의 상자는 한 등급 위
-    const get = n.type === 'boss' ? UI.px('crown') + chestImg('gold') : n.type === 'elite' ? chestImg('silver') : n.type === 'treasure' || n.chest ? chestImg(bonus ? 'silver' : 'wood') : n.type === 'fight' ? UI.px('coin') : n.type === 'shop' ? UI.px('coin') + UI.px('arrow') + UI.px('armor') : n.type === 'camp' ? UI.px('tent') : '?';
+    const big = D.barred(n); // 막힌 방 (잠김 · 봉인 · 무너진 길 너머): 보상이 크다 — 상자는 금 상자(vault), 전투는 승리 보상 × BIG · 장비 등급 +1 (G.Dive.lootOffer)
+    const get = n.type === 'boss' ? UI.px('crown') + chestImg('gold') : n.type === 'elite' ? chestImg(big ? 'gold' : 'silver') : n.type === 'treasure' || n.chest ? chestImg(big ? 'gold' : 'wood') : n.type === 'fight' ? (big ? chestImg('silver') : UI.px('coin')) : n.type === 'shop' ? UI.px('coin') + UI.px('arrow') + UI.px('armor') : n.type === 'camp' ? UI.px('tent') : '?';
     const bag = D.dropsAt(S, st.floor, n.id).length ? `<i class="ds-bag">${UI.px('chest')}</i>` : ''; // 떨어진 장비 (전에 쓰러진 자리)
     const sk = SKULLS[n.type] ? `<span class="ds-sk">${UI.px('skull').repeat(SKULLS[n.type] + (n.tier === 'heavy' ? 1 : 0))}</span>` : '';
     const ob = !pi ? '' : pi.shut ? `<span class="ds-shut">${UI.px(pi.ic)}${D.known(S, pi.k).map(g => UI.px(D.KNACK[g].ic)).join('')}</span>`
@@ -862,6 +862,41 @@ const DIVEUI = (() => {
       const left = D.DEP.T - (now - t0) / 1000; bar.querySelector('.pk-bar').style.width = `${Math.max(0, left / D.DEP.T * 100)}%`; bar.querySelector('.dp-n em').textContent = Math.max(0, Math.ceil(left)); if (left <= 0) end(); }, 50);
     draw(); document.body.dataset.dep = (+(document.body.dataset.dep || 0) + 1); return true;
   }
+  // ── 전투 승리 보상 (2026-11-30): 창 없이 마지막 적이 쓰러진 자리 바닥에 셋 (규칙 G.Dive.lootOffer · lootTake) — 누르면 그것을 받고 나머지는 사라진다. 장비는 타일 · 등급색 · 이름, 「i」(마우스는 올리기만)로 물건 카드
+  //   사람 없이 도는 판(자동 재출발 S.autoOn · ?fork=0 · 끝난 판)은 L3_WAIT 뒤 G.Dive.lootAuto가 고른다 (사람이면 기다린다 · ?lhold=1이면 자동에서도 기다린다 — 캡처용)
+  const L3_WAIT = 1800, BOON_IC = { aspd: 'boots', dmgP: 'sword', taken: 'shield' };
+  let l3 = [];
+  const l3Html = o => o.k === 'gear' ? `${ico(itemX(o.e)) || UI.px(SLOT_IC[o.e.sl] || { s: 'shield', t: 'ring' }[o.e.sl] || 'dots')}<b class="r${o.r || 0}">${esc(o.e.n)}</b><small class="r${o.r || 0}">${D.RARITY[o.r || 0]}</small>`
+    : o.k === 'gold' ? `${UI.px('coin')}<b>+${o.n}</b><small>금화</small>` : o.k === 'camp' ? `${ico({ sup: 'camp' }) || UI.px('tent')}<b>+${o.n}</b><small>야영 물자</small>`
+      : o.k === 'xp' ? `${UI.px('star')}<b>+${Math.round(o.p * 100)}%</b><small>경험치</small>` : `${UI.px(BOON_IC[o.b])}<b>${o.b === 'taken' ? '−' : '+'}${Math.round(o.v * 100)}%</b><small>${D.BOON_N[o.b]}</small>`;
+  function loot3(st, type, big, next) {
+    const f = G.S.w.fantasy, offer = D.lootOffer(S, st, f, R.party, type, big); put(S); if (!offer.length) return next();
+    const ps = R.party.filter(p => !p.dead), [cx, cy] = st.fell || [ps.reduce((a, p) => a + p.x, 0) / Math.max(1, ps.length), ps.reduce((a, p) => a + p.y, 0) / Math.max(1, ps.length)];
+    const box = document.createElement('div'), stop = ev => ev.stopPropagation(); box.id = 'dv-l3'; box.className = `l3-${type}${big ? ' l3-big' : ''}`; box.onpointerdown = stop; box.onpointerup = stop; $('floats').append(box);
+    let done = false, tm = 0;
+    const take = i => { if (done || !box.isConnected) return; done = true; clearTimeout(tm); D.lootTake(S, st, f, R.party, offer[i]); put(S); document.body.dataset.loot3 = +(document.body.dataset.loot3 || 0) + 1; document.body.dataset.loot3k = offer[i].k;
+      l3.forEach((q, j) => q.el.classList.add(j === i ? 'got' : 'gone')); setTimeout(() => { box.remove(); l3 = []; barK = ''; next(); }, 260); };
+    l3 = offer.map((o, i) => { const el = document.createElement('div'); el.className = `l3-c k-${o.k}${o.k === 'gear' ? ` r${o.r || 0}` : ''}`; el.dataset.k = o.k;
+      el.innerHTML = `<button class="l3-i">${l3Html(o)}</button>${o.k === 'gear' ? '<i class="l3-inf">i</i>' : ''}`; box.append(el);
+      el.querySelector('.l3-i').onclick = ev => { ev.stopPropagation(); take(i); };
+      if (o.k === 'gear') { const card = () => { if (el.querySelector('.l3-card')) return; const x = D.xInfo(o.e.x), c = document.createElement('div'); c.className = 'l3-card'; c.innerHTML = `<b class="r${o.r || 0}">${esc(o.e.n)}</b><small>${D.RARITY[o.r || 0]} · ${esc(x.slotN || '')}</small>${x.lines?.length ? `<ul>${x.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}`; el.append(c); };
+        el.querySelector('.l3-inf').onclick = ev => { ev.stopPropagation(); card(); }; // 터치: 「i」로 연다 (마우스는 올리면 열리고 떠나면 닫힌다)
+        el.onmouseenter = card; el.onmouseleave = () => el.querySelector('.l3-card')?.remove(); }
+      return { el, x: cx, y: cy, d: i - (offer.length - 1) / 2 }; }); // 쓰러진 자리를 가운데로 화면 가로로 늘어선다 (l3Tick)
+    l3Tick();
+    if ((run.over || S.autoOn || q.get('fork') === '0') && !q.get('lhold')) tm = setTimeout(() => take(D.lootAuto(st, offer)), L3_WAIT / Math.max(1, spd()));
+  }
+  function l3Tick() { if (!l3.length) return; const sg = $('stage'), W = sg.clientWidth, H = sg.clientHeight, [ct, cb] = cover(), h = l3[0].el.offsetHeight || 76, y0 = ct + h * 0.7 + 14, y1 = Math.max(y0, H - cb - h * 0.3 - 8); // 위 막대 · 파티 칸에 가리지 않게 (가리면 못 누른다)
+    const w = (l3[0].el.offsetWidth || 76) + 10, half = w * (l3.length - 1) / 2 + w / 2, [X0, Y0] = UI.toStage(l3[0].x, l3[0].y, 0), X = Math.max(half, Math.min(W - half, X0)), Y = Math.max(y0, Math.min(y1, Y0));
+    for (const q of l3) q.el.style.transform = `translate(${Math.round(X + q.d * w)}px,${Math.round(Y)}px) translate(-50%,-70%)`; }
+  // 축복 표시: 든 것(다음 전투에 걸린다) · 걸린 것(이 전투) — 파티 칸 위 왼쪽에 아이콘 + 수치
+  let boonK = '';
+  function boonSee() { const st = CRAWL.st, b = R.boon || st?.boon, k = b ? `${b.b}:${b.v}:${!!R.boon}` : ''; let el = $('dv-boon');
+    if (!b) { el?.remove(); boonK = ''; return; }
+    if (!el) { el = document.createElement('div'); el.id = 'dv-boon'; $('stage').append(el); }
+    if (k !== boonK) { boonK = k; el.className = R.boon ? 'on' : ''; el.innerHTML = `${UI.px(BOON_IC[b.b])}<b>${b.b === 'taken' ? '−' : '+'}${Math.round(b.v * 100)}%</b><small>${D.BOON_N[b.b]}</small>`; }
+    const a = (pcOn ? $('dv-dock') : document.querySelector('#dv-bar .dv-ps'))?.getBoundingClientRect(), sb = $('stage').getBoundingClientRect(); if (!a?.width) return;
+    el.style.left = `${Math.round(a.left - sb.left)}px`; el.style.bottom = `${Math.round(sb.bottom - a.top + 4)}px`; }
   // 문 표지 자리: 화면 밖이면 가장자리에 붙이고 화살표로 그쪽을 가리킨다 (방이 화면보다 클 때)
   function doorTick() { if (!doorEls.length) return; const sg = $('stage'), W = sg.clientWidth, H = sg.clientHeight, x0 = 46, x1 = W - 46, y0 = 120, y1 = H - 96;
     const P = doorEls.map(d => { const [X, Y] = UI.toStage(d.x, d.y, 1.1); return { d, X, Y, cx: Math.max(x0, Math.min(x1, X)), cy: Math.max(y0, Math.min(y1, Y)) }; });
@@ -902,7 +937,7 @@ const DIVEUI = (() => {
   function frame(dt) {
     if (!R) return;
     if (run && run.over) return; // 끝난 뒤에는 탐사를 멈춘다 (결과 창 아래)
-    CRAWL.frame(dt); doorTick(); if (run) { cardTick(); if (CRAWL.st?.pend?.length && !CRAWL.view()?.fighting && !$('dv-inv') && !run.over) invWin('bag'); /* 짐이 넘쳤다: 무엇을 버릴지 */ if (R.turn && !R.bt && R.turn.round !== run.rd) { if (run.rd != null) G.Res.clock = (G.Res.clock || 0) + 1; run.rd = R.turn.round; } else if (!R.turn) run.rd = null; /* 옛 턴 엔진의 전투: 라운드마다 쿨타임 시계 +1 (실시간 루프는 제가 돌린다) */ unstick(); firstLine(); gateTick(); D.statTick(CRAWL.st, R); bar(); pcSide(); cdTick(); skillSee(); keySee(); waveSee(); logPoll(); autoBack(); grow(dt); fitZoom(dt); if ((run.memT = (run.memT || 0) + dt) > 2 && CRAWL.st) { run.memT = 0; D.remember(S, CRAWL.st); } miniPlan(); }
+    CRAWL.frame(dt); doorTick(); l3Tick(); if (run) { boonSee(); cardTick(); if (CRAWL.st?.pend?.length && !CRAWL.view()?.fighting && !$('dv-inv') && !run.over) invWin('bag'); /* 짐이 넘쳤다: 무엇을 버릴지 */ if (R.turn && !R.bt && R.turn.round !== run.rd) { if (run.rd != null) G.Res.clock = (G.Res.clock || 0) + 1; run.rd = R.turn.round; } else if (!R.turn) run.rd = null; /* 옛 턴 엔진의 전투: 라운드마다 쿨타임 시계 +1 (실시간 루프는 제가 돌린다) */ unstick(); firstLine(); gateTick(); D.statTick(CRAWL.st, R); bar(); pcSide(); cdTick(); skillSee(); keySee(); waveSee(); logPoll(); autoBack(); grow(dt); fitZoom(dt); if ((run.memT = (run.memT || 0) + dt) > 2 && CRAWL.st) { run.memT = 0; D.remember(S, CRAWL.st); } miniPlan(); }
   }
   return { world, attach, frame, zoom, camAt, chest: k => chestShow(k), get on() { return ON && on; }, get zk() { return zk; } };
 })();
