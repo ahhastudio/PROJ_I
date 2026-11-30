@@ -8,8 +8,10 @@
 //  · ?vox=0 이면 옛 그림 (DCSS 타일 + 선 그림 배경).
 const VOXON = q.get('vox') !== '0';
 const VOX = (() => {
-  const VPT = 6, VS = T / VPT, FLOOR = 3, WH = FLOOR + 11, WLOW = FLOOR + 2, ZZ = WH + 2;
-  const LR = 60, VR = 9; // 빛 반지름(복셀) · 시야(타일)
+  // 밀도 RD (2026-11-30 기본 2): 타일당 복셀 6×RD. 아래 수치는 6 기준 단위 × RD — 장식은 6 기준 좌표로 짜고 RD배로 늘려 찍는다 (decorate)
+  const RD = Math.max(1, Math.min(3, (q.get('vd') | 0) || 2)); // 기본 2 (?vd=1 = 옛 밀도)
+  const VPT = 6 * RD, VS = T / VPT, FLOOR = 3 * RD, WH = FLOOR + 11 * RD, WLOW = FLOOR + 2 * RD, ZZ = WH + 2 * RD;
+  const LR = 60 * RD, VR = 9; // 빛 반지름(복셀) · 시야(타일)
   const NORM = [[0, 0, 1], [0, 1, 0], [1, 0, 0]];
   const BAY = BAYER.map(v => v - .5);
   const hs = (a, b, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
@@ -61,14 +63,14 @@ const VOX = (() => {
     // 바닥: 방은 타일마다 판석 하나(타일 경계가 줄눈 = 칸이 읽힌다), 동굴은 흙 · 자갈, 복도는 작은 조약돌
     for (let ty = 0; ty < mh; ty++) for (let tx = 0; tx < mw; tx++) {
       const k = K(tx, ty); if (!k) continue; const cv = cave[ty * mw + tx];
-      if (G.Grid.at(m, tx, ty) === '~') { for (let lx = 0; lx < VPT; lx++) for (let ly = 0; ly < VPT; ly++) { const x = tx * VPT + lx, y = ty * VPT + ly; v.set(x, y, 0, 0x2a2420); v.set(x, y, 1, tint(0x1e4a5a, .9 + hs(x, y) * .15), 3); } continue; } // 물 칸(손으로 짠 방의 '~'): 바닥보다 한 단 낮은 물 (pool 장식과 같은 재질)
+      if (G.Grid.at(m, tx, ty) === '~') { for (let lx = 0; lx < VPT; lx++) for (let ly = 0; ly < VPT; ly++) { const x = tx * VPT + lx, y = ty * VPT + ly; for (let z = 0; z < FLOOR - 2; z++) v.set(x, y, z, 0x2a2420); v.set(x, y, FLOOR - 2, tint(0x1e4a5a, .9 + hs(x, y) * .15), 3); } continue; } // 물 칸(손으로 짠 방의 '~'): 바닥보다 한 단 낮은 물 (pool 장식과 같은 재질)
       for (let lx = 0; lx < VPT; lx++) for (let ly = 0; ly < VPT; ly++) {
-        const x = tx * VPT + lx, y = ty * VPT + ly; v.set(x, y, 0, 0x2a2420); v.set(x, y, 1, 0x3a322a);
-        if (cv) { const pb = hs(x, y, 13) < .08; v.set(x, y, 2, pb ? tint(0x8a8070, .9 + hs(x, y) * .2) : tint(mix(0x5a4a38, 0x4a4030, hs(x >> 2, y >> 2)), .85 + hs(x, y, 1) * .2)); continue; }
-        if (k === 2) { const j = lx % 3 === 0 || ly % 3 === 0; if (j && hs(x, y, 3) < .7) continue; v.set(x, y, 2, tint(mix(P.cor[0], P.cor[1], hs(x / 3 | 0, y / 3 | 0, 4)), .85 + hs(x / 3 | 0, y / 3 | 0, 5) * .25)); continue; }
+        const x = tx * VPT + lx, y = ty * VPT + ly; for (let z = 0; z < FLOOR - 1; z++) v.set(x, y, z, z < FLOOR - 2 ? 0x2a2420 : 0x3a322a);
+        if (cv) { const pb = hs(x, y, 13) < .08; v.set(x, y, FLOOR - 1, pb ? tint(0x8a8070, .9 + hs(x, y) * .2) : tint(mix(0x5a4a38, 0x4a4030, hs((x / RD | 0) >> 2, (y / RD | 0) >> 2)), .85 + hs(x, y, 1) * .2)); continue; }
+        if (k === 2) { const j = lx % 3 === 0 || ly % 3 === 0; if (j && hs(x, y, 3) < .7) continue; v.set(x, y, FLOOR - 1, tint(mix(P.cor[0], P.cor[1], hs(x / 3 | 0, y / 3 | 0, 4)), .85 + hs(x / 3 | 0, y / 3 | 0, 5) * .25)); continue; }
         if (lx === 0 || ly === 0) continue;
         const t = .82 + hs(tx, ty) * .3, base = mix(P.fl[0], P.fl[1], hs(ty, tx, 3)), crack = hs(x, y, 9) < .03;
-        v.set(x, y, 2, tint(crack ? 0x2e2822 : base, crack ? 1 : t * (.93 + hs(x, y) * .14)));
+        v.set(x, y, FLOOR - 1, tint(crack ? 0x2e2822 : base, crack ? 1 : t * (.93 + hs(x, y) * .14)));
       }
     }
     // 벽: 바닥에 닿은 빈 타일. 바닥 앞에 선 벽(바닥이 -x · -y 쪽 세 타일 안)은 낮게 잘라 안이 보이게, 나머지(뒤쪽 벽)는 높게
@@ -79,11 +81,11 @@ const VOX = (() => {
       let front = false; for (let dy = -3; dy <= 0; dy++) for (let dx = -3; dx <= 0; dx++) if ((dx || dy) && K(tx + dx, ty + dy)) front = true;
       const hi = !front, h = hi ? WH : WLOW; if (hi) tall[ty * mw + tx] = 1;
       for (let lx = 0; lx < VPT; lx++) for (let ly = 0; ly < VPT; ly++) {
-        const x = tx * VPT + lx, y = ty * VPT + ly, hh = nearCave ? h - Math.floor(hs(x >> 1, y >> 1, 7) * (hi ? 4 : 2)) : h;
+        const x = tx * VPT + lx, y = ty * VPT + ly, hh = nearCave ? h - Math.floor(hs(x >> 1, y >> 1, 7) * (hi ? 4 : 2) * RD) : h;
         for (let z = 0; z < hh; z++) {
           if (nearCave) { v.set(x, y, z, tint(mix(0x6a5a48, 0x564a40, hs(x >> 1, y >> 1, z >> 1)), .8 + hs(x, y, z) * .25)); continue; }
-          const row = (z / 3) | 0, off = row % 2 ? 2 : 0, joint = z % 3 === 0 || (x + off) % 5 === 0 || (y + off) % 5 === 0;
-          const id = [Math.floor((x + off) / 5), Math.floor((y + off) / 5), row], cap = !hi && z === hh - 1, moss = P.moss && z < 5 && hs(x, y, z + 40) < .2 - z * .03;
+          const row = (z / (3 * RD)) | 0, off = row % 2 ? 2 * RD : 0, joint = z % (3 * RD) === 0 || (x + off) % (5 * RD) === 0 || (y + off) % (5 * RD) === 0;
+          const id = [Math.floor((x + off) / (5 * RD)), Math.floor((y + off) / (5 * RD)), row], cap = !hi && z === hh - 1, moss = P.moss && z < 5 * RD && hs(x, y, z + 40) < .2 - z / RD * .03;
           v.set(x, y, z, cap ? tint(P.cap, .95 + hs(x, y) * .1) : joint ? tint(P.joint, .9 + hs(x, y, z) * .15) : moss ? tint(0x4a5a30, .85 + hs(x, z) * .3) : tint(mix(P.wall[0], P.wall[1], hs(...id, 7)), (.78 + hs(...id, 2) * .32) * (.94 + hs(x, y, z) * .1)));
         }
       }
@@ -92,9 +94,13 @@ const VOX = (() => {
   }
 
   // ── 장식 (지도 생성기 이름 그대로). 좌표: 방 칸(타일 둘) = 복셀 12, 장식 원점 + 6이 칸 가운데
-  function decorate(v, rooms, R0) {
+  function decorate(V1, rooms, R0) {
+    // 6 기준 좌표로 짠다: v는 RD배 블록으로 찍는 대리, box · cyl은 잘게 훑어 둥근 모양만 매끄럽게. 빛은 끝에 RD배
+    const FLOOR = 3, WH = 14, VPT = 6, L0n = lights.length, T0n = torches.length, B = n => Math.floor(n) * RD;
+    const v = RD === 1 ? V1 : { set(x, y, z, c, m = 1) { const a = B(x), b = B(y), k = B(z); for (let i = 0; i < RD; i++) for (let j = 0; j < RD; j++) for (let l = 0; l < RD; l++) V1.set(a + i, b + j, k + l, c, m); },
+      clr(x, y, z) { const a = B(x), b = B(y), k = B(z); for (let i = 0; i < RD; i++) for (let j = 0; j < RD; j++) for (let l = 0; l < RD; l++) V1.clr(a + i, b + j, k + l); }, has: (x, y, z) => V1.has(B(x), B(y), B(z)) };
     const box = (x0, y0, z0, x1, y1, z1, f) => { for (let x = x0; x < x1; x++) for (let y = y0; y < y1; y++) for (let z = z0; z < z1; z++) { const c = f(x, y, z); if (c != null) v.set(x, y, z, c); } };
-    const cyl = (cx, cy, r, z0, z1, f) => { for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) for (let y = Math.floor(cy - r - 1); y <= cy + r + 1; y++) if (Math.hypot(x + .5 - cx, y + .5 - cy) <= r) for (let z = z0; z < z1; z++) { const c = f(x, y, z); if (c != null) v.set(x, y, z, c); } };
+    const cyl = (cx, cy, r, z0, z1, f) => { for (let X = Math.floor((cx - r - 1) * RD); X <= (cx + r + 1) * RD; X++) for (let Y = Math.floor((cy - r - 1) * RD); Y <= (cy + r + 1) * RD; Y++) if (Math.hypot((X + .5) / RD - cx, (Y + .5) / RD - cy) <= r) for (let Z = Math.floor(z0) * RD; Z < Math.floor(z1) * RD; Z++) { const c = f(Math.floor(X / RD), Math.floor(Y / RD), Math.floor(Z / RD)); if (c != null) V1.set(X, Y, Z, c); } };
     const glow = (x, y, z, c) => v.set(x, y, z, c, 2);
     const pillar = (cx, cy, h, broken) => { for (let z = 0; z < h; z++) { const r = z < 2 ? 4.3 : z < 3 ? 3.7 : z >= h - 2 && !broken ? 4.2 : z === h - 3 && !broken ? 3.6 : 3.1; for (let x = Math.floor(cx - 5); x <= cx + 5; x++) for (let y = Math.floor(cy - 5); y <= cy + 5; y++) { const d = Math.hypot(x + .5 - cx, y + .5 - cy); if (d > r || (d > r - 1 && hs(x, y, z) < .12) || (broken && z > h - 5 && hs(x, y, 11) * 5 < z - (h - 5))) continue; const flute = Math.abs(Math.sin(Math.atan2(y + .5 - cy, x + .5 - cx) * 6)) < .25 && z > 2 && z < h - 3; v.set(x, y, FLOOR + z, tint(0x9a9488, (flute ? .82 : 1) * (.9 + hs(x, y, z) * .15))); } } };
     const rubble = (cx, cy, n, R, seed = 0) => { for (let k = 0; k < n; k++) { const a = hs(k, 1, seed) * 6.28, r = 2 + hs(k, 2, seed) * R, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * .8, s = hs(k, 3, seed) < .3 ? 2 : 1; let z = FLOOR; while (v.has(x | 0, y | 0, z) && z < FLOOR + 4) z++; for (let i = 0; i < s; i++) for (let j = 0; j < s; j++) for (let q2 = 0; q2 < s; q2++) v.set(x + i, y + j, z + q2, tint(0x8a847a, .8 + hs(k, i, j) * .25)); } };
@@ -142,6 +148,7 @@ const VOX = (() => {
       }
     }
     if (R0) for (const id in R0._lay.cor) for (const o of R0._lay.cor[id].decor || []) put(o);
+    if (RD > 1) { for (let k = L0n; k < lights.length; k++) { const Lg = lights[k]; lights[k] = { ...Lg, x: Lg.x * RD, y: Lg.y * RD, z: Lg.z * RD, r: Lg.r * RD }; } for (let k = T0n; k < torches.length; k++) { const o = torches[k]; o.x = (o.x - X0) * RD + X0; o.y = (o.y - Y0) * RD + Y0; } }
   }
 
   // ── 판에 굽기 (bake.js의 bakeFloor 안에서, W · H · OX · OY · pix · zb가 판을 가리킬 때)
@@ -212,7 +219,7 @@ const VOX = (() => {
       const up = nr === 0 ? 1.15 : .9, amb = .46; let lr = amb * a * up, lg = .47 * a * up, lb = .58 * a * up; // 2026-11-20 밝게 (사용자: 「너무 어두워서 잘 안 보여」)
       for (const Lg of L0.lights) { const dx = Lg.x - px, dy = Lg.y - py, dz = Lg.z - pz, dd = Math.hypot(dx, dy, dz) + 1e-3, qq = dd / Lg.r; if (qq > 2.6) continue; const nd = Math.max(0, (n[0] * dx + n[1] * dy + n[2] * dz) / dd); if (!nd) continue; const val = Lg.i / (1 + qq * qq * 2.2) * (1 - qq / 2.6) * nd * (.55 + .45 * a); lr += Lg.c[0] * val; lg += Lg.c[1] * val; lb += Lg.c[2] * val; }
       R = r0 * lr; G2 = g0 * lg; B = b0 * lb;
-      if (emv === 2) { const ww = Math.max(0, Math.sin(px * 1.1 + t * 2.1) + Math.sin(py * 1.5 - t * 1.7) + Math.sin((px + py) * .6 + t * 1.3) - 1.2); R += .05 + ww * .1; G2 += .12 + ww * .22; B += .18 + ww * .3; }
+      if (emv === 2) { const ww = Math.max(0, Math.sin(px / RD * 1.1 + t * 2.1) + Math.sin(py / RD * 1.5 - t * 1.7) + Math.sin((px + py) / RD * .6 + t * 1.3) - 1.2); R += .05 + ww * .1; G2 += .12 + ww * .22; B += .18 + ww * .3; }
     }
     if (fk < 1) { const gy = grayLin(r0, g0, b0, a, nr); R = gy[0] + (R - gy[0]) * fk; G2 = gy[1] + (G2 - gy[1]) * fk; B = gy[2] + (B - gy[2]) * fk; }
     return [R, G2, B];
@@ -230,7 +237,7 @@ const VOX = (() => {
     if (!inside || t - ovT > .08) {
       ovT = t;
       const fl = .9; // 바닥 빛은 출렁이지 않는다 (2026-11-27 — 출렁일 때마다 디더가 다시 찍혀 바닥이 파르르 떨렸다. 불꽃 그림은 따로 움직인다)
-      cur = { x: lx, y: ly, fl, lights: [{ x: lx, y: ly, z: FLOOR + 16, c: [1, .74, .44], i: 4.4 * fl, r: 32 }, ...lights.filter(Lg => Math.hypot(Lg.x - lx, Lg.y - ly) < LR + Lg.r * 2).map((Lg, k) => ({ ...Lg, i: Lg.i * .9 }))] };
+      cur = { x: lx, y: ly, fl, lights: [{ x: lx, y: ly, z: FLOOR + 16 * RD, c: [1, .74, .44], i: 4.4 * fl, r: 32 * RD }, ...lights.filter(Lg => Math.hypot(Lg.x - lx, Lg.y - ly) < LR + Lg.r * 2).map((Lg, k) => ({ ...Lg, i: Lg.i * .9 }))] };
       const M = 24; ovX = Math.max(0, vx0 - M); ovY = Math.max(0, vy0 - M); ovW = Math.min(big.w, vx0 + VW + M) - ovX; ovH = Math.min(big.h, vy0 + VH + M) - ovY;
       if (!ov || ov.length < ovW * ovH) ov = new Uint32Array(ovW * ovH); else ov.fill(0, 0, ovW * ovH);
       // 파티 맨 앞의 판 좌표 둘레만 (빛 반지름 밖은 건너뛴다. 위로는 벽 높이만큼 더)
