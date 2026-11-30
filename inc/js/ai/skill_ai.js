@@ -18,6 +18,9 @@ G.SkillAI = (() => {
   // 눈이 낮은 라운드엔 굴림 없는 기술(마법 화살 · 축복 · 치유), 높은 라운드엔 큰 공격 주문. 다른 변수(엄폐 · 보너스 주사위)가 있어 1 · 0 대신 0.95 · 0.05
   const P20 = need => Math.max(0.05, Math.min(0.95, (21 - need) / 20)); // d20 ≥ need (1은 빗나감 · 20은 명중)
   let FORCE = null; // 다음 라운드 값을 잴 때 그 눈으로 바꿔 끼운다 (score의 내다보기)
+  // 순위 한 번(rank) 동안 기본 공격 값 · 전술 재료(ctx)는 같은 사람 · 같은 적 목록이면 같다 — 스킬마다 다시 세지 않는다 (값 매기기는 상태를 바꾸지 않는다)
+  let MEMO = null, LAST = null; // LAST = 지난 순위의 값 (rank)
+  const memo = (tag, a, x, fn) => { if (!MEMO || FORCE || MEMO.a !== a) return fn(a, x); const L = x.seen; for (const q of MEMO.l) if (q.t === tag && q.rt === x.rt && q.s.length === L.length && q.s.every((o, i) => o === L[i])) return q.v; const v = fn(a, x); MEMO.l.push({ t: tag, rt: x.rt, s: L.slice(), v }); return v; };
   const fateV = a => { if (FORCE && FORCE.a === a) return FORCE.v; const Dc = G.Dice, S = Dc?.st; if (!S || !S.ready || !a?.merc) return 0; const r = S.die.has(a) ? S.die.get(a) : S.used.has(a) ? null : Dc.peek(a); return r && !r.special ? r.value : 0; };
   // 다음 라운드의 눈: 판에 보이는 그 사람 줄의 다음 칸 (이번 라운드 칸을 이미 썼으면 지금 칸). 줄이 끝나 새로 굴리게 되면 모른다 (0)
   const fateNext = a => { if (FORCE) return 0; const Dc = G.Dice, S = Dc?.st, L = S && S.ready && a?.merc ? Dc.line(a) : null; if (!L) return 0; const i = S.die.has(a) || S.used.has(a) ? L.at : L.at + 1, r = L.cells[i]; return i < L.cells.length && r && !r.special ? r.value : 0; };
@@ -177,13 +180,15 @@ G.SkillAI = (() => {
     aim(a, x) { const L = x.seen; if (L.length <= 1) return L[0] || null; let t = null; try { t = G.Battle ? G.Battle.target(x.rt, a) : null; } catch (e) { t = null; } return t && t.hp > 0 && L.includes(t) ? t : AI.pick(a, x); },
     pick(a, x) { const L = x.seen; if (L.length <= 1) return L[0] || null; const f0 = x.rt.focus; if (f0 && f0.hp > 0 && L.includes(f0)) return f0; let t = null; try { t = G.Tactics.pick(x.rt, L, a); } catch (e) { t = null; } return t || L[0]; },
     one(a, x, n = 1) { const t = AI.pick(a, x); return t ? [t, ...x.seen.filter(q => q !== t)].slice(0, Math.max(1, n)) : []; }, // 한 대상(또는 n명) 기술의 대상 — spells.js targets와 같은 차례
-    basic(a, x) { const t = AI.aim(a, x); if (!t) return 1; const n = !DN().caster(a) ? DN().attacks(a) : DN().ebOf(a.merc) ? (DN().melee(a) ? DN().attacks(a) : DN().tier(a)) : DN().tier(a) * DN().attacks(a); const p = pBasic(a, t), w = DN().weapon(a) || { n: 1, d: 6, b: 0 }, avgW = w.n * (w.d + 1) / 2 + (w.b || 0), fw = w.n * face(a, w.d), k = avgW > 0 ? (fw + (w.b || 0)) / avgW : 1, cr = crit2(a) > 1 ? fw / Math.max(1, avgW) : 0; // 무기 주사위도 그 눈 · 눈 20이면 첫 공격 치명타
+    basic(a, x) { return memo(0, a, x, AI.basic0); },
+    basic0(a, x) { const t = AI.aim(a, x); if (!t) return 1; const n = !DN().caster(a) ? DN().attacks(a) : DN().ebOf(a.merc) ? (DN().melee(a) ? DN().attacks(a) : DN().tier(a)) : DN().tier(a) * DN().attacks(a); const p = pBasic(a, t), w = DN().weapon(a) || { n: 1, d: 6, b: 0 }, avgW = w.n * (w.d + 1) / 2 + (w.b || 0), fw = w.n * face(a, w.d), k = avgW > 0 ? (fw + (w.b || 0)) / avgW : 1, cr = crit2(a) > 1 ? fw / Math.max(1, avgW) : 0; // 무기 주사위도 그 눈 · 눈 20이면 첫 공격 치명타
       const raw = F().allyAtk(x.f, a) * (n * k + cr), rd = AI.rider(a, x, n, 1); // 기본 공격(+ 강타)으로 확실히 쓰러뜨리면 그 값 — 강타 팔라딘은 그 슬롯을 강타에
       return Math.max(1, Math.min(t.hp, raw * p + rd * (fateV(a) ? p : 1 - Math.pow(1 - p, n))) + (p >= 0.9 && raw + rd >= t.hp ? killV(AI.ctx(a, x), t, raw + rd, p) : 0)); },
     // 무기로 맞히면 붙는 기술(신성 강타 · 섬뜩한 강타 · 작열 강타): 그 슬롯을 주문에 쓰면 이것을 잃는다 — 무기 공격의 값에 더한다 (근접 팔라딘이 화염구보다 강타를 고르게)
     rider(a, x, n, p = 0.65) { if (!a.merc || a.slotUsed || (DN().caster(a) && !DN().melee(a))) return 0; let best = 0; for (const k of G.Guild.active(a.merc)) { const S = SK()[k]; if (!S?.rider || !G.Res.can(a.merc, k, S.res)) continue; const num = G.SkillNum_of?.(k, a.merc); best = Math.max(best, (rollAvg(a, num?.d) || 9) * crit2(a) * (H().G0 ? H().G0(x, a) : 1)); } return best * (fateV(a) ? p : 1 - Math.pow(1 - p, n)); }, // 운명판: 그 라운드 공격은 모두 같은 눈 — 하나가 맞으면 다 맞는다
     // 전술 판단의 재료 (그 차례 · 그 기술의 사거리 안 적 x.seen): 남은 라운드 R · 아군 · 적의 라운드당 피해 · 내성 실패 확률
-    ctx(a, x) {
+    ctx(a, x) { return memo(1, a, x, AI.ctx0); },
+    ctx0(a, x) {
       const ps = alive(x), foes = x.seen.filter(o => o.hp > 0), all = x.rt.mons.filter(o => o.hp > 0 && (o.aggro || x.seen.includes(o))), g = H().G0 ? H().G0(x, a) : 1;
       const acs = all.map(o => DN().ac(o)), acF = acs.length ? acs.reduce((s, v) => s + v, 0) / acs.length : 13, allyP = p => P20(acF - DN().hit(p)); // 아군의 명중 (운명판 눈은 그 사람 것이라 아군 값엔 쓰지 않는다)
       const dprOf = p => F().allyAtk(x.f, p) * (!DN().caster(p) ? DN().attacks(p) : DN().ebOf(p.merc) && !DN().melee(p) ? DN().tier(p) : DN().caster(p) ? DN().tier(p) : 1) * allyP(p);
@@ -278,12 +283,20 @@ G.SkillAI = (() => {
       return best ? { turn: G.Turn.no(), action: 'basic', bonus: best.k, slotOk: !a.slotUsed && slot(best.k), v: best.v } : null;
     },
     rank(list, a, x0, bonus) {
-      const threat = AI.threat(a, x0), base = bonus ? 0 : 1, out = [];
+      // 실시간 전투(rt.bt)는 한 틱에 같은 사람이 자유 → 추가 행동 → 행동 차례로 세 번 부른다 (G.Battle cast): 그사이 아무것도 쓰지 않았으면 값이 같으니 첫 번의 값을 다시 쓴다. 돕기를 걸어 둔 사람은 뺀다 (행동 차례 앞에 G.Team.expire가 푼다)
+      const bt = x0.rt.bt, K = LAST, same = (p, q) => p.length === q.length && p.every((o, i) => o === q[i]);
+      if (bt && K && K.a === a && K.bt === bt && K.n === bt.n && !K.help && same(K.list, list) && same(K.seen, x0.seen)) return cut(K.out.slice(), K.threat, x0, bonus);
+      const threat = AI.threat(a, x0), out = [], m0 = MEMO; MEMO = { a, l: [] };
       // 주문 가속 · 헥스 같은 맞물림은 차례 계획(plan)이 고른다 — 여기선 그 단계의 후보 순서만
       for (const k of list) { const S = SK()[k]; if (!S || S.rider) continue; const reach = D.SK_RANGE[k], x = { ...x0, reach, seen: reach == null ? x0.seen : x0.seen.filter(o => Math.hypot(o.x - a.x, o.y - a.y) <= Math.max(reach, 1.5) + 0.5) }; let v; try { v = AI.score(k, a, x.seen.length ? x : x0, threat); } catch (e) { v = 0; } out.push([k, v]); }
-      out.sort((p, q) => q[1] - p[1]); AI.last = { threat, base, out: out.slice(0, 6) };
-      return out.filter(q => (bonus ? q[1] > 0.05 : q[1] > base * 0.9) || !x0.seen.length || SK()[q[0]].heal).map(q => q[0]); // 추가 행동 · 자유 행동도 값이 있을 때만 (예전엔 문턱이 없어 값 없는 기술 — 적이 멀 때의 바람의 발걸음 — 이 남는 칸을 채웠다)
+      MEMO = m0; LAST = bt ? { a, bt, n: bt.n, help: x0.rt.mons.some(o => o.helpBy === a), list: list.slice(), seen: x0.seen.slice(), threat, out: out.slice() } : null;
+      return cut(out, threat, x0, bonus);
     },
   };
+  // 순위의 끝: 값 순으로 줄 세워 문턱을 넘는 것만 (rank)
+  function cut(out, threat, x0, bonus) {
+    const base = bonus ? 0 : 1; out.sort((p, q) => q[1] - p[1]); AI.last = { threat, base, out: out.slice(0, 6) };
+    return out.filter(q => (bonus ? q[1] > 0.05 : q[1] > base * 0.9) || !x0.seen.length || SK()[q[0]].heal).map(q => q[0]); // 추가 행동 · 자유 행동도 값이 있을 때만 (예전엔 문턱이 없어 값 없는 기술 — 적이 멀 때의 바람의 발걸음 — 이 남는 칸을 채웠다)
+  }
   return AI;
 })();

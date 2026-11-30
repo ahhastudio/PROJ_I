@@ -6,7 +6,7 @@ G.Tactics = (() => {
   const DEPLOY_MOVE = 6, BOARD_GAP = 2, WALK_GAP = 1.5; // 진형 판 한 칸 = 바닥 2칸
   const cellOf = e => [Math.round(e.x), Math.round(e.y)];
   // 어려운 지형 (SRD): 얕은 물은 칸당 이동력 2. 헤엄치는 몬스터는 그대로
-  const stepCost = (m, e, x, y) => { const rt = G.RT.fantasy; if (rt?.map === m && G.Terrain) return G.Terrain.cost(rt, e, x, y) === 2 && e.merc && (G.Opt.has(e, 'iv_ascend') || G.Guild.skill(e.merc, 'x_acro')) && m.c[y * m.w + x] === ',' ? 1 : G.Terrain.cost(rt, e, x, y); return m.c[y * m.w + x] === ',' ? 2 : 1; }; // SRD 지형 (G.Terrain): 어려운 지형 · 헤엄 · 비행
+  const stepCost = (m, e, x, y) => { const rt = G.RT.fantasy; if (rt?.map === m && G.Terrain) { const c = G.Terrain.cost(rt, e, x, y); return c === 2 && e.merc && (G.Opt.has(e, 'iv_ascend') || G.Guild.skill(e.merc, 'x_acro')) && m.c[y * m.w + x] === ',' ? 1 : c; } return m.c[y * m.w + x] === ',' ? 2 : 1; }; // SRD 지형 (G.Terrain): 어려운 지형 · 헤엄 · 비행
   const insertBy = (q, c) => { let i = q.length; while (i > 0 && q[i - 1][2] > c[2]) i--; q.splice(i, 0, c); }; // 앞쪽(처리한 곳)보다 뒤로만 끼운다: 비용이 커지기만 하므로 안전
   const fighters = rt => rt.party.filter(p => !p.dead || p.dying).concat(rt.mons.filter(o => o.hp > 0));
   const key = (m, x, y) => y * m.w + x;

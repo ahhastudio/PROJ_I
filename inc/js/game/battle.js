@@ -52,6 +52,7 @@ G.Battle = (() => {
   const RAD = 0.45, TURN = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8], ARRIVE = 0.05, STUCK = 0.5, BLK = 2, LAND = 1, TOUCH = 0.08; // TOUCH = 근접이 다가가 멈추는 몸 사이 틈 (칸) — 사거리 판정(1.5칸)과 따로, 그림에서 몸이 거의 닿게
   const EPS = 1e-6, MELEE_R = 1.5, FAR = 99, OLD_R = 6, INIT_TOP = 25; // OLD_R: 몬스터 기절 · 정지와 이어지는 효과(G.Skill.persist)는 6 = 한 라운드 (버프 · 상태는 G.Res_ROUND 10 = 한 라운드 — 단위가 둘이다) · INIT_TOP: 선제권 합이 이만큼이면 지연 0
   let RNG = Math.random; // 이 루프가 직접 굴리는 것(쪼갠 피해의 소수) — begin이 받는다. 옛 규칙의 주사위는 그쪽 난수(Math.random) 그대로
+  let ACT = null; // 전투 동안 영웅마다 쓸 수 있는 스킬 목록(G.Guild.active · picks)과 능력치(G.Dnd.ab)를 한 번만 셈 — begin이 비우고 finish가 걷는다 (맨 아래)
   const BODY = new Map(); // id → 몸 (상태가 아니라 찾아보기 — 전투마다 새로)
   const idOf = (bt, e) => { if (BODY.get(e.bid) !== e) { e.bid = e.merc ? e.merc.uid : 'm' + ++bt.seq; BODY.set(e.bid, e); } return e.bid; };
   const say = ev => G.Feed.push(ev);
@@ -595,7 +596,7 @@ G.Battle = (() => {
   function finish(f, rt, win) {
     const bt = rt.bt;
     G.Story.endFight(f, rt); FO.endFight(rt); // rt.turn의 low · downs를 읽는다
-    rt.turn = null; rt.bt = null; BODY.clear(); toCells(rt);
+    rt.turn = null; rt.bt = null; BODY.clear(); toCells(rt); ACT = null;
     if (rt.phase === 'dead') { rt.phase = 'explore'; rt.reviveT = 0; }
     if (win) mend(rt, () => G.Res.afterFight(rt));
     say({ k: 'fightEnd', win, t: bt.t });
@@ -627,7 +628,7 @@ G.Battle = (() => {
     K: boss => (G.Dive?.TUNE.RT ? TUNE.K * (boss ? TUNE.K_BOSS : 1) : 1), // 지금 걸리는 체력 배율 (boss = 우두머리의 것): 원정에서만 (G.Dive.TUNE.RT — 옛 화면 index.html · 시험은 1)
     // 전투 시작: 싸울 상대(aggro)는 이미 방에 서 있다. opt.rng = 이 루프가 직접 굴리는 난수 (없으면 Math.random) · opt.lead = 직접 조종할 영웅(용병 uid — 파티에 없으면 아무도) · opt.man = 그 영웅의 스킬은 명령으로만
     begin(f, rt, opt = {}) {
-      RNG = opt.rng || Math.random; BODY.clear();
+      RNG = opt.rng || Math.random; BODY.clear(); ACT = { active: new Map(), picks: new Map(), ab: new Map() };
       G.Story.clearWalk(rt);
       const first = foes(rt).some(o => o.stop > 0) ? 'party' : rt.nextFirst || (rt.prepSurprise ? 'party' : null); rt.nextFirst = null; // 첫 선공 (잠든 무리 · 매복 · 어둠 · 문 앞 준비에서 모르게 들어섬 rt.prepSurprise): 'party'면 적이, 'foes'면 우리가 기습당했다
       const lead = rt.party.some(p => p.merc && p.merc.uid === opt.lead) ? opt.lead : null;
@@ -702,5 +703,9 @@ G.Battle = (() => {
   // 직접 조종의 범위 스킬 (5단계): 명령으로 쓰는 동안(aimAt)은 옛 겨누기가 그 지점을 고른다 (사거리 판정은 명령이 미리 했다)
   { const A = G.Skill.H.AREA, a0 = A.aim; A.aim = function () { return aimAt || a0.apply(this, arguments); }; }
   { const r0 = F.react; F.react = function (f, rt, p) { const u = rt.bt?.u[p.bid]; if (!u) return r0.apply(this, arguments); if (B.part === 1 || u.oa > EPS) return; const was = p.reacted; r0.apply(this, arguments); if (!was && p.reacted) u.oa = TUNE.ROUND; }; }
+  // 쓸 수 있는 스킬 목록 (G.Guild.active — 옛 엔진 · 다중 직업 · 빌드 칸 걸러내기를 겹겹이 지나 비싸다): 스킬 AI가 시도마다 수십 번 부른다. 전투 중에는 레벨 · 칸 · 장비가 바뀌지 않으니 영웅마다 한 번만 센다 (고른 칸 picks도 같이 · 다중 직업의 직업별 보기 MC.view는 그때마다 새 몸이라 세지 않는다)
+  // 능력치(G.Dnd.ab)도 같이: 거인 힘의 물약(m.strSet — 시간이 지나면 풀린다)을 마신 사람만 그때마다 센다
+  { const ab0 = DN.ab; DN.ab = function (m) { const b = m?.__base || m; if (!ACT || !b || b.strSet) return ab0.call(this, m); let v = ACT.ab.get(b); if (!v) ACT.ab.set(b, (v = ab0.call(this, m))); return v; }; }
+  for (const k of ['active', 'picks']) { const a0 = G.Guild[k]; G.Guild[k] = function (m) { if (!ACT || !m || m.__base) return a0.call(this, m); const M = ACT[k]; let l = M.get(m); if (!l) M.set(m, (l = a0.call(this, m))); return l; }; }
   return B;
 })();
