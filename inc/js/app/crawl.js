@@ -93,7 +93,7 @@ const CRAWL = (() => {
     // 따라오는 사람: 앞사람이 지나간 자리를 0.9칸 간격으로
     const last = trail[0]; if (!last || Math.hypot(last[0] - L.x, last[1] - L.y) > 0.15) { trail.unshift([L.x, L.y]); if (trail.length > 80) trail.pop(); }
     let gap = 0, j = 0; const k = 1 - Math.exp(-dt * 10);
-    R.party.forEach(p => { if (p === L) return; gap += 0.9; let acc = 0; while (j < trail.length - 1 && acc < gap) { acc += Math.hypot(trail[j][0] - trail[j + 1][0], trail[j][1] - trail[j + 1][1]); j++; } const T0 = trail[Math.min(j, trail.length - 1)] || [L.x, L.y]; p.x += (T0[0] - p.x) * k; p.y += (T0[1] - p.y) * k; });
+    if (trail.length > 1) R.party.forEach(p => { if (p === L) return; gap += 0.9; let acc = 0; while (j < trail.length - 1 && acc < gap) { acc += Math.hypot(trail[j][0] - trail[j + 1][0], trail[j][1] - trail[j + 1][1]); j++; } const T0 = trail[Math.min(j, trail.length - 1)] || [L.x, L.y]; p.x += (T0[0] - p.x) * k; p.y += (T0[1] - p.y) * k; }); // 앞사람이 아직 걷지 않았으면(층에 막 들어섬) 그대로 — 자국이 한 점뿐이라 모두 한 칸으로 끌려가 서로 밀어내며 떨렸다 (2026-11-30)
     if (!cutscene) { if (!POL) track(L); if (!walk) near(L); } // 원정은 걸어서 방을 옮기지 않는다 (누르기 걷기 없음)
     if (busy() || st.here.auto) idleT = 0; else if ((idleT += dt) > 0.4) { idleT = 0; autoNext(); } // 전투 · 보상 · 장면이 끝나고 잠깐 뒤 저절로 다음 길
   }
@@ -454,7 +454,7 @@ const CRAWL = (() => {
     const fl = FL.fromRun(st.map, RUN.TYPE); iso = fl.iso; roomAt = fl.roomAt; open = new Uint8Array(iso.w * iso.h);
     if (!R) return;
     R.map = iso; R.seen = new Uint8Array(iso.w * iso.h);
-    const [x, y] = centerOf(st.at); R.party.forEach((p, i) => { p.x = x - 0.6 * i; p.y = y + 0.3 * i; p._dx = p._rx = p.x; p._dy = p._ry = p.y; });
+    const [x, y] = centerOf(st.at); R.party.forEach((p, i) => { p.x = x - 0.6 * i; p.y = y + 0.3 * i; }); G.Tactics.snap(R); R.party.forEach(p => { p._dx = p._rx = p.x; p._dy = p._ry = p.y; }); // 한 칸에 한 사람 (2026-11-30 사용자: 「한칸에 영웅이 몰려있어서 바들바들떤다」)
     trail.length = 0; openRoom(st.at); refreshSeen(); doorTiles = doorsOf();
   }
   // 레벨업 · 건강 +1 뒤: 최대 체력을 다시 (지금 체력 비율은 그대로)
@@ -476,7 +476,7 @@ const CRAWL = (() => {
       { const ms = G.Party.members(G.S.w.fantasy); ms.forEach(m => { m.insp = false; }); G.Dice.rested(ms); } // 새 판: 영웅적 영감은 인간만 하나 (SRD 인간 — 수완)
       st.party.forEach((m, i) => { const a = r.party[i]?.merc; if (a) { m.n = a.name; m.uid = a.uid; } }); // 탐사 기록에도 그 사람들의 이름
       bindDice(); G.Dice.newBoard(); // 이 층의 운명판
-      { const [x, y] = centerOf(st.at); r.party.forEach((p, i) => { p.x = x - 0.6 * i; p.y = y + 0.3 * i; p._dx = p._rx = p.x; p._dy = p._ry = p.y; }); }
+      { const [x, y] = centerOf(st.at); r.party.forEach((p, i) => { p.x = x - 0.6 * i; p.y = y + 0.3 * i; }); G.Tactics.snap(r); r.party.forEach(p => { p._dx = p._rx = p.x; p._dy = p._ry = p.y; }); } // 한 칸에 한 사람 — 겹쳐 서면 서로 밀어내며 떨렸다
       openRoom(st.at); refreshSeen(); doorTiles = doorsOf();
       canvas.addEventListener('pointerup', onTap); canvas.addEventListener('pointermove', ev => FIGHT.hover(ev)); // 직접 조종: 적 위 미리보기
       PMAP.attach(st); say(); showMarks(); document.body.dataset.room = st.at; // 들어설 때 특수 주사위를 고르지 않는다 (2026-11-19 뺐다 — 주사위는 사람마다 가진 것이다. 시험용 ?dice=gamble,doom은 남긴다)

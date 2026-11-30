@@ -55,7 +55,7 @@ const DIVEUI = (() => {
   }
   // ── 원정 끝 (전멸 · 승리 · 돌아가기): 판에서 번 금화 + 깬 층 보너스 → 길드 ──
   function finish(st, why = '') {
-    if (run.over) return; run.over = true; $('dv-ev')?.remove();
+    if (run.over) return; run.over = true; $('dv-ev')?.remove(); doorsOff(); // 문 고르기 중에 돌아가면 #dv-pick이 남아 길드 장면 그리기가 멈춰 있었다 (dive_inn.js — 2026-11-30)
     const min = Math.round((performance.now() - run.t0) / 6000) / 10;
     D.remember(S, st);
     const ex1 = D.explored(S, st.floor), maps = ex1 ? [[st.floor, ex1[0], ex1[1], ex1[0] - (run.ex0[st.floor] || 0), run.blk[st.floor] || 0]] : []; // 이 층의 탐사 (새로 밝힌 수 · 막힌 잠긴 문) — 한 판 = 한 층
@@ -633,7 +633,8 @@ const DIVEUI = (() => {
         if (b.classList.contains('dv-spd')) { f.turnX = sp[(sp.indexOf(f.turnX || sp[0]) + 1) % sp.length]; S.spdX = f.turnX; put(S); barK = ''; } // 단계는 f.turnX로 (G.Turn.speed에는 PACE가 곱해져 있다)
         if (b.dataset.z) { setZk(zk * (b.dataset.z > 0 ? 1.2 : 1 / 1.2)); put(S); }
         if (b.classList.contains('dv-quit') && !run.over && !CRAWL.view()?.fighting) finish(CRAWL.st, 'quit'); // 귀환은 방 사이에서만 (전투 중에는 못 돌아간다 — 2026-11-27)
-        if (b.classList.contains('dv-bagchip')) invWin('bag'); }; } // 돌아가기: 여기까지 번 금화 · 깬 층으로 끝낸다
+        if (b.classList.contains('dv-bagchip')) invWin('bag'); }; // 돌아가기: 여기까지 번 금화 · 깬 층으로 끝낸다
+      el.addEventListener('click', ev => { if (ev.target.closest('button, .sp-sk')) return; const c = ev.target.closest('.dv-p[data-u], .dk-p[data-u]'), hid = c && R.party.find(p => String(p.merc?.uid) === c.dataset.u)?.merc?.hid; if (hid && S.roster[hid]) hero(hid, S.roster[hid]); }); } // 아래 파티 칸 → 그 영웅의 등록증 (읽기만 · 원정은 멈추지 않는다 — 가방 창과 같게)
     if (v.fighting !== wasFight) { wasFight = v.fighting; } // 전투가 끝나면 기본 배율로 (전투 중은 fitZoom)
     const earned = Math.max(0, st.gold - (st.gold0 ?? 0)), ps = v.party.map(p => ({ m: p.m, lv: p.m?.lv || 0, n: p.m?.name || '?', c: clsN(p.m?.cls), hp: Math.max(0, p.hp), max: p.max, xp: p.m ? Math.min(1, (p.m.xp || 0) / G.Guild.needOf(p.m)) : 0, dead: p.dead || (p.hp <= 0 && !p.door), door: p.door, scar: p.scar }));
     if (run.goldSeen == null) run.goldSeen = earned;
@@ -664,7 +665,7 @@ const DIVEUI = (() => {
         dk = mk('dv-dock', '<div class="dk-kn"></div><div class="dk-ps"></div>');
         mp = mk('dv-mapc', '<div class="mc-h"><b></b><small></small><button class="dv-spd"></button></div><div class="mc-m"></div>'); // 지도 판 = 머리줄(층 · 배속) + 야영 물자 줄 + 지도 (2026-11-29 사용자: 「최상단 띠가 쓸모없는거같아 · 배속이나 야영물품, 층수는 지도위에」 · 「하나의 ui인것처럼」)
         mp.addEventListener('click', ev => { const b = document.querySelector('#dv-pick .pk-map'); if (b && ev.target.closest('.mc-m') && !$('pmapbox')?.classList.contains('big')) { ev.stopPropagation(); b.click(); } }, true); // 문을 고르는 중이면 층 지도 창(갈 방을 고른다), 아니면 크게 보기
-        g = document.createElement('div'); g.id = 'dv-sup'; mp.insertBefore(g, mp.lastChild); { const k0 = document.createElement('div'); k0.className = 'mc-kn'; mp.insertBefore(k0, mp.lastChild); } // 탐험 재주 줄: 지도 판 안 (2026-11-29 사용자: 「탐험스킬을 지도 위에 자연스럽게 · 전투시너지를 상태창 위에」) g.onclick = ev => { if (ev.target.closest('button')) document.querySelector('#dv-pick .pk-rest:not(:disabled)')?.click(); };
+        g = document.createElement('div'); g.id = 'dv-sup'; mp.insertBefore(g, mp.lastChild); { const k0 = document.createElement('div'); k0.className = 'mc-kn'; mp.insertBefore(k0, mp.lastChild); } g.onclick = ev => { if (ev.target.closest('button')) document.querySelector('#dv-pick .pk-rest:not(:disabled)')?.click(); }; // 탐험 재주 줄: 지도 판 안 (2026-11-29 사용자: 「탐험스킬을 지도 위에 자연스럽게 · 전투시너지를 상태창 위에」) · 야영 단추: 주석 안에 들어가 있어 눌러도 아무 일이 없었다 (2026-11-30)
         lp = mk('dv-logp', '<div class="lp-t"><button data-t="bag">가방</button><button data-t="log">로그</button><button data-t="rec">기록</button></div><ul></ul><div class="lp-bag"></div><div class="lp-rec"></div>'); // 가방 탭 (2026-11-29 사용자: 「탐험모드에서는 가방이 기본, 전투에서는 로그가 기본」)
         lp.onclick = ev => { const b = ev.target.closest('.lp-t button'); if (b) { pcTab = b.dataset.t; pcDmgK = pcBagK = ''; run.logDirty = true; return; }
           const c = ev.target.closest('.lp-bag .iv-c, .lp-bag .bg-h'); if (c && !c.classList.contains('iv-empty')) { invSel = c.dataset.i != null ? { i: +c.dataset.i } : null; invWin('bag', true); } }; // 칸을 누르면 가방 창 (자세히 · 끼우기 · 버리기는 그 창에서)
@@ -681,7 +682,7 @@ const DIVEUI = (() => {
     const k = JSON.stringify(ps.map(p => [p.m.uid, p.m.lv, p.hp, p.max, p.dead, p.door, p.scar, p.cur, Math.round(50 * Math.min(1, (p.m.xp || 0) / G.Guild.needOf(p.m)))]));
     if (k !== pcK) { pcK = k;
       dk.lastChild.innerHTML = ps.map(p => { const m = p.m, hp = Math.max(0, p.hp), q = hp / Math.max(1, p.max);
-        return `<div class="dk-p${p.dead ? ' dead' : ''}${p.door ? ' door' : ''}${p.cur ? ' cur' : ''}"><div class="sp-f"><canvas width="26" height="30"></canvas><em>${m.lv}</em>${doorIc(p)}</div>`
+        return `<div class="dk-p${p.dead ? ' dead' : ''}${p.door ? ' door' : ''}${p.cur ? ' cur' : ''}" data-u="${m.uid ?? ''}"><div class="sp-f"><canvas width="26" height="30"></canvas><em>${m.lv}</em>${doorIc(p)}</div>`
           + `<div class="sp-m"><div class="sp-n"><b>${esc(m.name)}</b><small>${esc(G.Guild.def(m)?.n || clsN(m.cls))}</small></div><div class="sp-hp${q < 0.5 ? ' mid' : ''}"><i style="width:${Math.round(q * 100)}%"></i><span>${hp} / ${p.max}</span></div><div class="sp-xp"><i style="width:${Math.round(100 * Math.min(1, (m.xp || 0) / G.Guild.needOf(m)))}%"></i></div>`
           + `<div class="sp-sk">${G.Builds.slots(m).filter(Boolean).map(sk => `<i data-cu="${m.uid}" data-ck="${sk}" title="${esc(G.D.MSKILLS[sk]?.n || sk)}" style="background-image:url(${SKUI.icon(sk)})"><u></u></i>`).join('')}</div></div></div>`; }).join('');
     }
@@ -831,7 +832,7 @@ const DIVEUI = (() => {
       fl.append(el); doorEls.push({ el, x: x.door[0], y: x.door[1] });
       const cv = el.querySelector('canvas'), draw = () => { if (el.isConnected && !UI.face(cv, d.who.hero)) setTimeout(draw, 400); }; if (cv && d.who?.hero) draw(); }); // 넘는 영웅의 얼굴 (인형 그림이 늦으면 다시)
     const bar = document.createElement('div'); bar.id = 'dv-pick'; bar.onpointerdown = stop; bar.onpointerup = stop;
-    const restBtn = () => { const ok = D.canCamp(st) && !st.camped?.[`${st.floor}:${st.at}`] && st.party.some(m => !m.dead && m.hp < m.max); return `<button class="pk-rest" data-r="1"${ok ? '' : ' disabled'}>${UI.px('tent')} 야영 · ${D.restCost(st)}</button>`; };
+    const restBtn = () => { const ok = D.canCamp(st); /* 아무 방에서나 · 다치지 않아도 · 같은 방에서 또 — 물자만 있으면 (2026-11-30 사용자: 「야영은 아무 방에서나 가능하게하자」) */ return `<button class="pk-rest" data-r="1"${ok ? '' : ' disabled'}>${UI.px('tent')} 야영 · ${D.restCost(st)}</button>`; };
     const sup = () => { const n = st.items.camp || 0, el = bar.querySelector('.pk-sup'); if (!el) return; el.querySelector('em').textContent = n; el.classList.toggle('low', n <= 2); // 2 이하면 빨갛게 (2026-11-29 사용자: 우두머리 방까지 드는 양을 미리 알리지 않는다)
       if (supSeen != null && n < supSeen) { el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); const f = document.createElement('i'); f.className = 'pk-dn'; f.textContent = `−${supSeen - n}`; el.append(f); setTimeout(() => f.remove(), 1200); } supSeen = n; }; // 줄어든 순간: −N이 떠오르고 깜빡 (2026-11-28 — FTL 연료식)
     bar.innerHTML = `<span class="pk-sup">${UI.px('tent')} <em></em></span>${restBtn()}<button class="pk-map" data-m="1">${mi('map')}</button>`;
@@ -839,7 +840,7 @@ const DIVEUI = (() => {
       if (b.dataset.r) { if (rest()) { sup(); b.outerHTML = restBtn(); } return; }
       if (b.dataset.m) mapWin(st, take); };
     $('stage').append(bar); sup();
-    if (!opts.some(x => !N[x.to].visited && !D.passInfo(st, x.ed || x.e, N[x.to])?.shut)) mapWin(st, take); // 새 방으로 가는 (넘을 수 있는) 문이 없다 (막다른 방 · 다 돈 방): 층 지도부터
+    // 새 방으로 가는 문이 없어도(막다른 방 · 다 돈 방) 층 지도를 저절로 띄우지 않는다 — 가 본 방으로 가는 문 표지를 누르거나 지도 단추로 (2026-11-30 사용자: 「그냥 지도 띄우지 마」)
     return true;
   }
   // ── 전투 전 배치 (2026-11-27): 진형대로 선 파티 앞에 적이 보이는 채 DEP.T초 — 영웅을 끌어 배치 구역 안의 칸으로 (마우스 · 터치 pointer). 남은 시간 막대 · 시작. 안 건드리면 그대로 시작
