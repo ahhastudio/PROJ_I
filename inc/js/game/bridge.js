@@ -58,7 +58,7 @@
   const score0 = G.SkillAI.score;
   G.SkillAI.score = function (k, a, x, threat) {
     let v = score0.call(this, k, a, x, threat);
-    if (v > -1 && x.rt?.terrain?.length && G.SkillNum_at?.(k, a.merc.cls, a.merc.lv)?.t === 'fire') { const n = TR.oiled(x.rt, x.seen); if (n) v += 1.5 * n; }
+    if (v > -1 && x.rt?.terrain?.length && G.SkillNum_of?.(k, a.merc)?.t === 'fire') { const n = TR.oiled(x.rt, x.seen); if (n) v += 1.5 * n; }
     return v;
   };
 })();

@@ -69,7 +69,7 @@ const FIGHT = (() => {
         const pv = AI.preview(f, R, e, 'basic', o), word = hitWord(pv?.p), n = val ? basicDmg(f, e, val) : 0;
         return { word, res: `${rp.path.length ? '다가가 ' : ''}${nm(o)}에게 ${word}${pv?.p > 0.1 && n ? ` · 피해 약 ${n}${crit}${pv.p >= 0.9 && n >= o.hp ? ' · 쓰러뜨린다' : ''}` : ''}`, desc: '' };
       }
-      const walk = v.skills.find(x => x.k === k)?.ok === false, o = pk.tg || pkFoe(e), pv = o ? AI.preview(f, R, e, k, o) : null, num = G.SkillNum_at?.(k, e.merc.cls, e.merc.lv), E = G.SkillEff_at?.(k, e.merc.cls, e.merc.lv), n = val ? amount(num?.d, val) : 0, heal = !!E?.heal && !E?.dmg;
+      const walk = v.skills.find(x => x.k === k)?.ok === false, o = pk.tg || pkFoe(e), pv = o ? AI.preview(f, R, e, k, o) : null, num = G.SkillNum_of?.(k, e.merc), E = G.SkillEff_at?.(k, e.merc.cls, e.merc.lv), n = val ? amount(num?.d, val) : 0, heal = !!E?.heal && !E?.dmg;
       const hw = heal ? '' : hitWord(pv?.p, !!pv?.ab), amt = n ? `${heal ? '회복' : E?.thp && !E?.dmg ? '임시 체력' : '피해'} 약 ${n}` : '', free = !hw && !n; // free: 굴림이 없는 스킬 — 어느 눈을 올려도 같다
       return { word: free ? '눈과 상관없다' : hw || amt, res: (walk ? '다가가 ' : '') + (free ? '어느 눈을 올려도 같다' : [(pk.tg || walk) && !heal && o ? nm(o) + '에게' : '', hw, amt].filter(Boolean).join(' · ') + (hw && !pv?.ab && pv?.p > 0.1 ? crit : '')), desc: K[k]?.d || '' };
     } catch (err) { return { word: '', res: '', desc: '' }; } finally { if (swapped) D.swap(e, c); }

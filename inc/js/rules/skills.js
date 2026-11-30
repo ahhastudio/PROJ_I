@@ -43,8 +43,8 @@ G.Skill = (() => {
     up(k) { if (Sk.UP?.[k]) return `슬롯당 +${Sk.UP[k]}`; const u = k.startsWith('sp_') && G.SRD_UP?.[k.slice(3).replace(/_/g, '-')]; if (!u) return ''; if (u.steps) return u.steps.map(q => `${q[0]}레벨 슬롯 +${q[1]}`).join(' · '); return `슬롯당 ${u.d ? `+${u.d[0]}d${u.d[1]}` : u.n ? `+${u.n}명` : u.flat ? `+${u.flat}` : u.thp ? `임시 체력 +${u.thp}` : u.area ? `반경 +${u.area}칸` : u.splash ? `+${u.splash[0]}d${u.splash[1]}` : ''}`; },
     // 설명: 말을 수치로 (2d8 + 능력치 → 2d8+4), 슬롯을 올릴 때 늘어나는 양을 뒤에
     text(m, k) { const d = D.MSKILLS[k]?.d || ''; if (!m) return d; const u = Sk.up(k); return tidy(lvWords(m, abWords(m, k, d))) + (u ? ` · ${u}` : ''); },
-    // 주사위 칸: 설명에 고정값이 붙어 있으면 함께 (2d8 → 2d8+4)
-    dice(m, k) { const d = G.SkillNum_at(k, m.cls, m.lv)?.d; if (!d) return ''; const s = Sk.text(m, k), i = s.indexOf(d); if (i < 0) return d; const q = /^\s*([+−])\s*(\d+)(?!\d*d)/.exec(s.slice(i + d.length)); return q ? `${d}${q[1]}${q[2]}` : d; },
+    // 주사위 칸: 설명에 고정값이 붙어 있으면 함께 (2d8 → 2d8+4). 무기 스킬은 그 사람이 지금 든 무기의 주사위 (G.SkillNum_of — 2026-11-30)
+    dice(m, k) { const d = G.SkillNum_of(k, m)?.d; if (!d) return ''; const s = Sk.text(m, k), i = s.indexOf(d); if (i < 0) return d; const q = /^\s*([+−])\s*(\d+)(?!\d*d)/.exec(s.slice(i + d.length)); return q ? `${d}${q[1]}${q[2]}` : d; },
     // 설명 + 횟수
     // 무엇을 소모하나: 행동 · 추가 행동 · 반응 · 늘 적용 (게임에서 실제로 쓰는 칸)
     kindOf: k => (D.MSKILLS[k]?.explore ? '탐험' : REACT[k] || SK[k]?.react ? '반응' : D.MSKILLS[k]?.passive ? '늘 적용' : SK[k]?.free ? '소모 없음' : SK[k]?.bonus ? '추가 행동' : '행동'),

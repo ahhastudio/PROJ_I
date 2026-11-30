@@ -181,7 +181,7 @@ G.SkillAI = (() => {
       const raw = F().allyAtk(x.f, a) * (n * k + cr), rd = AI.rider(a, x, n, 1); // 기본 공격(+ 강타)으로 확실히 쓰러뜨리면 그 값 — 강타 팔라딘은 그 슬롯을 강타에
       return Math.max(1, Math.min(t.hp, raw * p + rd * (fateV(a) ? p : 1 - Math.pow(1 - p, n))) + (p >= 0.9 && raw + rd >= t.hp ? killV(AI.ctx(a, x), t, raw + rd, p) : 0)); },
     // 무기로 맞히면 붙는 기술(신성 강타 · 섬뜩한 강타 · 작열 강타): 그 슬롯을 주문에 쓰면 이것을 잃는다 — 무기 공격의 값에 더한다 (근접 팔라딘이 화염구보다 강타를 고르게)
-    rider(a, x, n, p = 0.65) { if (!a.merc || a.slotUsed || (DN().caster(a) && !DN().melee(a))) return 0; let best = 0; for (const k of G.Guild.active(a.merc)) { const S = SK()[k]; if (!S?.rider || !G.Res.can(a.merc, k, S.res)) continue; const num = G.SkillNum_at?.(k, a.merc.cls, a.merc.lv); best = Math.max(best, (rollAvg(a, num?.d) || 9) * crit2(a) * (H().G0 ? H().G0(x, a) : 1)); } return best * (fateV(a) ? p : 1 - Math.pow(1 - p, n)); }, // 운명판: 그 라운드 공격은 모두 같은 눈 — 하나가 맞으면 다 맞는다
+    rider(a, x, n, p = 0.65) { if (!a.merc || a.slotUsed || (DN().caster(a) && !DN().melee(a))) return 0; let best = 0; for (const k of G.Guild.active(a.merc)) { const S = SK()[k]; if (!S?.rider || !G.Res.can(a.merc, k, S.res)) continue; const num = G.SkillNum_of?.(k, a.merc); best = Math.max(best, (rollAvg(a, num?.d) || 9) * crit2(a) * (H().G0 ? H().G0(x, a) : 1)); } return best * (fateV(a) ? p : 1 - Math.pow(1 - p, n)); }, // 운명판: 그 라운드 공격은 모두 같은 눈 — 하나가 맞으면 다 맞는다
     // 전술 판단의 재료 (그 차례 · 그 기술의 사거리 안 적 x.seen): 남은 라운드 R · 아군 · 적의 라운드당 피해 · 내성 실패 확률
     ctx(a, x) {
       const ps = alive(x), foes = x.seen.filter(o => o.hp > 0), all = x.rt.mons.filter(o => o.hp > 0 && (o.aggro || x.seen.includes(o))), g = H().G0 ? H().G0(x, a) : 1;
@@ -210,7 +210,7 @@ G.SkillAI = (() => {
       return v - Math.max(0, NEXT_K * w * b1 - v * b0) * 0.6 / b0; // 값은 그 라운드 기본 공격 대비라 절대량(× 기본 공격)으로 견준다
     },
     scoreNow(k, a, x, threat) {
-      const S = SK()[k], M = D.MSKILLS[k], m = a.merc, o = meta(k), num = G.SkillNum_at?.(k, m.cls, m.lv), res = S.res; if (S.prio) return 2 + S.prio; // 우선 기술
+      const S = SK()[k], M = D.MSKILLS[k], m = a.merc, o = meta(k), num = G.SkillNum_of?.(k, m), res = S.res; if (S.prio) return 2 + S.prio; // 우선 기술
       if (S.ai) { try { return S.ai(a, x); } catch (e) { return -1; } } // 계열 스킬 (js/rules/lines.js): 스킬이 제 값을 기본 공격 단위로 돌려준다
       let v;
       const ps = alive(x), tot = Math.max(1, x.seen.reduce((s, q) => s + q.hp, 0)), base = AI.basic(a, x);
@@ -282,7 +282,7 @@ G.SkillAI = (() => {
     preview(f, rt, a, k, tg) {
       const x = { f, rt, c: a, seen: tg ? [tg] : [] };
       if (k === 'basic') return tg ? { p: pBasic(a, tg), dmg: AI.basic(a, x) } : null;
-      const o = meta(k), num = G.SkillNum_at?.(k, a.merc.cls, a.merc.lv), ab = o?.save || num?.sv || null;
+      const o = meta(k), num = G.SkillNum_of?.(k, a.merc), ab = o?.save || num?.sv || null;
       let v = 0; try { v = AI.scoreNow(k, a, x, AI.threat(a, x)); } catch (e) { v = 0; }
       return { p: tg ? (ab ? pFail(a, tg, ab) : o?.atk ? pHit(a, tg) : null) : null, ab, v };
     },
