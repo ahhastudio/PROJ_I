@@ -144,7 +144,7 @@
       }
       return hm0.call(this, f, rt, p, dmg, mo); }; }
   // 도발 · 철벽: 곁(taunt칸)의 적은 그 사람을 친다
-  { const tg0 = G.Foe.target; G.Foe.target = function (rt, e) { const t = rt.party.find(p => !p.dead && p.hp > 0 && p.bf?.taunt?.until > now() && dist(p, e) <= (p.bf.taunt.taunt || 1.8) + 0.4); return t || tg0.apply(this, arguments); }; }
+  { const tg0 = G.Foe.target; G.Foe.target = function (rt, e) { const t = rt.party.find(p => !p.dead && (p.hp > 0 || p.door) && p.bf?.taunt?.until > now() && dist(p, e) <= (p.bf.taunt.taunt || 1.8) + 0.4); return t || tg0.apply(this, arguments); }; }
   // 받아치기 · 되받아치기: 적의 근접 공격이 빗나가면 반격 (라운드 1회)
   //   실시간의 쪼갠 휘두름은 결정타가 빗나갔을 때만 (2026-11-30 — 패시브를 켜 보니 결정타가 아닌 휘두름에서 「반격」만 뜨고 피해는 사라졌다: 때린 몬스터에게 돌아가는 피해는 결정타에만 지나간다, js/game/battle.js)
   { const at0 = DN.attack; DN.attack = function (att, tg) { const r = at0.apply(this, arguments);

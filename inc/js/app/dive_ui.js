@@ -635,14 +635,14 @@ const DIVEUI = (() => {
         if (b.classList.contains('dv-quit') && !run.over && !CRAWL.view()?.fighting) finish(CRAWL.st, 'quit'); // 귀환은 방 사이에서만 (전투 중에는 못 돌아간다 — 2026-11-27)
         if (b.classList.contains('dv-bagchip')) invWin('bag'); }; } // 돌아가기: 여기까지 번 금화 · 깬 층으로 끝낸다
     if (v.fighting !== wasFight) { wasFight = v.fighting; } // 전투가 끝나면 기본 배율로 (전투 중은 fitZoom)
-    const earned = Math.max(0, st.gold - (st.gold0 ?? 0)), ps = v.party.map(p => ({ m: p.m, lv: p.m?.lv || 0, n: p.m?.name || '?', c: clsN(p.m?.cls), hp: Math.max(0, p.hp), max: p.max, xp: p.m ? Math.min(1, (p.m.xp || 0) / G.Guild.needOf(p.m)) : 0, dead: p.dead || p.hp <= 0 }));
+    const earned = Math.max(0, st.gold - (st.gold0 ?? 0)), ps = v.party.map(p => ({ m: p.m, lv: p.m?.lv || 0, n: p.m?.name || '?', c: clsN(p.m?.cls), hp: Math.max(0, p.hp), max: p.max, xp: p.m ? Math.min(1, (p.m.xp || 0) / G.Guild.needOf(p.m)) : 0, dead: p.dead || (p.hp <= 0 && !p.door), door: p.door, scar: p.scar }));
     if (run.goldSeen == null) run.goldSeen = earned;
-    const k = JSON.stringify([st.floor, !!v.fighting, v.sub, earned, st.items, (st.loot || []).length, G.Res.clock || 0, G.Turn.speed(G.S.w.fantasy), ps.map(p => [p.lv, p.n, p.hp, p.max, Math.round(p.xp * 50), p.dead])]); if (k === barK) return; barK = k;
+    const k = JSON.stringify([st.floor, !!v.fighting, v.sub, earned, st.items, (st.loot || []).length, G.Res.clock || 0, G.Turn.speed(G.S.w.fantasy), ps.map(p => [p.lv, p.n, p.hp, p.max, Math.round(p.xp * 50), p.dead, p.door, p.scar])]); if (k === barK) return; barK = k;
     const its = ITEM.filter(([id]) => st.items[id] > 0).map(([id, n]) => `<span class="chip">${n} ${st.items[id]}</span>`).join('') + `<button class="chip dv-bagchip${D.bagFull(st) ? ' full' : ''}" aria-label="가방">${mi('inventory')}${D.bagUsed(st)}/${st.bagCap || 0}</button>`; // 인벤토리 단추 — 누르면 가방 창 (2026-11-29 사용자: 「가방은 그냥 인벤토리버튼 누르면 나오게」 · 「짐이라는 표현보다는 가방」) (누르면 목록)
     const goldUp = earned > run.goldSeen; run.goldSeen = earned;
     el.firstChild.innerHTML = `<div><b>${st.floor}층</b><small>${esc(RUN.zone(st.floor).n)} · ${esc(v.sub)}</small></div><div class="dv-r"><span class="chip c-gold${goldUp ? ' dv-flash' : ''}">${UI.px('coin')} ${earned}</span>${its}<button class="dv-spd"${D.speeds(S).length > 1 ? '' : ' disabled'}>×${(G.S.w.fantasy.turnX || D.speeds(D.fresh())[0]) / D.speeds(D.fresh())[0]}</button><button class="dv-zm" data-z="-1">−</button><button class="dv-zm" data-z="1">＋</button>${fsBtn()}<button class="dv-quit"${v.fighting ? ' disabled' : ''}>돌아가기</button></div>`;
     // 파티 카드 (시안 ①): 얼굴 · 레벨 · 이름 · 직업 · 체력 막대와 숫자 · 경험치 막대
-    el.querySelector('.dv-ps').innerHTML = ps.map(p => `<div class="dv-p${p.dead ? ' dead' : ''}" data-u="${p.m?.uid ?? ''}">${p.dead ? UI.px('skull') : ''}<canvas width="26" height="30"></canvas><em>${p.lv}</em><b>${esc(p.n)}</b><small>${esc(p.c)}</small><i class="hp"><em style="width:${Math.round(100 * p.hp / Math.max(1, p.max))}%"></em></i><span>${p.hp}/${p.max}</span>${p.m ? `<i class="dv-cd">${G.Builds.slots(p.m).filter(Boolean).map(k => `<em data-cu="${p.m.uid}" data-ck="${k}" style="background-image:url(${SKUI.icon(k)})"></em>`).join('')}</i>` : ''}<i class="xp"><em style="width:${Math.round(100 * p.xp)}%"></em></i></div>`).join('');
+    el.querySelector('.dv-ps').innerHTML = ps.map(p => `<div class="dv-p${p.dead ? ' dead' : ''}${p.door ? ' door' : ''}" data-u="${p.m?.uid ?? ''}">${p.dead ? UI.px('skull') : doorIc(p)}<canvas width="26" height="30"></canvas><em>${p.lv}</em><b>${esc(p.n)}</b><small>${esc(p.c)}</small><i class="hp"><em style="width:${Math.round(100 * p.hp / Math.max(1, p.max))}%"></em></i><span>${p.hp}/${p.max}</span>${p.m ? `<i class="dv-cd">${G.Builds.slots(p.m).filter(Boolean).map(k => `<em data-cu="${p.m.uid}" data-ck="${k}" style="background-image:url(${SKUI.icon(k)})"></em>`).join('')}</i>` : ''}<i class="xp"><em style="width:${Math.round(100 * p.xp)}%"></em></i></div>`).join('');
     const pse = el.querySelector('.dv-ps'); pse.innerHTML += '<div class="dv-p empty"></div>'.repeat(Math.max(0, D.seats(S) - ps.length)); pse.style.gridTemplateColumns = `repeat(${Math.max(ps.length, D.seats(S))}, 1fr)`; // 자리 수만큼 칸 (빈 자리는 빈 칸)
     pse.querySelectorAll('canvas').forEach((cv, i) => { if (ps[i]?.m) UI.face(cv, ps[i].m); });
     { const [ct, cb] = cover(); if (typeof camCover !== 'undefined') camCover = Math.max(0, cb - ct); }
@@ -651,6 +651,8 @@ const DIVEUI = (() => {
   // ── 넓은 화면 (PC, 2026-11-29): 방 화면 위에 얹는 아래 세 판 — 왼쪽 아래 = 작은 지도(#pmapbox를 옮겨 온다) · 가운데 아래 = 상태창(영웅 칸: 얼굴 · 체력 · 경험치 · 스킬 쿨타임, 그 위에 탐험 재주 줄) · 오른쪽 아래 = 로그(「기록」 탭 = 영웅마다 피해 · 받음 · 회복 · 처치), 위 바 가운데 = 야영 물자 계기. 좁은 화면은 예전 그대로 ──
   //   사용자: 「좌우 채널을 따로 만들지말고 왼쪽하단 미니맵 중앙하단 상태창 오른쪽 하단 로그」 · 「탐험 스킬은 캐릭터얼굴 필요없고 그냥 활성화 비활성화로 표기」 · 「야영은 상단 중앙」 · 「보스방까지 필요한 양을 미리 알려주는건 빼는게」
   //   아래 파티 카드 · 문 고르기 바(#dv-pick)는 감춘다 (CSS body.dv-pc). 야영 · 층 지도는 #dv-pick의 단추를 대신 누른다 — 규칙 · 조건은 그 단추 그대로. 금화 · 가방은 위 바의 칩 그대로
+  // 죽음의 문턱 (js/game/battle.js): 파티 칸의 아이콘 — 문턱 = 금 간 심장 · 문턱 회복 약화 = 빈 심장 (설명 없이)
+  const doorIc = p => (p.dead ? '' : p.door ? `<var class="dr-ic">${UI.px('door')}</var>` : p.scar ? `<var class="dr-ic sc">${UI.px('scar')}</var>` : '');
   const PCQ = matchMedia('(min-width:1200px) and (min-height:600px)');
   const PC_M = [['dmg', '피해'], ['took', '받음'], ['heal', '회복'], ['kills', '처치']];
   let pcK = '', pcKnK = '', pcSupK = '', pcSupN = null, pcOn = null, pcDmgK = '', pcFt = {}, pcTab = 'log', pcDockH = -1, pcFgt = null, pcBagK = '', pcHdK = ''; // pcFt: 지금(지난) 전투 — 시작할 때의 집계 · 라운드 / pcTab: 오른쪽 아래 판의 탭
@@ -676,10 +678,10 @@ const DIVEUI = (() => {
       if (hk !== pcHdK) { pcHdK = hk; const h = mp.firstChild; h.children[0].textContent = `${st.floor}층`; h.children[1].textContent = RUN.zone(st.floor).n; h.children[2].textContent = `×${(G.S.w.fantasy.turnX || f0) / f0}`; h.children[2].disabled = D.speeds(S).length <= 1; } }
     const ps = v.party.filter(p => p.m);
     // 가운데 아래: 영웅 칸
-    const k = JSON.stringify(ps.map(p => [p.m.uid, p.m.lv, p.hp, p.max, p.dead, p.cur, Math.round(50 * Math.min(1, (p.m.xp || 0) / G.Guild.needOf(p.m)))]));
+    const k = JSON.stringify(ps.map(p => [p.m.uid, p.m.lv, p.hp, p.max, p.dead, p.door, p.scar, p.cur, Math.round(50 * Math.min(1, (p.m.xp || 0) / G.Guild.needOf(p.m)))]));
     if (k !== pcK) { pcK = k;
       dk.lastChild.innerHTML = ps.map(p => { const m = p.m, hp = Math.max(0, p.hp), q = hp / Math.max(1, p.max);
-        return `<div class="dk-p${p.dead ? ' dead' : ''}${p.cur ? ' cur' : ''}"><div class="sp-f"><canvas width="26" height="30"></canvas><em>${m.lv}</em></div>`
+        return `<div class="dk-p${p.dead ? ' dead' : ''}${p.door ? ' door' : ''}${p.cur ? ' cur' : ''}"><div class="sp-f"><canvas width="26" height="30"></canvas><em>${m.lv}</em>${doorIc(p)}</div>`
           + `<div class="sp-m"><div class="sp-n"><b>${esc(m.name)}</b><small>${esc(G.Guild.def(m)?.n || clsN(m.cls))}</small></div><div class="sp-hp${q < 0.5 ? ' mid' : ''}"><i style="width:${Math.round(q * 100)}%"></i><span>${hp} / ${p.max}</span></div><div class="sp-xp"><i style="width:${Math.round(100 * Math.min(1, (m.xp || 0) / G.Guild.needOf(m)))}%"></i></div>`
           + `<div class="sp-sk">${G.Builds.slots(m).filter(Boolean).map(sk => `<i data-cu="${m.uid}" data-ck="${sk}" title="${esc(G.D.MSKILLS[sk]?.n || sk)}" style="background-image:url(${SKUI.icon(sk)})"><u></u></i>`).join('')}</div></div></div>`; }).join('');
     }

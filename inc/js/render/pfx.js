@@ -101,7 +101,7 @@ const DAZE_COL = { stunned: [255, 216, 74], paralyzed: [200, 130, 255], incapaci
 function drawDaze(r, t) {
   if (!r.turn) return;
   for (const e of r.mons.concat(r.party)) {
-    if (e.dead || e.dying || e.hp <= 0 || (e.kind === 'mon' && (!e.spotted || (r.seen && !r.seen[Math.round(e.y) * r.map.w + Math.round(e.x)])))) continue;
+    if (e.dead || e.dying || (e.hp <= 0 && !e.door) || (e.kind === 'mon' && (!e.spotted || (r.seen && !r.seen[Math.round(e.y) * r.map.w + Math.round(e.x)])))) continue;
     const k = ['paralyzed', 'stunned', 'incapacitated'].find(c => G.Dnd.has(e, c)) || (e.stun > 0 || e.stop > 0 ? 'stunned' : null); if (!k) continue;
     const off = G.Dnd.cells(e) % 2 ? 0 : .5, p = project(wx((e._dx ?? e.x) + off), wy((e._dy ?? e.y) + off), 0), head = actorOf(e).head[1], cx = Math.round(p.sx), cy = Math.round(p.sy + head - 6), c = DAZE_COL[k], a0 = -t * 6, pts = [];
     for (let i = 0; i <= 44; i++) { const u = i / 44, a = a0 + u * 3.4 * Math.PI, rad = u * 11; pts.push([Math.round(cx + Math.cos(a) * rad), Math.round(cy + Math.sin(a) * rad * .6)]); }

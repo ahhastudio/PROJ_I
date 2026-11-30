@@ -99,8 +99,8 @@ const FIGHT = (() => {
         break; }
       case 'cast': if (a) { R.castBy = a; say(`${n} · ${G.D.MSKILLS[e.sk]?.n || e.sk}`); } break; // castBy: 치유 집계의 주인 (dive.js statTick)
       case 'hit': { const tg = bodyOf(e.tg); if (!a || !tg) break; if (e.kill) say(`${n} → ${nm(tg)} · 처치`); else if (e.crit) say(`${n} → ${nm(tg)} · 치명타 ${e.dmg}`); break; }
-      case 'down': if (a) say(`${n} · 쓰러짐`); break;
-      case 'up': if (a) say(`${n} · 일으킴`); break;
+      case 'door': if (a && e.on) say(`${n} · 죽음의 문턱`); break; // 죽음의 문턱 (표시는 몸의 피 흘림 · 파티 칸)
+      case 'resist': if (a) { say(`${n} · 저항`); G.fx(R, { k: 'text', x: a.x, y: a.y - 1.3, s: '저항', col: '#e8d2ff', t: 0.9, sz: 0.9, pop: true }); } break; // 데스블로를 견뎠다
       case 'dead': if (a) say(`${n} · 죽음`); break;
       case 'fightEnd': F.over = { win: e.win, wait: 0.7 }; F.round = Math.max(1, Math.ceil(e.t / G.Battle.TUNE.ROUND)); tally(e.win); break;
       case 'fight': case 'deny': break;

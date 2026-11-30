@@ -14,26 +14,28 @@
 //     몸마다 반지름(RAD × SRD 크기의 칸 수)이 있고 누구도 서로 겹쳐 지나가지 못한다 — 적도 아군도 비켜 돈다 (전열이 길을 막아 후열을 지킨다).
 //     막히면: 걷는 방향을 좌우로 틀어 본다 → 같은 편이 서 있기만 하면 옆으로 비켜 준다 → STUCK초 동안 나아가지 못하면 몸을 장애물로 친 칸 길 찾기(around)로 BLK초 동안 돌아간다 → 그래도 길이 없으면 닿는 적을 친다.
 //     벽 · 방 모양 · 바닥 효과 · 시야 · 전투 전 배치 · 옛 규칙의 칸 읽기는 반올림한 칸 그대로. 전투가 끝나면 몸을 칸 위로 되돌린다 (반올림 · 겹치면 빈 칸 — 탐험은 칸으로 이어진다)
-//   · 쓰러짐 (3단계) — 체력 0이면 눕는다 (묻기 · 후퇴 없음). 누운 영웅은 맥박만 돈다: 맥박마다 사망 내성 하나 (셋 실패 = 죽음 · 셋 성공 = 안정 · 20 = 체력 1로 일어난다).
-//     칸에 치유 스킬을 든 영웅은 그 스킬로 일으킨다 (사거리 · 쿨타임 · 회복량 그대로 — 서 있는 다친 동료보다 먼저). 그 밖의 동료는 제 맥박에 숨을 붙인다 (지혜 판정) · 곁에서는 물약 — 일어난 영웅은 멈췄던 시계 그대로 다시 유닛으로 돈다. 전원이 누우면 진다
+//   · 죽음의 문턱 (2026-11-30 사용자: 「사망은 다키스트던전이랑 동일한 방식으로」 — 쓰러짐 · 사망 내성 · 일으키기를 걷어냈다): 영웅의 체력이 0이 되면 눕지 않고 문턱에 든다 — 체력 0인 채 서서 싸운다 (약화: 명중 · 주는 피해 · 공격 속도 · 이동).
+//     문턱에서 피해를 받을 때마다 데스블로 판정 (저항 실패 = 죽음 — 쪼갠 휘두름 하나는 실패 확률 1/S). 체력을 1 이상 되찾으면 벗어나고 「문턱 회복」 약화가 그 원정 끝까지 남는다 (야영이 지운다 — js/game/dive.js).
+//     전투가 끝나도 체력 0이면 문턱 그대로다. 몬스터는 체력 0 = 죽음 그대로. 전원이 죽으면 진다
 //   · 쌍수 — 보조 손 공격(추가 행동)은 기본 공격에 섞는다: 주 무기 n타 + 보조 손 1타가 한 바퀴, 주기는 n + 1타로 잰다 (경량 무기의 속도 배율은 받지 않는다 — 보조 손 한 타가 그 몫)
-//   · 체력 배율 K (3단계) — 전투 길이는 체력으로 맞춘다: 양쪽 체력 × K (우두머리는 × K_BOSS 더), 피해 · 쿨타임 · 지속은 SRD 그대로. 체력을 더하는 것(치유 · 임시 체력 · 재생)도 같은 배율 — 옛 규칙을 부른 앞뒤로 체력을 견줘 늘어난 몫에 곱한다 (mend). 사망 내성 20의 체력 1만 그대로
+//   · 체력 배율 K (3단계) — 전투 길이는 체력으로 맞춘다: 양쪽 체력 × K (우두머리는 × K_BOSS 더), 피해 · 쿨타임 · 지속은 SRD 그대로. 체력을 더하는 것(치유 · 임시 체력 · 재생)도 같은 배율 — 옛 규칙을 부른 앞뒤로 체력을 견줘 늘어난 몫에 곱한다 (mend)
 //   · 한 전투의 적은 처음부터 다 서 있다 (무리 보충 없음 — js/game/dive.js horde). 전투 중에 느는 몸은 분열 · 소환 · 깨어난 적뿐
 // 상태: rt.bt = { t 흐른 초 · n 틱 수 · acc 덜 돌린 몫 · round · no0 · first · downs · seq · leg 다음 전설 행동까지 · ids: [id …] · u: { id: 유닛 시계 } } — 새로 두는 것은 숫자 · id뿐이다.
 //   몸(rt.party · rt.mons · rt.sums)은 옛 객체 그대로 (id = 몸의 bid: 영웅은 merc.uid, 그 밖은 'm' + 번호). 그래서 전투 중 저장은 아직 안 된다.
 //   u = { atk 다음 휘두름까지 · sk 다음 스킬까지 · pulse 다음 맥박까지 · react 반응을 되찾을 때까지 · oa 기회 공격 쿨타임 · mv 자리 옮기기를 다시 볼 때까지 · lock 굳음(걸음 · 모으기 · 시전)
 //         wind 모으는 중인 표적 id · tg 지금 표적 id · n 휘두름 수 · path 걷는 중인 지나갈 점 [[x, y] …] · safe 그 길이 기회 공격을 안 부르나 · go 다가가는 길인가 (표적이 닿으면 선다)
 //         stk 나아가지 못한 초 · blk 이때까지 몸을 피하는 길 찾기(around) · side 비켜 돌 때 먼저 트는 쪽 ±1 · wt 마지막으로 걸은 틱 · w0 걷기 시작한 시각 (서 있으면 null)
-//         steps 이어 걸은 거리 (칸) · rush 돌진(e.walked)이 남은 휘두름 수 · swap 이번 연속 공격의 첫 공격을 삼키기로 바꿨나 · shy 칠 것이 없어 몸을 사리나 · down 누워 있나 (일어나면 up 사건) }
+//         steps 이어 걸은 거리 (칸) · rush 돌진(e.walked)이 남은 휘두름 수 · swap 이번 연속 공격의 첫 공격을 삼키기로 바꿨나 · shy 칠 것이 없어 몸을 사리나 · cmd 직접 조종의 명령 }
 //   몸에 적는 깃발 (옛 규칙이 읽는다): e.reacted 반응을 썼다 · e.walked 돌진한 걸음 수 · e.longNow 긴 사거리로 쏘는 중 · e.acted 이 전투에서 한 번이라도 행동했다 (암살 — js/rules/lines.js)
+//   영웅의 몸에 남는 것 (전투를 넘어 원정 내내 — 탐사 기록과는 crawl.js syncToG · syncToRUN이 주고받는다): e.door 죽음의 문턱 · e.scar 문턱 회복 약화 — 약화 수치는 잠깐 효과 e.bf.door · e.bf.scar (끝 없음)
 // 옛 엔진과 닿는 곳:
 //   · rt.turn — 전투 동안 호환 모양 { map, round, cur, order, i, first, low, downs }을 채워 둔다 (옛 규칙이 「전투 중인가 · 몇 라운드인가 · 지금 누구 몫인가」를 여기서 읽는다). 끝나면 null
 //   · G.S.runTime — 버프 · 상태의 시계: 6초에 G.Res_ROUND(10) / G.Turn.turnNo — 「차례에 한 번」 열쇠: 6초 창 번호 / G.Turn.rec — 굴림 기록 (hit 사건의 눈 · 치명타) / G.Turn.oa — 기회 공격 중 (불리 판정이 읽는다)
-//   · G.Story.onDown · die — 쓰러짐 · 죽음을 사건으로 / G.Story.deathSave · aid — 사망 내성 · 숨 붙이기는 옛 함수 그대로 맥박에서 / G.Story.wake — 치유 스킬로 일으킬 때 / G.Res.afterFight — 전투 끝 뒤처리(집중 끝 · 짧은 휴식)는 이 루프가 부른다
+//   · G.Res.onDown — 영웅의 체력이 0 아래로 갔을 때 옛 맞는 쪽 함수(hurtMember)가 묻는 곳: 문턱 · 데스블로를 여기서 (맨 아래 감싼 것) / G.Story.die — 죽음 (사건 dead) / G.Res.afterFight — 전투 끝 뒤처리(집중 끝 · 짧은 휴식)는 이 루프가 부른다
 //   · G.Dnd.onHit · G.Res.concHit · G.Fantasy.hurt · react · G.Foe.thorn — 쪼갠 휘두름의 결정타 규칙 / 보조 손 공격 스킬(fs_twf)은 이 루프에서 스킬로 쓰지 않는다 (감싼 것은 맨 아래)
-//   · 원정의 죽음 규칙(부상 · 후퇴 · 내보내기 · 승계 없음 — 몸은 파티에 남는다 · 전투 끝에 누워 있으면 죽은 몸)은 js/game/dive.js hook()이 옛 함수를 감싸 정한다. 이 루프는 그 위에서 돈다
+//   · 원정의 죽음 규칙(부상 · 후퇴 · 내보내기 · 승계 없음 — 몸은 파티에 남는다)은 js/game/dive.js hook()이 옛 함수를 감싸 정한다. 이 루프는 그 위에서 돈다
 //   · legacy/turn.js의 순수 함수(표적 · 사거리 · 이동력 · 선제권 · 몬스터 한 타 · 기회 공격)와 fantasy.js allyAttack0의 한 타 몫은 옮겨 왔다 — 턴 엔진을 걷어낼 때 원본이 사라진다
-// 화면에는 G.Feed 사건으로 알린다 (숫자 · id만): fight{on, first} · fightEnd{win, t} · move{id, x, y, tx, ty, v} · halt{id, x, y, dur} · swing{id, tg, wind, ranged} · hit{id, tg, nat, hit, crit, dmg, kill, oa} · cast{id, sk, lock} · deny{id, sk} (명령한 스킬을 못 썼다 — 직접 조종) · down{id, by} · up{id} · dead{id}
+// 화면에는 G.Feed 사건으로 알린다 (숫자 · id만): fight{on, first} · fightEnd{win, t} · move{id, x, y, tx, ty, v} · halt{id, x, y, dur} · swing{id, tg, wind, ranged} · hit{id, tg, nat, hit, crit, dmg, kill, oa} · cast{id, sk, lock} · deny{id, sk} (명령한 스킬을 못 썼다 — 직접 조종) · door{id, on} (문턱에 들었다 · 벗어났다) · resist{id} (데스블로를 견뎠다) · dead{id}
 //   move = 지나갈 점 (tx, ty)를 향해 걷기 시작했다 (지금 자리 x, y · 빠르기 v칸/초 — 점이 바뀔 때마다) · halt = 섰다 (dur = 걸은 초). 비켜 돌 때는 점을 벗어나 걸으므로 그리는 쪽은 틱마다 몸(e.x · e.y)을 읽어도 된다
 //   규칙이 가진 시간(모으기 · 시전)은 사건에 초로 실린다. 규칙은 화면을 기다리지 않는다. hit의 oa = 기회 공격 (모으기 없이 바로 나온다)
 G.Battle = (() => {
@@ -43,7 +45,9 @@ G.Battle = (() => {
   //   ACT_GAP = 몬스터가 맥박에서 특수 행동(숨결 · 주문 …)을 쓴 뒤 평타가 쉬는 시간 (SRD는 그 라운드의 공격을 통째로 바꾼다 = ROUND — 절반은 시험값)
   //   W_LIGHT · W_HEAVY · W_LOAD = 무기별 공격 속도의 배율 (경량 · 중량이나 양손 · 장전 — 아래 wSpd가 SRD 무기 속성에서 유도한다)
   //   K = 양쪽 체력의 배율 (전투 길이 — 원정이 실시간으로 돌 때만 걸린다: 아래 B.K) · K_BOSS = 우두머리 체력에 한 번 더 곱하는 값
-  const TUNE = { TICK: 0.05, ROUND: 6, S: 3, K: 4, K_BOSS: 1.5, ATK_MIN: 0.4, WIND: 0.3, WALK_K: 2, CAST: 0.6, SK_GAP: 6, SK_RETRY: 1, IDLE: 0.25, ACT_GAP: 3, W_LIGHT: 1.2, W_HEAVY: 0.85, W_LOAD: 0.85 };
+  //   DOOR = 죽음의 문턱 (다키스트 던전 1을 옮김 — 출발값, 맞추지 않음): res 데스블로 저항 (영웅마다 m.doorRes를 더한다) · cap 저항 상한 · 문턱의 약화 hit 명중 · dmgP 주는 피해 · aspd 공격 속도 · moveK 이동 / scar = 문턱 회복 약화 (원정 끝까지 · 야영이 지운다 · 겹치지 않는다)
+  const TUNE = { TICK: 0.05, ROUND: 6, S: 3, K: 4, K_BOSS: 1.5, ATK_MIN: 0.4, WIND: 0.3, WALK_K: 2, CAST: 0.6, SK_GAP: 6, SK_RETRY: 1, IDLE: 0.25, ACT_GAP: 3, W_LIGHT: 1.2, W_HEAVY: 0.85, W_LOAD: 0.85,
+    DOOR: { res: 0.67, cap: 0.87, hit: -2, dmgP: -0.25, aspd: -0.25, moveK: -0.25, scar: { hit: -1, dmgP: -0.05, aspd: -0.05 } } };
   // RAD = 몸의 반지름 (칸 — 중형 1칸 몸이 0.45, 큰 몸은 차지하던 칸 수만큼) · TURN = 막혔을 때 틀어 보는 각 (라디안) · ARRIVE = 지나갈 점에 닿았다고 보는 거리 · STUCK · BLK = 위 이동 참고 · LAND = 모으는 사이 벗어난 표적을 그래도 맞히는 덤 거리
   const RAD = 0.45, TURN = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8], ARRIVE = 0.05, STUCK = 0.5, BLK = 2, LAND = 1, TOUCH = 0.08; // TOUCH = 근접이 다가가 멈추는 몸 사이 틈 (칸) — 사거리 판정(1.5칸)과 따로, 그림에서 몸이 거의 닿게
   const EPS = 1e-6, MELEE_R = 1.5, FAR = 99, OLD_R = 6, INIT_TOP = 25; // OLD_R: 몬스터 기절 · 정지와 이어지는 효과(G.Skill.persist)는 6 = 한 라운드 (버프 · 상태는 G.Res_ROUND 10 = 한 라운드 — 단위가 둘이다) · INIT_TOP: 선제권 합이 이만큼이면 지연 0
@@ -54,7 +58,7 @@ G.Battle = (() => {
 
   // ── legacy/turn.js에서 옮긴 순수 함수 (인자만 읽는다): 누가 빠졌나 · 싸울 상대 · 표적 · 사거리 · 이동력 · 그 칸에서 칠 수 있나 · 그 사람 눈에 보이는 적 · 선제권 ──
   const nameOf = e => e.merc?.name || e.n || e.def?.n || '';
-  const gone = (rt, e) => (e.kind === 'mon' ? e.hp <= 0 || !rt.mons.includes(e) : e.kind === 'sum' ? e.hp <= 0 || !(rt.sums || []).includes(e) : (e.dead && !e.dying) || !rt.party.includes(e));
+  const gone = (rt, e) => (e.kind === 'mon' ? e.hp <= 0 || !rt.mons.includes(e) : e.kind === 'sum' ? e.hp <= 0 || !(rt.sums || []).includes(e) : e.dead || !rt.party.includes(e)); // 영웅: 죽었거나 파티에 없다 (문턱의 영웅은 체력 0으로 서 있다)
   const foes = rt => rt.mons.filter(o => o.aggro && !o.flee && !o.ethereal); // 에테르 · 빙의 중인 몸은 노릴 수 없다
   // 곧 일어날 트롤이 있고 이 사람이 태우러 가야 하나: 불이 있거나, 근접이거나, 남은 적이 그뿐일 때
   const burnFirst = (rt, e) => { const all = foes(rt), b = all.filter(o => FO.needsFire(o) && G.Lore.knows(G.S.w.fantasy, o)); return b.length && (FO.burns(e) || (DN.rng(e) || 0) < 2 || all.every(o => o.down)) ? b : []; };
@@ -172,13 +176,24 @@ G.Battle = (() => {
   // ── 체력 배율 (3단계) ──
   // 양쪽 체력은 세울 때 K배다 (js/game/dive.js hook — 영웅 srdHP · 몬스터 spawnMon(mo.scale) · 소환수). 피해는 SRD 그대로라 전투가 K배 길어진다.
   // 체력을 더하는 것(치유 주문 · 물약 · 재생 · 임시 체력 · 히트 다이스 …)은 옛 규칙 수십 곳에 흩어져 있다 — 한 곳에서 묶는다: 옛 규칙을 부르기 전후의 체력 · 임시 체력을 견줘 늘어난 몫에 그 몸의 배율을 곱한다.
-  //   감싸는 곳 = 유닛 하나의 한 틱 · 전설 행동 · 전투 뒤처리. 누운 영웅의 사망 내성(lie)은 감싸지 않는다 — 20으로 일어날 때의 체력 1은 그대로 (SRD)
+  //   감싸는 곳 = 유닛 하나의 한 틱 · 전설 행동 · 전투 뒤처리. 같은 자리에서 문턱을 벗어났는지 본다 (체력 1 이상 — 아래 「죽음의 문턱」)
   const hpK = e => (e.kind === 'mon' ? e.scale || 1 : B.K());
   function mend(rt, run) {
-    if (B.K() === 1) return run();
+    if (B.K() === 1) { try { return run(); } finally { mended(rt); } }
     const L = rt.party.concat(rt.mons, rt.sums || []), hp = L.map(e => Math.max(0, e.hp)), thp = L.map(e => e.thp || 0);
-    try { return run(); } finally { L.forEach((e, i) => { if (e.hp > hp[i]) e.hp = Math.min(e.max, hp[i] + (e.hp - hp[i]) * hpK(e)); if (e.thp > thp[i]) e.thp = thp[i] + (e.thp - thp[i]) * hpK(e); }); }
+    try { return run(); } finally { L.forEach((e, i) => { if (e.hp > hp[i]) e.hp = Math.min(e.max, hp[i] + (e.hp - hp[i]) * hpK(e)); if (e.thp > thp[i]) e.thp = thp[i] + (e.thp - thp[i]) * hpK(e); }); mended(rt); }
   }
+
+  // ── 죽음의 문턱 (2026-11-30 — 다키스트 던전 1의 Death's Door를 옮김. 영웅만 · 몬스터는 체력 0 = 죽음) ──
+  //   들기: 체력이 0 아래로 가면 (옛 맞는 쪽 함수가 G.Res.onDown을 묻는 자리 — 맨 아래) 체력 0으로 서서 문턱에 든다 · 약화 TUNE.DOOR (잠깐 효과 e.bf.door — 명중은 G.Dnd.attack, 주는 피해는 원정의 F.hurt 고리, 공격 속도는 aspd, 이동은 moveBase가 읽는다)
+  //   데스블로: 문턱에서 피해를 받을 때마다 저항 굴림 — 실패 확률 (1 − 저항) × 크기. 크기 = 쪼갠 휘두름이면 1/S (SRD 공격 한 번 ≈ DD 한 번), 그 밖(스킬 · 기회 공격 · 특수 행동 · 지속 피해 틱)은 1. 막혀 피해가 0이면 굴리지 않는다
+  //   벗어나기: 체력 1 이상 (치유 · 물약 · 재생 …) → 문턱 회복 약화 (e.bf.scar — 겹치지 않는다). 탐험 중 피해 · 야영은 js/game/dive.js (XRUN.door · campHere)
+  const DOOR = TUNE.DOOR;
+  const doorRes = m => Math.min(DOOR.cap, DOOR.res + (m?.doorRes || 0)); // 영웅마다 바꿀 손잡이: m.doorRes (없으면 0)
+  const doorSet = (e, on) => { e.door = !!on; const bf = e.bf = e.bf || {}; if (on) bf.door = { until: Infinity, hit: DOOR.hit, dmgP: DOOR.dmgP, aspd: DOOR.aspd, moveK: DOOR.moveK }; else delete bf.door; };
+  const scarSet = (e, on) => { e.scar = !!on; const bf = e.bf = e.bf || {}; if (on) bf.scar = { until: Infinity, ...DOOR.scar }; else delete bf.scar; };
+  const dies = (m, k = 1, rng = RNG) => rng() < (1 - doorRes(m)) * k; // 데스블로에 죽나 (k = 크기)
+  function mended(rt) { for (const p of rt.party) if (p.door && !p.dead && p.hp >= 1) { doorSet(p, false); scarSet(p, true); if (rt.bt) say({ k: 'door', id: p.bid, on: false }); } }
 
   // ── 판정 하나 ──
   // 크기 k = 휘두름 1/S · 기회 공격 1 (쪼개지 않은 한 방). key = 결정타인가 — SRD 「공격 한 번」에 붙는 것을 싣는다 (기회 공격은 늘 싣는다).
@@ -363,7 +378,6 @@ G.Battle = (() => {
   // 자유 → 추가 행동 → 행동 차례로 보고 하나만 쓴다. 실시간에는 「차례에 하나」가 없으므로 볼 때마다 차례 깃발을 비운다 — 제한은 스킬별 쿨타임과 유닛별 SK_GAP뿐. 쓴 스킬의 열쇠를 돌려준다
   //   추가 행동은 2로 부른다 (1이면 슬롯을 쓰는 것을 건너뛴다). 발동은 즉시이고 굳음은 그 뒤다
   function cast(f, rt, e) {
-    const up = raise(f, rt, e); if (up) { loose = true; return up; }
     const seen = seenBy(rt, e);
     for (const kind of ['free', 2, undefined]) {
       e.plan = null; e.slotUsed = false; e.lastBonus = null; e.lastSk = null; e.freeDone = null;
@@ -374,27 +388,16 @@ G.Battle = (() => {
     return null;
   }
 
-  // 쓰러진 동료 일으키기 (2026-11-30): 칸에 치유 스킬을 든 영웅은 누구든, 그 스킬의 사거리 안에 쓰러진 동료(죽어 가거나 숨만 붙은 — 죽은 몸은 아니다)가 있으면 그 스킬로 일으킨다 — 쿨타임 · 사거리 · 회복량 그대로, 서 있는 다친 동료보다 먼저 (스킬 AI보다 앞서 본다).
-  //   옛 치유 스킬은 서 있는 동료 가운데 가장 다친 사람을 고른다 (G.Skill.H.lowest) — 쓰러진 동료를 잠깐 체력 0으로 서 있는 것처럼 두고 그 스킬을 그대로 돌린다. 체력이 올랐으면 일어난다 (G.Story.wake). 쓴 스킬의 열쇠를 돌려준다
-  //   (전에는 클레릭 직업만, 사거리 없이, 따로 도는 쿨타임 'cure'로 일으켰다 — story.js aid의 앞 절반. 그 길은 이 루프에서 안 탄다: pulse)
-  const heals = e => G.Guild.active(e.merc).filter(k => G.Skill.SK[k]?.heal && G.Skill.SK[k].run);
-  // 치유 스킬 k를 동료 d에게 (일으키기 · 직접 조종의 아군 지정이 같이 쓴다): d를 잠깐 체력 0으로 두어 옛 스킬의 「가장 다친 동료」가 d가 되게 한다 — 누운 몸은 오른 체력으로 일어나고, 서 있던 몸은 원래 체력 + 얻은 몫. 썼으면 true
+  // 치유 스킬 k를 동료 d에게 (직접 조종의 아군 지정): d를 잠깐 체력 0으로 두어 옛 스킬의 「가장 다친 동료」(G.Skill.H.lowest)가 d가 되게 한다 — 원래 체력 + 얻은 몫. 썼으면 true
+  //   (AI의 치유는 옛 스킬 그대로 가장 다친 동료에게 간다 — 체력 0인 문턱의 동료가 늘 가장 먼저다. 쓰러진 동료를 일으키는 따로 난 길은 없다)
   function aid(f, rt, e, k, d) {
-    const S = G.Skill.SK[k], r = G.D.SK_RANGE[k], down = d.dead, hp0 = d.hp;
+    const S = G.Skill.SK[k], r = G.D.SK_RANGE[k], hp0 = Math.max(0, d.hp);
     const x = { f, rt, c: e, reach: r, base: S.base, seen: seenBy(rt, e), slot: S.res?.slot ? G.Res.castLevel(e.merc, S.res) : 0 }, by0 = DN.actor, fx0 = rt.fx ? rt.fx.length : 0; let ran = false;
-    d.dead = false; d.hp = 0; DN.actor = e;
-    try { ran = S.run(e, x) !== false; } finally { DN.actor = by0; if (!down) d.hp = Math.min(d.max, hp0 + Math.max(0, d.hp)); else if (d.hp > 0) G.Story.wake(f, rt, d, d.hp); else d.dead = true; }
+    d.hp = 0; DN.actor = e;
+    try { ran = S.run(e, x) !== false; } finally { DN.actor = by0; d.hp = Math.min(d.max, hp0 + Math.max(0, d.hp)); }
     if (!ran) return false;
     G.Res.pay(e.merc, k, S.res); G.Skill.cdStart(rt, e, k); if (!G.quiet) G.SkillFx.cast(rt, e, k, x.seen, fx0);
     return true;
-  }
-  function raise(f, rt, e) {
-    for (const k of heals(e)) {
-      const S = G.Skill.SK[k], r = G.D.SK_RANGE[k]; if (G.Skill.cdLeft(rt, e, k) > 0 || !G.Res.can(e.merc, k, S.res) || (S.conc && e.concK)) continue;
-      const d = rt.party.find(p => p !== e && p.dead && (p.dying || p.stable) && !p.noHeal && (r == null || Math.hypot(p.x - e.x, p.y - e.y) <= r)); if (!d) continue;
-      if (aid(f, rt, e, k, d)) return k;
-    }
-    return null;
   }
 
   // ── 직접 조종 (5단계, 2026-11-30 — 사용자: 「캐릭터 하나만 조작가능하게」 · 지점을 찍어 이동 · 범위 스킬을 원하는 지점에): 파티 중 한 명(bt.lead — 영웅 id)에게 명령을 넣는다. 명령이 없으면 AI 그대로.
@@ -402,7 +405,7 @@ G.Battle = (() => {
   //         · { k: 'hold', t 끝나는 시각 } 그 자리에 서서 닿는 적만 기본 공격 (쫓아가지 않는다) — HOLD초 뒤 AI로
   //         · { k: 'atk', tg } 그 적에게 다가가 기본 공격 — 죽으면 AI로
   //         · { k: 'sk', sk, tg?, x?, y?, n, was } 스킬 하나 — 사거리 밖이면 다가가서, 닿으면 다음 경계에 쓴다 (스킬 간격 SK_GAP을 기다리지 않는다). 쓴 뒤(못 썼어도) 앞의 명령(was)으로
-  //   bt.man = 수동: 조종 영웅의 스킬은 명령으로만 (AI가 그 영웅의 스킬 · 일으키기를 쓰지 않는다). 아니면 AI도 쓰고 명령도 받는다
+  //   bt.man = 수동: 조종 영웅의 스킬은 명령으로만 (AI가 그 영웅의 스킬을 쓰지 않는다). 아니면 AI도 쓰고 명령도 받는다 · 문턱에 든 조종 영웅도 명령을 받는다 (죽으면 나머지는 AI 그대로)
   //   표적 종류 (need): 'foe' 적 하나 · 'ally' 동료 하나 (치유) · 'pt' 지점 (범위 — 옛 스킬의 겨누기 AREA.aim을 그 지점으로: 맨 아래 감싼 것) · null 표적 없이
   const HOLD = 5, AREA_D = /반경 (\d+)칸|(\d+)칸 범위/;
   let aimAt = null; // 지금 쓰는 범위 스킬을 겨눌 지점 (명령으로 쓰는 동안만)
@@ -416,7 +419,7 @@ G.Battle = (() => {
     return !(E.buf || []).length && !E.thp && /피해|무기 공격/.test(d) ? 'foe' : null; // 동료 · 자신에게 거는 것(축복 · 분노 …)은 표적 없이
   }
   const areaR = k => { const m = AREA_D.exec(G.D.MSKILLS[k]?.d || ''); return m ? +(m[1] || m[2]) : 1; };
-  const upright = (rt, o) => (o.kind === 'mon' ? !gone(rt, o) && o.hp > 0 : !o.dead || o.dying || o.stable);
+  const upright = (rt, o) => (o.kind === 'mon' ? !gone(rt, o) && o.hp > 0 : !o.dead);
   // 그 점(실수)까지의 지나갈 점: 칸 길 찾기(몸을 피하려면 around) — 그 칸에 닿는 길이면 끝에 그 점을 붙인다. 길이 없으면 null
   function route(rt, bt, e, u, x, y) {
     const X = Math.round(x), Y = Math.round(y), at = (a, b) => a === X && b === Y, [sx, sy] = TA.cellOf(e);
@@ -495,8 +498,8 @@ G.Battle = (() => {
     } else if (e.merc) {
       e.lastHitSk = null; e.hit1Done = false; e.masUsed = false; e.heroic = !!F.sk(e, 'ft_heroic'); if (e.fleeT) e.fleeT = 0; // 차례에 한 번인 깃발 (강타류 · 무기 숙련의 한 번)
       const by0 = DN.actor; DN.actor = e; try { G.Skill.persist(f, rt, e, OLD_R); } finally { DN.actor = by0; }
-      // 쓰러진 동료 돌보기 (옛 엔진의 차례 첫머리 — story.js aid): 치유 스킬이 없는 영웅은 지혜 판정으로 숨을 붙인다 (치유 스킬을 든 영웅은 그 스킬로 일으킨다 — 위 raise). 그다음 화염구 구슬 · 물약(곁의 쓰러진 동료에게 먹인다) · 두루마리 · 충전 주문
-      used = !!((!DN.out(e) && !heals(e).length && G.Story.aid(f, rt, e)) || G.Trinket.beads(f, rt, e) || G.Items.turn(f, rt, e, seenBy(rt, e)));
+      // 화염구 구슬 · 물약 · 두루마리 · 충전 주문 (옛 엔진의 차례 첫머리 — 쓰러진 동료 돌보기 story.js aid는 없다: 문턱의 동료는 치유로 벗어난다)
+      used = !!(G.Trinket.beads(f, rt, e) || G.Items.turn(f, rt, e, seenBy(rt, e)));
       // 내 공격이 남은 적 누구에게도 안 들으면 나서지 않고 몸을 사린다 (SRD 회피: 나를 노리는 공격에 불리)
       u.shy = !burnFirst(rt, e).length && FO.useless(e, foes(rt).filter(o => !o.down)); if (u.shy) DN.buff(e, 'dodge', G.Res_ROUND, { hitDis: 1 });
     }
@@ -532,19 +535,9 @@ G.Battle = (() => {
     u.atk = period(e, at) + rem(u.atk); u.wind = u.tg; u.n++; e.acted = true; hold(u, TUNE.WIND);
     say({ k: 'swing', id: e.bid, tg: u.tg, wind: TUNE.WIND, ranged: reach(e, at) >= 2 });
   }
-  // 누운 영웅 (체력 0): 걸음 · 휘두름 · 스킬 시계는 멈추고 맥박만 돈다 — 죽어 가는 동안(e.dying) 맥박마다 사망 내성 하나 (옛 엔진의 「쓰러진 사람의 차례」 story.js deathSave 그대로: 셋 실패 = 죽음 · 셋 성공 = 안정 · 20 = 체력 1로 일어난다).
-  //   안정됐거나 죽은 몸은 굴리지 않는다. 일으키는 것은 서 있는 동료의 맥박이다 (pulse의 돌보기 · 물약)
-  function lie(f, rt, e, u) {
-    u.wind = u.path = u.cmd = null; u.down = true; // 조종 영웅이 누우면 명령도 풀린다 (일어나면 AI로)
-    if (!e.dying) return;
-    rt.turn.cur = e;
-    if (u.pulse <= EPS) { u.pulse += TUNE.ROUND; G.Story.deathSave(f, rt, e); }
-    u.pulse -= TUNE.TICK;
-  }
   function unit(f, rt, bt, e, u) {
     const dt = TUNE.TICK;
-    if (gone(rt, e) || e.dead) { u.wind = u.path = null; return; }
-    if (u.down) { u.down = false; loose = true; say({ k: 'up', id: e.bid }); } // 일어났다: 멈췄던 시계 그대로 다시 돈다 (누운 사이 그 칸에 선 몸이 있으면 비켜 선다)
+    if (gone(rt, e) || e.dead) { u.wind = u.path = u.cmd = null; return; } // 죽은 조종 영웅의 명령도 풀린다
     rt.turn.cur = e;
     if (u.react <= EPS) { u.react += TUNE.ROUND / TUNE.S; e.reacted = false; } // 반응 시계: 깃발식 반응을 되찾는다
     if (u.pulse <= EPS) { u.pulse += TUNE.ROUND; pulse(f, rt, e, u); }
@@ -580,7 +573,7 @@ G.Battle = (() => {
       if (BODY.get(e.bid) === e && bt.u[e.bid]) continue;
       const k = late(f, e), d = !bt.n && bt.first && (e.kind === 'mon') === (bt.first === 'party') ? TUNE.ROUND / 2 : 0;
       bt.ids.push(idOf(bt, e)); e.acted = false; e.walked = 0; e.longNow = false; if (d) e.reacted = true;
-      bt.u[e.bid] = { atk: d + k * period(e), sk: d + k * TUNE.SK_GAP, pulse: d + k * TUNE.ROUND, react: d || TUNE.ROUND / TUNE.S, oa: d, mv: 0, lock: 0, wind: null, tg: null, n: 0, path: null, safe: false, go: false, stk: 0, blk: 0, side: 1, wt: -1, w0: null, steps: 0, rush: 0, swap: false, shy: false, down: false, cmd: null };
+      bt.u[e.bid] = { atk: d + k * period(e), sk: d + k * TUNE.SK_GAP, pulse: d + k * TUNE.ROUND, react: d || TUNE.ROUND / TUNE.S, oa: d, mv: 0, lock: 0, wind: null, tg: null, n: 0, path: null, safe: false, go: false, stk: 0, blk: 0, side: 1, wt: -1, w0: null, steps: 0, rush: 0, swap: false, shy: false, cmd: null };
       if (!bt.n && e.merc && F.sk(e, 'sr_reflex')) DN.buff(e, 'reflex', G.Res_ROUND, { aspd: 1 }); // 도둑의 반사신경 (SRD: 첫 라운드에 차례 둘): 첫 ROUND 동안 휘두름이 두 배 빠르다
       if (e.kind === 'mon') { G.Story.heat(f, [e]); G.Lore.meet(f, rt, [e]); } // 늘어난 적의 값 · 처음 보는 몬스터 알아보기 (옛 roster)
     }
@@ -590,7 +583,7 @@ G.Battle = (() => {
     if (bt.ids.length > n0) loose = true; // 새로 선 몸이 겹치지 않게
     rt.turn.order = bt.ids.map(id => ({ e: BODY.get(id), nat: 10, init: 0 }));
   }
-  // 전투 끝: 옛 엔진의 끝 정리(죽어 가던 사람의 마지막 굴림 · 붙잡힘 · 삼켜짐 풀기) → 뒤처리(G.Res.afterFight — 집중 끝 · 싸운 뒤 치유 · 층에 한 번 짧은 휴식. 옛 게임에서는 flow.js가 불렀다 — 이 루프에서는 여기 한 곳).
+  // 전투 끝: 옛 엔진의 끝 정리(붙잡힘 · 삼켜짐 풀기 — 문턱의 영웅은 체력 0인 채 문턱 그대로 탐험을 잇는다) → 뒤처리(G.Res.afterFight — 집중 끝 · 싸운 뒤 치유 · 층에 한 번 짧은 휴식. 옛 게임에서는 flow.js가 불렀다 — 이 루프에서는 여기 한 곳).
   //   전멸이면 옛 맞는 쪽 함수가 세운 「전멸」 깃발(rt.phase = 'dead' · 잠시 뒤 마을로 rt.reviveT)을 걷는다 — 이 루프에서는 전투 끝이 곧 판정이고, 그 뒤는 부르는 쪽(원정)의 일이다
   function finish(f, rt, win) {
     const bt = rt.bt;
@@ -614,14 +607,16 @@ G.Battle = (() => {
     for (const e of rt.party.concat(rt.mons, G.Sum.alive(rt))) { const by = e.grabBy; if (by && (gone(rt, by) || by.dead || DN.gap(by, e) > Math.max(MELEE_R, reach(by, e)) + 0.25)) letGo(e); }
     if ((bt.leg -= dt) <= EPS) { const n = Math.max(0, ...foes(rt).map(o => o.stat?.legN || 0)); bt.leg += TUNE.ROUND / Math.max(1, n); if (n) { mend(rt, () => { G.MonAct.legendary(f, rt, null); G.MonAct.flush(); }); loose = true; settle(rt); } }
     // 3. 유닛 (명단 차례, 시작 위치를 틱마다 하나씩 민다 — 같은 틱의 선후가 한쪽에 쏠리지 않게)
-    for (let i = 0, n = bt.ids.length; i < n; i++) { const id = bt.ids[(bt.n + i) % n], u = bt.u[id], e = BODY.get(id); if (!u) continue; if (e.merc && e.dead) lie(f, rt, e, u); else mend(rt, () => unit(f, rt, bt, e, u)); if (u.w0 != null && !u.path) { say({ k: 'halt', id, x: e.x, y: e.y, dur: bt.t + dt - u.w0 }); u.w0 = null; } } // 누운 영웅은 맥박만 (회복 배율 밖) · 걷기를 멈췄으면 halt
+    for (let i = 0, n = bt.ids.length; i < n; i++) { const id = bt.ids[(bt.n + i) % n], u = bt.u[id], e = BODY.get(id); if (!u) continue; mend(rt, () => unit(f, rt, bt, e, u)); if (u.w0 != null && !u.path) { say({ k: 'halt', id, x: e.x, y: e.y, dur: bt.t + dt - u.w0 }); u.w0 = null; } } // 걷기를 멈췄으면 halt
     settle(rt); bt.n++; bt.t = bt.n * dt;
-    // 4. 끝 판정: 전원이 누웠으면 진다 (죽어 가는 사람의 내성을 기다리지 않는다 — 일으킬 사람이 없다) · 적이 없으면 승리 (에테르로 빠진 적은 아직 싸우는 중이다). 다음 무리는 없다 — 한 전투의 적은 처음부터 다 서 있다
+    // 4. 끝 판정: 전원이 죽었으면 진다 (문턱의 영웅은 아직 싸운다) · 적이 없으면 승리 (에테르로 빠진 적은 아직 싸우는 중이다). 다음 무리는 없다 — 한 전투의 적은 처음부터 다 서 있다
     if (rt.party.every(p => p.dead)) finish(f, rt, false); else if (!rt.mons.some(o => o.aggro && !o.flee)) finish(f, rt, true);
   }
 
   const B = {
     TUNE, RAD, wSpd, aspd, period, moveOf, rad, part: 0,
+    // 죽음의 문턱 (탐험 쪽 · 화면이 같이 쓴다): door(몸, 켬) · scar(몸, 켬) — 깃발과 약화를 함께 · doorRes(영웅) 데스블로 저항 · dies(영웅, 크기, 난수) 데스블로에 죽나
+    door: doorSet, scar: scarSet, doorRes, dies,
     K: boss => (G.Dive?.TUNE.RT ? TUNE.K * (boss ? TUNE.K_BOSS : 1) : 1), // 지금 걸리는 체력 배율 (boss = 우두머리의 것): 원정이 실시간으로 돌 때만 (G.Dive.TUNE.RT — 화면이 옛 턴 엔진으로 도는 동안은 1)
     // 전투 시작: 싸울 상대(aggro)는 이미 방에 서 있다. opt.rng = 이 루프가 직접 굴리는 난수 (없으면 Math.random) · opt.lead = 직접 조종할 영웅(용병 uid — 파티에 없으면 아무도) · opt.man = 그 영웅의 스킬은 명령으로만
     begin(f, rt, opt = {}) {
@@ -666,9 +661,17 @@ G.Battle = (() => {
     },
     cmd: rt => { const e = B.lead(rt), c = e && rt.bt.u[e.bid]?.cmd; return c ? { k: c.k, x: c.x ?? null, y: c.y ?? null, tg: c.tg ?? null, sk: c.sk || null } : null; },
   };
-  // 쓰러짐 · 죽음 (3단계): 옛 함수 그대로 — 쓰러지면 죽어 가는 상태(p.dying)가 서고(story.js onDown), 사망 내성 실패 셋이면 죽는다(die). 이 루프는 그것을 사건으로 알린다 (down · dead — 일어남 up은 unit이).
-  //   묻기 · 후퇴 · 전멸의 몰아 굴림 · 내보내기는 원정이 끈다 (js/game/dive.js hook). 소생(G.Skill.revivify)으로 살아났으면 dead는 안 나간다
-  { const on0 = G.Story.onDown; G.Story.onDown = function (f, rt, p, mo) { on0.apply(this, arguments); if (rt.bt && p.dying) { rt.bt.downs++; say({ k: 'down', id: p.bid, by: mo?.bid ?? null }); } }; }
+  // 죽음의 문턱 (위): 옛 맞는 쪽 함수(hurtMember)는 영웅의 체력이 0 아래로 가면 G.Res.onDown(죽음 방비 · 오크의 불굴 …)을 묻고, 거짓이면 쓰러뜨린다 — 이 루프가 도는 동안은 그 자리에서 문턱 · 데스블로를 정하고 늘 참을 돌려준다 (쓰러짐 · 사망 내성 · 전멸 굴림을 타지 않는다).
+  //   죽으면 옛 죽음(G.Story.die — 소생 · 기록 · 원정의 하드코어 고리)을 부른다. 실시간 원정(G.Dive.TUNE.RT)이면 전투 밖에서 엔진이 준 피해도 같은 규칙 · 옛 턴 엔진은 그대로
+  { const d0 = G.Res.onDown; G.Res.onDown = function (rt, p) {
+    if (d0.apply(this, arguments)) return true;
+    const bt = rt?.bt; if (!(bt || G.Dive?.TUNE.RT) || !p.merc) return false; // 이 루프가 돌거나, 실시간 원정의 전투 밖(탐험 중 엔진이 주는 피해)
+    if (!p.door) { p.hp = 0; doorSet(p, true); if (bt) { bt.downs++; say({ k: 'door', id: p.bid, on: true }); } return true; }
+    if (p.hp >= 0) { p.hp = 0; return true; } // 막혀 들어온 피해가 없다
+    p.hp = 0;
+    if (!dies(p.merc, B.part ? 1 / TUNE.S : 1)) { if (bt) say({ k: 'resist', id: p.bid }); return true; }
+    p.dead = true; p.dying = null; p.stable = false; doorSet(p, false); G.Story.die(G.S.w.fantasy, rt, p);
+    return true; }; }
   { const die0 = G.Story.die; G.Story.die = function (f, rt, p) { const out = die0.apply(this, arguments); if (rt.bt && p.dead && !p.dying) say({ k: 'dead', id: p.bid }); return out; }; }
   // 보조 손 공격 스킬(fs_twf — 옛 엔진의 추가 행동): 이 루프에서는 기본 공격의 바퀴에 섞여 나가므로(offOf) 스킬 시계로는 쓰지 않는다
   { const S = G.Skill.SK.fs_twf, w0 = S.when; S.when = function (c, x) { return !x.rt.bt && w0.apply(this, arguments); }; }

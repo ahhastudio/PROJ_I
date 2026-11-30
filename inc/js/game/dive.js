@@ -253,16 +253,27 @@ G.Dive = (() => {
   function spend(st, n = 1, why = '') {
     for (let i = 0; i < n; i++) {
       if ((st.items.camp || 0) > 0) { st.items.camp--; continue; }
-      for (const m of st.party) if (!m.dead) { m.hp -= Math.max(1, Math.round(m.max * STARVE)); if (m.hp <= 0) { m.hp = 0; m.dead = true; st.log.push({ t: `${m.n} 쓰러짐 (굶주림)`, k: 'dv' }); } }
+      for (const m of st.party) if (!m.dead) { const k = doorHit(st, m, Math.max(1, Math.round(m.max * STARVE))); if (k) st.log.push({ t: `${m.n} ${DOOR_T[k]} (굶주림)`, k: 'dv' }); }
       st.log.push({ t: `물자 0 · 굶주림 · 체력 −${Math.round(STARVE * 100)}%`, k: 'dv' }); st.starved = (st.starved || 0) + 1;
     }
     if (why) st.log.push({ t: `${why} · 물자 ${st.items.camp || 0}`, k: 'dv' });
     if (!st.party.some(m => !m.dead)) st.done = 'lose';
   }
+  // 죽음의 문턱 — 탐험 쪽 (2026-11-30, js/game/battle.js 「죽음의 문턱」과 같은 규칙): 탐사 기록의 사람 m이 피해 dmg를 받는다 (함정 · 사건 · 굶주림)
+  //   → null 체력이 남았다 · 'door' 문턱에 들었다 (체력 0으로 산다) · 'resist' 문턱에서 데스블로를 견뎠다 · 'dead' 죽었다 (쓰러진 방을 적는다 — settleRun)
+  //   탐사 기록의 깃발: m.door 문턱 · m.scar 문턱 회복 약화 — 엔진의 몸(e.door · e.scar)과는 crawl.js syncToG · syncToRUN이 doorToBody · doorToRec로 주고받는다. 야영(campHere)이 둘 다 지운다
+  const DOOR_T = { door: '죽음의 문턱', resist: '저항', dead: '죽음' };
+  const doorFix = m => { if (m.door && m.hp > 0) { m.door = false; m.scar = true; } }; // 문턱에서 체력을 되찾았다 (사건의 치유 …) → 문턱 회복 약화
+  function doorHit(st, m, dmg) { if (m.dead || !(dmg > 0)) return null; doorFix(m); m.hp -= dmg; if (m.hp > 0) return null; m.hp = 0;
+    if (!m.door) { m.door = true; return 'door'; }
+    if (!G.Battle.dies(m.hero, 1, st.rng || Math.random)) return 'resist';
+    m.door = false; m.dead = true; if (m.uid != null) (st.died = st.died || {})[m.uid] = st.at; return 'dead'; }
+  const doorToBody = (p, m) => { doorFix(m); G.Battle.door(p, !m.dead && !!m.door); G.Battle.scar(p, !m.dead && !!m.scar); };
+  const doorToRec = (p, m) => { m.door = !m.dead && !!p.door; m.scar = !m.dead && !!p.scar; };
   // 쉰다 → { raid: 습격한 무리 이름 | null }. 습격이면 체력은 절반만 돌아오고 그 무리가 깬다
   function campHere(st, members = null) {
     if (!canCamp(st)) return null; const id = st.at, k0 = st.items.camp; st.items.camp -= restCost(st, id);
-    for (const m of st.party) if (!m.dead) m.hp = m.max;
+    for (const m of st.party) if (!m.dead) { m.hp = m.max; m.door = m.scar = false; } // 문턱 · 문턱 회복 약화도 지운다
     st.xcd = {}; if (members) G.Res.longRest(members); st.camped = st.camped || {}; st.camped[`${st.floor}:${id}`] = true;
     st.log.push({ t: `야영 · 물자 ${k0} → ${st.items.camp} · 체력 100%`, k: 'dv' });
     return { raid: null };
@@ -539,7 +550,7 @@ G.Dive = (() => {
         { const ow = from?.merc ? from : from?.kind === 'sum' ? from.by : null, k = ow ? G.Dnd.bsum(ow, 'dmgP') : 0; if (k && dmg > 0) arguments[3] = dmg * (1 + k); } // 축복 · 주는 피해 (받는 피해는 엔진의 taken 곱 — hurtMember 안)
         if (c && m.kind === 'mon' && m.stat && b > 0) { const dt = G.Skill.dtOver || G.Foe.dtype || (from?.merc ? G.Dnd.weapon(from).t : null), k = G.Foe.typeK(m, dt, from), w = tkWord(k); if (curS && m.n) affMark(curS, m.n); if (w) { const q = statOf(cur, c); q.tk = q.tk || {}; q.tk[w] = (q.tk[w] || 0) + 1; tkQ.push([from?.merc?.name || from?.by?.merc?.name || '', w]); if (tkQ.length > 8) tkQ.shift(); } } // 상성: 싸워 본 몬스터는 도감에 · 배율 기록
         const out = hu0.apply(this, arguments); if (c && b > 0) statOf(cur, c).dmg += b - Math.max(0, m.hp); return out; };
-      F.hurtMember = function (f, rt, p, dmg, mo) { const b = p?.hp, out = hm0.apply(this, arguments); if (cur && p?.merc && b > 0 && p.hp <= 0) (cur.died = cur.died || {})[p.merc.uid] = cur.at; /* 쓰러진 방 (떨어진 장비 — settle) */ if (cur?.stat && p?.merc && b > 0) { const q = statOf(cur, hk(p.merc)); q.took += b - Math.max(0, p.hp); if (p.hp <= 0) q.downs++; hpSeen.set(p, { hp: Math.max(0, p.hp), max: p.max }); } return out; };
+      F.hurtMember = function (f, rt, p, dmg, mo) { const b = p?.hp, d0 = p?.dead, out = hm0.apply(this, arguments); if (cur && p?.merc && !d0 && p.dead) (cur.died = cur.died || {})[p.merc.uid] = cur.at; /* 쓰러진(죽은) 방 (떨어진 장비 — settle) */ if (cur?.stat && p?.merc && b > 0) { const q = statOf(cur, hk(p.merc)); q.took += b - Math.max(0, p.hp); if (p.hp <= 0) q.downs++; hpSeen.set(p, { hp: Math.max(0, p.hp), max: p.max }); } return out; };
       F.kill = function (f, rt, m, src, from) { if (cur && m?.kind === 'mon') cur.fell = [m.x, m.y]; /* 마지막으로 쓰러진 적의 자리 (승리 보상이 놓이는 곳) */ if (cur?.stat && m?.kind === 'mon' && !m._dvDead) { m._dvDead = true; cur.stat.foes++; const c = ownerOf(from) || m._dvBy; if (c) statOf(cur, c).kills++; } return kl0.apply(this, arguments); }; }
     { const h0 = G.Story.heat; G.Story.heat = function (f, list) { h0.apply(this, arguments); for (const o of list) if (o.wvK && !o.wvDone) { o.wvDone = true; o.gold *= o.wvK; o.xpK = (o.xpK || 1) * o.wvK; } }; } // 늘어난 적의 값
     const m0 = G.Guild.mult; G.Guild.mult = function (m, k) { const v = m0.apply(this, arguments); return k === 'xp' ? v * XP_K * (curS ? catchK(m.lv, Math.max(...live.map(x => x.lv))) / pace(m.lv) : 1) : v; };
@@ -804,6 +815,7 @@ G.Dive = (() => {
   // 원정의 탐사 규칙 연결 (RUN.X — js/explore/rules.js가 쓴다): 판정 = d20 + 영웅의 능력치 수정치 + 숙련(전문화 두 배) · 탐험 스킬 · 쿨타임
   const XRUN = {
     CD: XCD, ROOM_R, keyed: true,
+    door: (st, m, dmg) => doorHit(st, m, dmg), // 탐사 규칙의 피해 (함정 · 사건): 죽음의 문턱 (js/explore/rules.js hurt)
     holder: (st, g) => (st.party || []).find(m => !m.dead && m.hero && knacksOf(m.hero).includes(g)) || null, // 그 재주를 가진 (살아 있는) 사람
     way: (st, k) => STATE[k].by.find(g => XRUN.holder(st, g)) || null, // 그 장애물을 넘을 재주 (없으면 null)
     onKnack(st, m, g, t, ob) { if (ob) learn(curS, ob, g); if (KEYUSE.length < 20) KEYUSE.push({ who: m, k: g, t: t || KNACK[g]?.n }); }, // 재주를 썼다: 겪은 것을 기억하고 화면에 알린다
@@ -958,5 +970,5 @@ G.Dive = (() => {
   function evOut(evId, choiceName) { const ev = RUN.EVENTS.find(x => x.id === evId); if (!ev) return { ok: [], no: [] }; const o = ev.opts.find(q => choiceName === q.n || choiceName.endsWith(`] ${q.n}`)); if (!o) return { ok: [], no: [] };
     const f = r => (!r ? [] : [r.gold ? `금화 +${r.gold}` : '', r.ally ? '동료 +1' : '', r.healAll ? `체력 +${r.healAll}` : '', r.hurt ? `체력 −${r.hurt}` : '', r.fight ? '싸움' : '', r.mapPiece || r.revealRow || r.scoutAhead ? '지도' : '', r.bless ? '가호' : '', r.curse ? '저주' : '', r.warn || r.alert ? '경보' : ''].filter(Boolean));
     return { ok: f(o.ok), no: o.sk ? f(o.no) : [], cost: o.cost || 0 }; }
-  return { L3_KINDS, BOONS, BOON_N, barred, lootTier, lootGear, lootOffer, lootTake, lootTxt, lootAuto, boonEnd, tierSet, DEP, depZone, depForm, depSave, restCost, REST, REST_CAMP, CAMP_FREE, STARVE, STASH_CAP, gearBan, bagAdd, bagDrop, bagEquip, bagUnequip, settleRun, fallen, pair, dropsAt, xInfo, fitOf, stashWorn, stashFit, pickDrops, stashEquip, stashUnequip, stashSell, entryOf, KNACK, knacksOf, rollXsp, known, learn, KEYUSE, STATE, stateOf, passInfo, gateShut, USED, horde, foesOf, soloBuilds, sheetOf, firstLineOf, DT_N, TY_N, affOf, affKnown, affTag, edgeOf, planFoes, mainType, tkTake, endWhy, statTick, statOf, ownerOf, GEMS, GEM_STACK, gemDrop, slotsOf, evPass, BRANCH, evOf, evMark, evOpen, evPlanSet, evDecide, evOut, CARD, cardCands, cardRec, cardOffer, cardChoose, cardAuto, cardInit, cdOf, canCamp, campHere, wantCamp, gateTxt, PARTS, EXPL, XCD, XRUN, gateInfo, TUNE, SUP_KEYS, bury, FALLEN_N, strMod, bagCap, supMax, bagPlan, supCost, pack, supN, bagUsed, bagFull, stow, lootGold, drawState, segPts, reward, SPECS, FV, KEY, ZONES, LAST, CLS, TREE, CAMP, fresh, load: loadFix, noMc, dump, step, cost, buy, total, complete, seats, heroes, teamCls: s => team(s).map(h => s.roster[h]?.m?.cls || h), camp, lead, speeds, kit, team, toggle, bonus, bonusTo, starts, startFloor, reach, routes, toBoss, floorSeed, remember, recall, explored, view, killGold, finish, rate, xpRate, settle, AWAY_K, AWAY_CAP, XP_K, PACE_LV, PACE_K, pace, LV_MAX, CATCH, BENCH, NEW_GAP, catchK, gain, autoPick, totalXp, newLv, revive, bank, rebuild, dexMons, dexHeroes, dexItems, dexCount, RARITY, R_TABLE, pickR, rOf, LOOT, hook, member, world, outfit, POL, STAR_MAX, ROSTER_CAP, maxLv, starOf, addHero, ensure, migrate, BOARD, BIG_K, BIG_N, SMALL_N, FEE, FEE_LV, postCost, fee, post, canHire, hire, isLine, inheritOpts, inherit };
+  return { doorHit, doorToBody, doorToRec, L3_KINDS, BOONS, BOON_N, barred, lootTier, lootGear, lootOffer, lootTake, lootTxt, lootAuto, boonEnd, tierSet, DEP, depZone, depForm, depSave, restCost, REST, REST_CAMP, CAMP_FREE, STARVE, STASH_CAP, gearBan, bagAdd, bagDrop, bagEquip, bagUnequip, settleRun, fallen, pair, dropsAt, xInfo, fitOf, stashWorn, stashFit, pickDrops, stashEquip, stashUnequip, stashSell, entryOf, KNACK, knacksOf, rollXsp, known, learn, KEYUSE, STATE, stateOf, passInfo, gateShut, USED, horde, foesOf, soloBuilds, sheetOf, firstLineOf, DT_N, TY_N, affOf, affKnown, affTag, edgeOf, planFoes, mainType, tkTake, endWhy, statTick, statOf, ownerOf, GEMS, GEM_STACK, gemDrop, slotsOf, evPass, BRANCH, evOf, evMark, evOpen, evPlanSet, evDecide, evOut, CARD, cardCands, cardRec, cardOffer, cardChoose, cardAuto, cardInit, cdOf, canCamp, campHere, wantCamp, gateTxt, PARTS, EXPL, XCD, XRUN, gateInfo, TUNE, SUP_KEYS, bury, FALLEN_N, strMod, bagCap, supMax, bagPlan, supCost, pack, supN, bagUsed, bagFull, stow, lootGold, drawState, segPts, reward, SPECS, FV, KEY, ZONES, LAST, CLS, TREE, CAMP, fresh, load: loadFix, noMc, dump, step, cost, buy, total, complete, seats, heroes, teamCls: s => team(s).map(h => s.roster[h]?.m?.cls || h), camp, lead, speeds, kit, team, toggle, bonus, bonusTo, starts, startFloor, reach, routes, toBoss, floorSeed, remember, recall, explored, view, killGold, finish, rate, xpRate, settle, AWAY_K, AWAY_CAP, XP_K, PACE_LV, PACE_K, pace, LV_MAX, CATCH, BENCH, NEW_GAP, catchK, gain, autoPick, totalXp, newLv, revive, bank, rebuild, dexMons, dexHeroes, dexItems, dexCount, RARITY, R_TABLE, pickR, rOf, LOOT, hook, member, world, outfit, POL, STAR_MAX, ROSTER_CAP, maxLv, starOf, addHero, ensure, migrate, BOARD, BIG_K, BIG_N, SMALL_N, FEE, FEE_LV, postCost, fee, post, canHire, hire, isLine, inheritOpts, inherit };
 })();

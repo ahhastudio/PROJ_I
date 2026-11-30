@@ -184,6 +184,7 @@ RUN.HINT2 = { event: '뭔가 있다', camp: '쉴 만한 곳', shop: '불빛 · �
   };
 
   function hurt(st, m, dmg, why) {
+    if (RUN.X?.door) { const k = RUN.X.door(st, m, dmg), W = { door: '죽음의 문턱', resist: '저항', dead: '죽음' }; if (k) { say(st, `${m.n} ${W[k]}${why ? ` (${why})` : ''}.`, 'bad'); if (k === 'dead') note(node(st, st.at), `${m.n} 죽음`, 'red'); } return; } // 원정: 죽음의 문턱 (js/game/dive.js doorHit)
     m.hp -= dmg;
     if (m.hp <= 0 && !m.dead) { m.dead = true; m.hp = 0; say(st, `${m.n} 쓰러짐${why ? ` (${why})` : ''}.`, 'bad'); note(node(st, st.at), `${m.n} 쓰러짐`, 'red'); }
   }

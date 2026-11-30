@@ -5,7 +5,7 @@
 //     빌드를 적으면 원정의 실제 영웅이다 (계열 빌드 · 칸 = 성급 + 1개). 성급이 없으면 레벨에 맞춘 성급 · 레벨은 성급 × 4를 넘지 못한다
 //   환경 변수: TUNE="S=2 K=3" 처럼 G.Battle.TUNE을 덮어쓴다 · WAVE="fight=1.5 boss=0.5" 처럼 G.Dive.TUNE.WAVE(적 수 배율)를 덮어쓴다 · SEED=n (기본 1)
 // 열: 승률 · 시간(초) 평균 / 최소 / 최대 · 영웅별 휘두름 수(판 평균)의 최소와 영웅마다 · 영웅당 시전 수 · 스킬 피해 몫(기본 공격의 hit 사건에 잡히지 않은 영웅 피해) · 잃은 체력 · 치유 ÷ 받은 피해
-//     · 판당 쓰러짐(down) · 일으킴(up — 치유 · 물약 · 사망 내성 20) · 사망(전투가 끝났을 때 누워 있는 영웅 = 그 판의 사망자. 괄호 = 그 가운데 전투 중 사망 내성 실패 셋으로 죽은 수 dead)
+//     · 판당 쓰러짐(죽음의 문턱에 듦 — door 켬) · 일으킴(문턱을 벗어남 — door 끔: 치유 · 물약) · 사망(죽은 영웅. 괄호 = 그 가운데 전투 중 데스블로로 죽은 수 dead)
 //     잃은 체력 · 치유는 전투가 끝난 순간까지 — 전투 뒤처리(G.Res.afterFight: 층에 한 번 짧은 휴식 · 싸운 뒤 치유)로 돌아온 몫은 「전투 뒤 회복」 열에 따로 (최대 체력 대비)
 // 둘째 줄 (영웅마다): 걷는 시간 ÷ 전투 시간 · 판당 헛모으기(모았다가 판정 없이 취소된 휘두름) · 판당 받은 피해 · 기회 공격(영웅이 친 것 / 맞은 것)
 const { boot, world, run } = require('./_battle.js');
@@ -32,7 +32,7 @@ for (let i = 0, tapped = false; i < N; i++) {
   const hp = new Map(r.party.map(p => [p, p.hp])); dealt = 0; endHp = null;
   const o = run(B, f, r, { maxT: MAX_T, each: r => { r.party.forEach((p, k) => { const a = Math.max(0, hp.get(p)), b = endHp ? endHp.get(p) : Math.max(0, p.hp); if (b > a) S.heal += b - a; else { S.took += a - b; S.hurt[k] += a - b; } hp.set(p, p.hp); }); } });
   if (o.timeout) S.out++; else if (o.win) S.win++;
-  S.t.push(o.t); S.dealt += dealt; for (const e of o.ev) { if (e.k === 'down') S.downs++; else if (e.k === 'up') S.ups++; else if (e.k === 'dead') S.died++; } S.dead += r.party.filter(p => p.dead).length;
+  S.t.push(o.t); S.dealt += dealt; for (const e of o.ev) { if (e.k === 'door') { if (e.on) S.downs++; else S.ups++; } else if (e.k === 'dead') S.died++; } S.dead += r.party.filter(p => p.dead).length;
   r.party.forEach((p, k) => { const mine = o.ev.filter(e => e.id === p.bid), sw = mine.filter(e => e.k === 'swing').length; S.sw[k] += sw; S.walk[k] += mine.reduce((a, e) => a + (e.k === 'halt' ? e.dur : 0), 0); S.void[k] += sw - mine.filter(e => e.k === 'hit' && !e.oa).length; });
   for (const e of o.ev) if (e.k === 'hit' && e.oa) S.oa[typeof e.id === 'number' ? 0 : 1]++;
   for (const e of o.ev) { if (e.k === 'cast') S.cast++; else if (e.k === 'hit' && typeof e.id === 'number' && typeof e.tg !== 'number') S.basic += e.dmg; }

@@ -185,9 +185,9 @@ G.Foe = (() => {
         }
       }
     },
-    // 표적
+    // 표적 (죽음의 문턱 — js/game/battle.js: 체력 0으로 서 있는 영웅도 노린다)
     target(rt, e) {
-      const list = rt.party.concat(G.Mission.targets(rt), G.Sum.alive(rt)).filter(p => !p.dead && p.hp > 0 && !p.swallowBy && !p.possBy && !(DN().has(e, 'charmed') && (e.charmBy === p || e.charmAll))); // 매혹 (SRD): 매혹한 쪽은 공격하지 않는다 · 지배의 막대: 우리 쪽 전부
+      const list = rt.party.concat(G.Mission.targets(rt), G.Sum.alive(rt)).filter(p => !p.dead && (p.hp > 0 || p.door) && !p.swallowBy && !p.possBy && !(DN().has(e, 'charmed') && (e.charmBy === p || e.charmAll))); // 매혹 (SRD): 매혹한 쪽은 공격하지 않는다 · 지배의 막대: 우리 쪽 전부
       if (!list.length) return null;
       if (e.role === 'skirmisher') { // 전열을 돌아 후열로
         const soft = list.filter(p => p.def && (G.Dnd.rng(p) >= 2 || p.def.heal) && dist(e, p) <= Foe.move(e) + MELEE_R);

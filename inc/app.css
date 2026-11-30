@@ -1298,3 +1298,13 @@ body.dv-pc #dv-dep .pk-bar { height:4px; bottom:4px; left:10px; width:calc(100% 
 #rtsvg path { fill:none; stroke-width:2; vector-effect:non-scaling-stroke; }
 #rtsvg .rt-to { stroke:#ffe08a; stroke-dasharray:4 3; } #rtsvg .rt-tg { stroke:#ff8a6a; stroke-width:2.5; } #rtsvg .rt-sk { stroke:#c8a8ff; stroke-width:2.5; }
 #rtsvg .rt-rng { stroke:rgba(255,230,160,.55); stroke-dasharray:6 5; } #rtsvg .rt-area { stroke:#ffcf5a; fill:rgba(255,190,70,.22); stroke-width:2.5; } #rtsvg .rt-area.far { stroke:#c86a50; fill:rgba(200,90,60,.16); }
+/* 죽음의 문턱 (2026-11-30 — js/game/battle.js): 금 간 심장 = 문턱 · 빈 심장 = 문턱 회복 약화 · 문턱의 칸은 붉게 맥박 */
+.px-door { --m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Cpath d='M1 0h2v1h-2zM6 0h2v1h-2zM0 1h4v1h-4zM5 1h4v1h-4zM0 2h4v1h-4zM5 2h4v1h-4zM0 3h3v1h-3zM4 3h5v1h-5zM1 4h3v1h-3zM5 4h3v1h-3zM2 5h2v1h-2zM5 5h2v1h-2zM3 6h3v1h-3zM4 7h1v1h-1z'/%3E%3C/svg%3E"); }
+.px-scar { --m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Cpath d='M1 0h2v1h-2zM6 0h2v1h-2zM0 1h1v1h-1zM3 1h1v1h-1zM5 1h1v1h-1zM8 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM8 2h1v1h-1zM0 3h1v1h-1zM8 3h1v1h-1zM1 4h1v1h-1zM7 4h1v1h-1zM2 5h1v1h-1zM6 5h1v1h-1zM3 6h1v1h-1zM5 6h1v1h-1zM4 7h1v1h-1z'/%3E%3C/svg%3E"); }
+.dr-ic { position:absolute; right:2px; top:2px; font-style:normal; line-height:0; color:#ff4a3a; filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000); pointer-events:none; }
+.dr-ic .px { width:14px; height:14px; } .dr-ic.sc { color:#c9a6ff; }
+.dr-ic:not(.sc) { animation:drpulse .9s ease-in-out infinite alternate; } @keyframes drpulse { from { opacity:.65; transform:scale(.9); } to { opacity:1; transform:scale(1.12); } }
+#dv-dock .sp-f .dr-ic { right:-4px; top:-4px; } #dv-dock .sp-f .dr-ic .px { width:16px; height:16px; }
+#dv-dock .dk-p.door { box-shadow:inset 0 0 0 1px #c0302a, inset 0 0 12px rgba(200,40,30,.35); }
+#dv-dock .dk-p.door .sp-hp > span { color:#ff7a6a; } #dv-bar .dv-p.door { border-color:#c0302a; box-shadow:inset 0 0 8px rgba(200,40,30,.4); } #dv-bar .dv-p.door > span { color:#ff7a6a; }
+#dv-bar .dv-p .dr-ic .px { grid-area:auto; width:14px; height:14px; background:currentColor; border:0; }

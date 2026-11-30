@@ -681,9 +681,10 @@ t('PACE: 높은 레벨일수록 크다 (3→5 · 5→10 · 10→15 · 15→20 �
     t('둘째가 죽고 앞장이 쓰러져도 부상이 서지 않는다 · 파티는 다섯 · 제자리 · D.pair가 영웅 번호로 맞는다', hale && r.party.length === 5 && r.party.every((p, i) => p === ps[i]) && pr.length === 5 && pr.every(([p, m], i) => p === ps[i] && m === st.party[i] && m.uid === p.merc.uid), [r.party.length, pr.length]);
     t('사망자 = 죽은 둘째 + 쓰러진 채 끝난 앞장', D.fallen(st, r, false).ids.join() === 'h1,h2', D.fallen(st, r, false).ids); }
   // ⑤ 탐험 중의 죽음 (굶주림): 그 뒤로 전투가 없으면 엔진의 몸에는 죽음이 안 적힌다 — 탐사 기록의 죽음도 사망자로 센다 (전에는 살아 돌아왔다)
-  { const { s, st, f, r } = setup(), m = st.party[1]; give(f, st, r.party[1].merc, { kind: 'art', k: 'ring_prot' }); st.items.camp = 0; m.hp = 1; st.at = 3; D.POL.move(st);
+  //   죽음의 문턱 (2026-11-30): 첫 굶주림에 체력 0 → 문턱 (산다) · 문턱에서 또 굶으면 데스블로 (저항 0으로 — 반드시 죽는다)
+  { const { s, st, f, r } = setup(), m = st.party[1], DR = G.Battle.TUNE.DOOR; give(f, st, r.party[1].merc, { kind: 'art', k: 'ring_prot' }); st.items.camp = 0; m.hp = 1; st.at = 3; D.POL.move(st); const door = m.door && !m.dead && m.hp === 0; DR.res = 0; D.POL.move(st); DR.res = 0.67;
     const fl = finish(s, st, f, r);
-    t('굶주려 죽은 영웅: 전투 없이 판이 끝나도 사망자 · 낀 장비는 바닥에 · 명단에서 빠진다', m.dead && !r.party[1].dead && fl.ids.join() === 'h2' && fl.ms.length === 1 && !s.roster.h2 && D.heroes(s).join() === 'h1,h3' && D.dropsAt(s, st.floor, 3).some(e => e.x?.t?.k === 'ring_prot'), [m.dead, fl.ids, D.dropsAt(s, st.floor, 3).map(key)]); } }
+    t('굶주려 죽은 영웅: 먼저 문턱 · 전투 없이 판이 끝나도 사망자 · 낀 장비는 바닥에 · 명단에서 빠진다', door && m.dead && !r.party[1].dead && fl.ids.join() === 'h2' && fl.ms.length === 1 && !s.roster.h2 && D.heroes(s).join() === 'h1,h3' && D.dropsAt(s, st.floor, 3).some(e => e.x?.t?.k === 'ring_prot'), [m.dead, fl.ids, D.dropsAt(s, st.floor, 3).map(key)]); } }
 // 굴림이 거르는 「파티가 이미 가진 것」: 원정의 가방(기다리는 줄까지) · 창고에 있는 것도 본다 (전에는 원정에서 늘 빈 세계의 가방과 낀 마법 물건만 봤다)
 { const s = D.fresh(); s.deep = 4; s.start2 = null; G.newState(); const f0 = G.S.w.fantasy; ['dragoon', 'cleric', 'rogue'].forEach((c, i) => { s.roster['h' + (i + 1)] = { m: D.member(f0, c, 5), tr: [] }; }); s.party = ['h1', 'h2', 'h3'];
   const st = RUN.newRun(D.floorSeed(s, 9), ['fighter', 'cleric', 'rogue'], 9), { f, r } = D.world(s, { w: 10, h: 10, c: new Array(100).fill('.') }); D.outfit(st, r, s); st.bagCap = 2; st.items = { torch: 0, camp: 0 };

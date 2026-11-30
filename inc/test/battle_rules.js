@@ -2,8 +2,8 @@
 // 실시간 전투 루프 (js/game/battle.js): node test/battle_rules.js — 화면 없이 전투 하나가 끝까지 도나 · 같은 씨앗이면 같은가 · 휘두름 주기(공격 횟수 × 공격 속도) · 걷는 빠르기 · 한 칸에 한 몸 · 쿨타임 시계 · 사건 · 쓰러짐
 //   SRD 차례 기반 장치의 번역 (2단계): 기회 공격 · 6초 창(암습) · 맥박(지속 피해 · 재생) · 전설 행동 · 선제 · 기습 · 소환수 · 몬스터 특수 행동 · 거리 유지 · 스킬 피해의 마법 무기
 //   2026-11-30: 무기별 공격 속도 · 계열 스킬 표기(든 무기의 피해 범위 = 실제 피해 식) · 계열 패시브 열 개 (칸에 들면 발동)
-//   쓰러짐 · 죽음 (3단계): 사망 내성 맥박 · 일으킴 · 몸은 파티에 남는다 · 전멸 · 전투 뒤처리 / 칸에 든 SRD 패시브 · 쌍수의 보조 손
-//   3단계 뒤 절반: 한 전투의 적은 한 번에 (무리 보충 없음) · 체력 배율 K(영웅 · 몬스터 · 우두머리 · 치유 · 임시 체력 — 사망 내성 20의 체력 1은 그대로) · 치유 스킬로 일으키기 · 쌍수는 경량 배율 없이
+//   죽음 (3단계 → 2026-11-30 죽음의 문턱): 문턱 · 데스블로 · 문턱 회복 약화 · 몸은 파티에 남는다 · 전멸 · 전투 뒤처리 / 칸에 든 SRD 패시브 · 쌍수의 보조 손
+//   3단계 뒤 절반: 한 전투의 적은 한 번에 (무리 보충 없음) · 체력 배율 K(영웅 · 몬스터 · 우두머리 · 치유 · 임시 체력) · 쌍수는 경량 배율 없이
 //   이 시험은 체력 배율을 켜고 돈다 (G.Dive.TUNE.RT — _battle.js boot)
 const { boot, world, spawn, run, room } = require('./_battle.js');
 let ok = 0, bad = 0; const t = (name, v, extra = '') => { if (v) ok++; else { bad++; console.log('  실패:', name, extra); } };
@@ -157,51 +157,70 @@ const tAt = r => Math.round((r.bt.t - 0.05) * 100) / 100; // 그 틱이 시작�
   const o = run(B, f, r, { maxT: 30 }), c = o.ev.filter(e => e.k === 'move' && e.id === p.bid).map(e => e.tx + ',' + e.ty), sw = o.ev.filter(e => e.k === 'swing' && e.id === p.bid).length;
   t('원거리 영웅이 30초 동안 같은 두 칸 사이를 오가지 않는다 · 쏠 시간이 남는다', G.Tactics.of(p).pos === 'kite' && c.length >= 4 && !c.some((v, i) => i >= 2 && v === c[i - 2]) && sw >= 20, [c.length, sw, c.join(' ')]); }
 
-// ── 3단계 (2026-11-30): 쓰러짐 · 사망 내성 · 일으킴 · 죽음 · 전멸 · 전투 뒤처리 ──
-// 영웅들 대 체력 큰 오우거 둘 (방 번호 4에서). 2초에 who번 영웅들을 쓰러뜨린다 (출처 없는 피해 — 명중 굴림 없이). save = 사망 내성의 d20을 고정 (없으면 굴린다 · 0이면 아예 안 굴린다) · tend = 동료의 돌보기를 그대로 두나 (false면 아무도 안 돌본다) · pre(G, 세계) = 전투 전에 할 일
-//   돌려주는 것: 사건마다 그 틱의 시각 [초, 사건] · at(종류, id) = 그 사건들의 시각 · saves = 사망 내성을 굴린 [시각, 영웅 id] · rest = 전투 뒤처리(G.Res.afterFight)가 불린 횟수
-const HUMAN = { sp: 'human' }; // 오크는 쓰러질 때 한 번 체력 1로 버틴다
-const fell = (seed, party, who, o = {}) => { const B = boot(seed), G = B.G, w = world(B, party), { f, r, st } = w, ms = spawn(B, r, [['오우거', 13, 6], ['오우거', 13, 8]]), ev = [], saves = [], Q = { rest: 0 }; for (const m of ms) m.hp = m.max = o.hp || 250; st.at = 4; if (o.pre) o.pre(G, w);
-  const s0 = G.Story.deathSave; G.Story.deathSave = function (f, rt, p) { if (o.save === 0) return; saves.push([Math.round(rt.bt.t * 100) / 100, p.bid]); /* 틱 안에서는 bt.t가 그 틱이 시작된 시각 */ const d0 = G.Dnd.d20; if (o.save) G.Dnd.d20 = () => o.save; try { return s0.apply(this, arguments); } finally { G.Dnd.d20 = d0; } };
-  if (!o.tend) G.Story.aid = () => false; const a0 = G.Res.afterFight; G.Res.afterFight = function () { Q.rest++; return a0.apply(this, arguments); };
-  let hit = false; const res = run(B, f, r, { maxT: o.maxT || 180, each: (r, got) => { const now = r.bt ? tAt(r) : -1; for (const e of got) ev.push([now, e]); if (!hit && r.bt && r.bt.t >= 2) { hit = true; for (const i of who) G.Fantasy.hurtMember(f, r, r.party[i], 9999, null); } if (o.each) o.each(r, got); } });
-  return { B, G, ...w, ms, ev, res, saves, Q, at: (k, id) => ev.filter(([, e]) => e.k === k && (id == null || e.id === id)).map(([t]) => t) }; };
+// ── 죽음의 문턱 (2026-11-30 — 다키스트 던전 1의 Death's Door: 쓰러짐 · 사망 내성 · 일으키기를 걷어냈다) ──
+// 영웅들 대 체력 큰 오우거 둘 (방 번호 4에서). 2초에 who번 영웅들에게 9999 (출처 없는 피해 — 명중 굴림 없이 · 쪼개지 않은 한 방). o.again = 그 초에 같은 영웅들을 한 번 더 · o.safe = 데스블로에 안 죽게 (상한 1 · 저항 +1) · o.res = 데스블로 저항 · pre(G, 세계) = 전투 전에 할 일
+//   돌려주는 것: 사건마다 그 틱의 시각 [초, 사건] · at(종류, id) = 그 사건들의 시각 · old = 걷어낸 옛 길(사망 내성 · 숨 붙이기 · 쓰러짐)이 불린 횟수 · rest = 전투 뒤처리(G.Res.afterFight)가 불린 횟수
+const HUMAN = { sp: 'human' }; // 오크는 처음 체력 0에서 한 번 체력 1로 버틴다
+const fell = (seed, party, who, o = {}) => { const B = boot(seed), G = B.G, w = world(B, party), { f, r, st } = w, ms = spawn(B, r, [['오우거', 13, 6], ['오우거', 13, 8]]), ev = [], Q = { rest: 0, old: 0 }, DR = G.Battle.TUNE.DOOR; for (const m of ms) m.hp = m.max = o.hp || 250; st.at = 4;
+  if (o.safe) { DR.cap = 1; for (const i of who) r.party[i].merc.doorRes = 1; } if (o.res != null) DR.res = o.res; if (o.pre) o.pre(G, w);
+  for (const k of ['deathSave', 'aid', 'onDown', 'wake']) { const f0 = G.Story[k]; G.Story[k] = function () { Q.old++; return f0.apply(this, arguments); }; }
+  const a0 = G.Res.afterFight; G.Res.afterFight = function () { Q.rest++; return a0.apply(this, arguments); };
+  let hit = false, hit2 = false; const res = run(B, f, r, { maxT: o.maxT || 180, each: (r, got) => { const now = r.bt ? tAt(r) : -1; for (const e of got) ev.push([now, e]); if (!hit && r.bt && r.bt.t >= 2) { hit = true; for (const i of who) G.Fantasy.hurtMember(f, r, r.party[i], 9999, null); } if (o.again && !hit2 && r.bt && r.bt.t >= o.again) { hit2 = true; for (const i of who) G.Fantasy.hurtMember(f, r, r.party[i], 9999, null); } if (o.each) o.each(r, got, G); } });
+  return { B, G, ...w, ms, ev, res, Q, at: (k, id) => ev.filter(([, e]) => e.k === k && (id == null || e.id === id)).map(([t]) => t) }; };
 const FIVE = [['dragoon', 5, HUMAN], ['rogue', 5, HUMAN], ['archer', 5, HUMAN], ['mage', 5, HUMAN], ['warlock', 5, HUMAN]];
 
-// 둘째 영웅이 쓰러져 사망 내성에 내리 실패한다: 6초마다 한 번씩 셋 → 죽음. 몸은 파티의 제자리에 남고(다섯 그대로) 탐사 기록과 영웅 번호로 짝이 맞는다. 판 끝에 사망자로 잡히고 낀 장비는 쓰러진 방에 떨어진다
-{ const { G, f, r, st, s, ev, res, saves, at } = fell(3, FIVE, [1], { save: 2, pre: (G, w) => G.Trinket.all(w.f).push({ id: 900, k: 'ring_prot', lv: 1, on: w.r.party[1].merc.uid }) }), p = r.party[1], id = p.merc.uid, D = G.Dive;
-  const mine = saves.filter(q => q[1] === id).map(q => q[0]), dn = at('down', id)[0], dead = at('dead', id), pr = D.pair(st, r);
-  t('사망 내성: 쓰러진 뒤 제 맥박에 첫 굴림 · 그 뒤 6초마다 한 번 · 셋 실패에 죽는다 (dead 사건)', mine.length === 3 && mine[0] > dn && mine[0] - dn <= 6 + 1e-6 && near(mine[1] - mine[0], 6, 1e-6) && near(mine[2] - mine[1], 6, 1e-6) && dead.length === 1 && dead[0] === mine[2] && !at('up', id).length, [dn, mine, dead]);
-  t('둘째 영웅이 죽은 뒤에도 파티는 다섯 · 몸은 제자리 · D.pair가 영웅 번호로 맞는다', r.party.length === 5 && r.party[1] === p && p.dead && !p.dying && pr.length === 5 && pr.every(([q, m], i) => q === r.party[i] && m.uid === q.merc.uid) && pr[1][1] === st.party[1], [r.party.length, pr.length]);
+// 체력 0 → 문턱: 죽지도 눕지도 않고 서서 싸운다 · 약화(명중 −2 · 주는 피해 −25% · 공격 속도 −25% · 이동 −25%) · 이긴 전투 뒤에도 체력 0 · 문턱 그대로 → 다음 전투도 문턱으로 시작 (탐사 기록과 주고받아도)
+{ let fx = null, as0 = 0, b0 = null; const { B, G, f, r, st, ev, res, Q, at } = fell(3, FIVE, [1], { safe: true, each: (r, got, G) => { const p = r.party[1], v = () => [G.Dnd.bsum(p, 'hit'), G.Dnd.bsum(p, 'dmgP'), G.Battle.aspd(p), G.Dnd.bsum(p, 'moveK')]; if (!r.bt) return; if (r.bt.t < 1.9) b0 = v(); if (!fx && p.door) { const n = v(); fx = [n[0] - b0[0], n[1] - b0[1], n[2] / b0[2], n[3] - b0[3]]; } } }), p = r.party[1], id = p.merc.uid, DR = G.Battle.TUNE.DOOR;
+  const dr = at('door', id)[0], sw = at('swing', id), mv = at('move', id);
+  t('문턱: 체력 0에서 죽지도 눕지도 않는다 (door 사건 · 쓰러짐 · 사망 내성 · 숨 붙이기 길이 없다)', dr != null && near(dr, 2, 0.06) && ev.find(([, e]) => e.k === 'door')[1].on === true && !at('down').length && !at('up').length && !at('dead').length && Q.old === 0 && !p.dead && !p.dying, [dr, Q.old, p.dead]);
+  t('문턱에서도 서서 휘두르고 걷는다', sw.filter(v => v > dr).length >= 5, [sw.filter(v => v > dr).length, mv.filter(v => v > dr).length]);
+  t('문턱의 약화: 명중 · 주는 피해 · 공격 속도 · 이동 (TUNE.DOOR)', !!fx && fx[0] === DR.hit && near(fx[1], DR.dmgP, 1e-9) && near(fx[2], 1 + DR.aspd, 1e-9) && near(fx[3], DR.moveK, 1e-9) && DR.hit < 0 && DR.dmgP < 0, fx);
+  t('이긴 전투 뒤에도 체력 0 · 문턱 그대로 (짧은 휴식이 깨우지 않는다)', res.win && Q.rest === 1 && p.hp === 0 && p.door && !p.dead && !!p.bf.door, [res.win, p.hp, p.door]);
+  const [, m] = G.Dive.pair(st, r).find(([q]) => q === p); G.Dive.doorToRec(p, m); m.hp = 0; G.Battle.door(p, false); p.hp = 5; G.Dive.doorToBody(p, m); p.hp = m.door ? 0 : 5;
+  t('탐사 기록과 주고받아도 문턱 그대로 (crawl.js syncToRUN · syncToG)', m.door && !m.dead && p.door && !!p.bf.door && p.hp === 0, [m.door, p.door]);
+  spawn(B, r, [['고블린 전사', 14, 7]]); let first = null; const o2 = run(B, f, r, { maxT: 60, each: r => { if (first == null) first = [p.door, p.hp, p.bf.door?.hit]; } });
+  t('다음 전투도 문턱으로 시작한다', !!first && first[0] === true && first[1] === 0 && first[2] === DR.hit && !o2.timeout, first); }
+
+// 데스블로: 문턱에서 피해를 받을 때마다 저항 굴림 (실패 = 죽음) — 쪼갠 휘두름 하나(G.Battle.part)는 실패 확률 1/S · 쪼개지 않은 한 방은 온전히 · 막혀 피해가 0이면 굴리지 않는다
+{ const B = boot(6), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN]]), p = r.party[0], DR = G.Battle.TUNE.DOOR, S = G.Battle.TUNE.S; for (const o of spawn(B, r, [['오우거', 14, 7]])) { o.hp = o.max = 1e6; o.stop = 1e9; }; G.Battle.begin(f, r);
+  G.Fantasy.hurtMember(f, r, p, 9999, null); const in0 = p.door && p.hp === 0 && !p.dead; let died = 0; const d0 = G.Story.die; G.Story.die = () => { died++; };
+  const rate = (n, part, res) => { DR.res = res; let k = 0; for (let i = 0; i < n; i++) { G.Battle.part = part; G.Fantasy.hurtMember(f, r, p, 5, null); G.Battle.part = 0; if (p.dead) { k++; p.dead = false; G.Battle.door(p, true); p.hp = 0; } } return k / n; };
+  const whole = rate(60, 0, 0), split = rate(1500, 1, 0), base = rate(1500, 0, 0.67);
+  const fe = G.Feed.take(), rs = fe.filter(e => e.k === 'resist' && e.id === p.bid).length;
+  p.thp = 1e6; DR.res = 0; G.Fantasy.hurtMember(f, r, p, 5, null); const shield = !p.dead && p.door; p.thp = 0; G.Story.die = d0; DR.res = 0.67;
+  t('데스블로: 저항 0이면 한 방에 반드시 · 쪼갠 휘두름은 1/S · 기본 저항 67%면 약 33% · 견디면 resist 사건', in0 && rs > 1000 && whole === 1 && Math.abs(split - 1 / S) < 0.05 && Math.abs(base - (1 - 0.67)) < 0.05, [in0, whole, split.toFixed(3), base.toFixed(3)]);
+  t('피해가 막히면(임시 체력) 굴리지 않는다 · 저항 상한 · 영웅마다 손잡이', shield && G.Battle.doorRes(p.merc) === 0.67 && (p.merc.doorRes = 0.5, G.Battle.doorRes(p.merc) === DR.cap) && DR.cap === 0.87, [shield, G.Battle.doorRes(p.merc)]); delete p.merc.doorRes; }
+
+// 문턱에서 맞아 죽는다: dead 사건 · 몸은 파티의 제자리에 남고(다섯 그대로) 탐사 기록과 영웅 번호로 짝이 맞는다. 판 끝에 사망자로 잡히고 낀 장비는 죽은 방에 떨어진다
+{ const { G, f, r, st, s, res, at } = fell(3, FIVE, [1], { res: 0, again: 3, pre: (G, w) => G.Trinket.all(w.f).push({ id: 900, k: 'ring_prot', lv: 1, on: w.r.party[1].merc.uid }) }), p = r.party[1], id = p.merc.uid, D = G.Dive, pr = D.pair(st, r);
+  t('문턱에서 데스블로에 실패하면 죽는다 (dead 사건)', at('door', id).length === 1 && near(at('dead', id)[0], 3, 0.06) && p.dead && !p.door && !p.bf.door, [at('door', id), at('dead', id)]);
+  t('죽은 뒤에도 파티는 다섯 · 몸은 제자리 · D.pair가 영웅 번호로 맞는다', r.party.length === 5 && r.party[1] === p && p.dead && !p.dying && pr.length === 5 && pr.every(([q, m], i) => q === r.party[i] && m.uid === q.merc.uid) && pr[1][1] === st.party[1], [r.party.length, pr.length]);
   { const q = r.party.splice(1, 1)[0], pr2 = D.pair(st, r); t('D.pair: 엔진이 몸을 하나 빼도 밀리지 않는다 (순번이 아니라 영웅 번호)', pr2.length === 4 && pr2.every(([b, m]) => m.uid === b.merc.uid) && pr2[1][1] === st.party[2], pr2.map(([b, m]) => [b.merc.uid, m.uid])); r.party.splice(1, 0, q); }
   const fl = D.fallen(st, r, false); st.at = 6; D.settleRun(s, st, f, false, fl.ms); const dz = D.dropsAt(s, st.floor, 4);
-  t('죽은 영웅은 판 끝의 사망자 · 낀 장비(마법 물건 + 기본 장비)가 쓰러진 방에 떨어진다', res.win && fl.ids.includes(p.merc.hid) && fl.ms.includes(p.merc) && dz.some(e => e.x?.t?.k === 'ring_prot') && dz.some(e => e.x?.kind === 'base') && !D.dropsAt(s, st.floor, 6).length && !G.Trinket.all(f).some(q => q.on === id), [res.win, fl.ids, dz.map(e => e.n)]); }
+  t('죽은 영웅은 판 끝의 사망자 · 낀 장비(마법 물건 + 기본 장비)가 죽은 방에 떨어진다', res.win && fl.ids.includes(p.merc.hid) && fl.ms.includes(p.merc) && dz.some(e => e.x?.t?.k === 'ring_prot') && dz.some(e => e.x?.kind === 'base') && !D.dropsAt(s, st.floor, 6).length && !G.Trinket.all(f).some(q => q.on === id), [res.win, fl.ids, dz.map(e => e.n)]); }
 
-// 앞장이 쓰러진다 (돌볼 사람 없이 내성 셋 성공 = 안정): 묻지 않고 전투가 이어진다. 전투가 끝날 때 누워 있으면 그 판의 죽은 몸 — 전투 뒤처리의 짧은 휴식이 깨우지 않는다
-{ let turnOk = true, asked = false, after = 0; const { G, f, r, st, ev, res, saves, Q, at } = fell(5, FIVE, [0], { save: 15, each: (r, got) => { if (r.bt && r.bt.t > 2.1) { turnOk = turnOk && !!r.turn && r.turn.round >= 1; asked = asked || !!r.ask; if (got.some(e => e.k === 'swing' && typeof e.id === 'number')) after++; } } }), p = r.party[0], id = p.merc.uid;
-  t('앞장이 쓰러져도 rt.turn이 남고 · 묻지 않고 · 남은 영웅이 싸워 이긴다', at('down', id).length === 1 && turnOk && !asked && after > 10 && res.win && r.turn === null, [turnOk, asked, after, res.win, res.t]);
-  t('내성 셋 성공 = 안정 (더 굴리지 않는다 · 일어나지는 않는다)', saves.filter(q => q[1] === id).length === 3 && !at('up', id).length && !at('dead', id).length && p.dead, saves.length);
-  const rest = r.party.filter(q => !q.dead); r.shortDone = false; for (const q of rest) q.hp = 1; G.Res.afterFight(r); // 짧은 휴식을 억지로 한 번 더 (층에 한 번 · 체력이 낮을 때 쉰다)
-  t('전투가 끝날 때 누워 있던 영웅은 뒤처리(짧은 휴식) 뒤에도 일어나지 않는다 · 판의 사망자', Q.rest === 2 && r.shortDone && rest.some(q => q.hp > 1) && p.dead && p.hp <= 0 && !p.stable && G.Dive.fallen(st, r, false).ids.join() === p.merc.hid, [Q.rest, r.shortDone, rest.map(q => q.hp), p.dead]); }
+// 치유로 체력 1 이상 → 문턱을 벗어난다 · 문턱 회복 약화(명중 −1 · 주는 피해 −5% · 공격 속도 −5%)가 남는다 · 다시 들었다 벗어나도 한 번만 · 야영이 지운다
+{ const { G, r, st, at } = fell(3, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']], [0], { hp: 900, safe: true, again: 14, maxT: 30 }), p = r.party[0], id = p.merc.uid, SC = G.Battle.TUNE.DOOR.scar, D = G.Dive;
+  const doors = at('door', id); // door 사건: 켬 · 끔이 번갈아
+  t('치유가 문턱의 동료에게 먼저 간다 → 체력 1 이상이면 벗어난다 (door 끔)', doors.length >= 2 && doors[1] - doors[0] < 8, doors);
+  t('문턱 회복 약화가 남는다 (TUNE.DOOR.scar)', p.scar && !!p.bf.scar && G.Dnd.bsum(p, 'hit') === SC.hit + (p.door ? G.Battle.TUNE.DOOR.hit : 0) && SC.hit < 0, [p.scar, p.door, G.Dnd.bsum(p, 'hit')]);
+  t('다시 들었다 벗어나도 문턱 회복 약화는 겹치지 않는다', doors.length >= 4 && !p.door && G.Dnd.bsum(p, 'hit') === SC.hit && near(G.Dnd.bsum(p, 'dmgP'), SC.dmgP, 1e-9) && near(G.Dnd.bsum(p, 'aspd'), SC.aspd, 1e-9), [doors, G.Dnd.bsum(p, 'hit')]);
+  const [, m] = D.pair(st, r).find(([q]) => q === p); D.doorToRec(p, m); const rec = m.scar === true; st.items.camp = 99; st.map.nodes[st.at].hostile = false; D.campHere(st, null); D.doorToBody(p, m);
+  t('야영하면 문턱 회복 약화가 지워진다 (탐사 기록 → 몸)', rec && !m.scar && !p.scar && !p.bf.scar && G.Dnd.bsum(p, 'hit') === 0, [rec, m.scar, p.scar]); }
 
-// 쓰러진 영웅을 칸에 치유 스킬을 든 영웅이 그 스킬로 일으킨다 (2026-11-30 — 직업과 무관 · 그 스킬의 사거리 · 쿨타임 · 회복량 그대로 · 제 스킬 시계가 돌아올 때): 일어나면 다시 걷고 휘두른다 (사망 내성은 꺼 둔다 — 치유로만 일어나게)
-//   옛 길(클레릭 직업만 · 사거리 없이 · 따로 도는 쿨타임 'cure')은 이 루프에서 안 탄다
-for (const [cls, b] of [['cleric', 'cleric'], ['scout', 'druid_heal'], ['bard', 'bard_heal']]) {
-  const { G, r, ev, at } = fell(3, [['dragoon', 5, HUMAN], [cls, 5, HUMAN, b]], [0], { hp: 600, tend: true, maxT: 40, save: 0 }), p = r.party[0], id = p.merc.uid, c = r.party[1], T = G.Battle.TUNE;
-  const dn = at('down', id)[0], up = at('up', id)[0], sw = at('swing', id), by = ev.find(([t0, e]) => e.k === 'cast' && e.id === c.bid && near(t0, up, T.TICK) && G.Skill.SK[e.sk]?.heal)?.[1].sk;
-  t(`${b}: 치유 스킬로 일으킨다 (up 사건 · 스킬 시계 한 바퀴 안 · 그 스킬의 쿨타임이 돈다 · 그 뒤의 휘두름)`, dn != null && up != null && up - dn <= T.SK_GAP + T.SK_RETRY + 0.1 && !!by && c.merc.cdK[by] != null && c.merc.cdK.cure == null && sw.some(v => v > up) && !sw.some(v => v > dn && v <= up), [dn, up, by, JSON.stringify(c.merc.cdK)]); }
-// 사거리 밖이면 못 일으킨다 (치유 스킬의 사거리를 0.5칸으로 줄여 본다) · 치유 스킬을 든 영웅은 지혜 판정(숨 붙이기)도 하지 않는다
-{ let aid = 0; const { r, at } = fell(3, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']], [0], { hp: 600, tend: true, maxT: 30, save: 0, pre: G => { for (const k in G.Skill.SK) if (G.Skill.SK[k].heal) G.D.SK_RANGE[k] = 0.5; const a0 = G.Story.aid; G.Story.aid = function () { aid++; return a0.apply(this, arguments); }; } }), p = r.party[0];
-  t('치유 스킬의 사거리 밖에 쓰러진 동료는 못 일으킨다 (옛 일으키기 · 숨 붙이기 길도 안 탄다)', at('down', p.merc.uid).length === 1 && !at('up', p.merc.uid).length && p.dead && !aid, [at('up', p.merc.uid), aid]); }
-// 치유 스킬이 없는 동료는 지금대로 제 맥박에 숨을 붙인다 (지혜 판정 — 일으키지는 못한다)
-{ let aid = 0; const { r, at } = fell(3, [['dragoon', 5, HUMAN], ['rogue', 5, HUMAN]], [0], { hp: 600, tend: true, maxT: 30, save: 0, pre: G => { const a0 = G.Story.aid; G.Story.aid = function () { aid++; return a0.apply(this, arguments); }; } }), p = r.party[0];
-  t('치유 스킬이 없는 동료: 맥박마다 돌본다 (숨 붙이기) · 일으키지는 못한다', aid >= 2 && !at('up', p.merc.uid).length, aid); }
+// 탐험 중 피해(함정 · 사건 · 굶주림)도 같은 규칙: 체력 0 → 문턱 · 문턱에서 다시 맞으면 데스블로 (죽으면 그 방을 적는다) · 사건으로 체력을 되찾았으면 다시 문턱에 들 뿐
+{ const B = boot(2), G = B.G, D = G.Dive, { st } = world(B, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN]]), [m, m2] = st.party, DR = G.Battle.TUNE.DOOR; st.at = 3;
+  m.hp = 3; const a = D.doorHit(st, m, 5), hp0 = m.hp; DR.res = 0; const b = D.doorHit(st, m, 2); DR.res = 0.67;
+  m2.hp = 2; D.doorHit(st, m2, 9); m2.hp = 4; DR.res = 0; const c = D.doorHit(st, m2, 9); DR.res = 0.67;
+  t('탐험 피해: 체력 0 → 문턱 (산다) · 문턱에서 다시 맞아 데스블로 실패 → 죽음 (죽은 방) · 체력을 되찾은 뒤면 다시 문턱 (문턱 회복 약화)', a === 'door' && hp0 === 0 && b === 'dead' && m.dead && st.died?.[m.uid] === 3 && c === 'door' && m2.door && m2.scar && !m2.dead, [a, hp0, b, c, st.died]);
+  m2.hp = 0; m2.door = true; DR.cap = 1; m2.hero.doorRes = 1; st.items.camp = 0; D.POL.move(st); DR.cap = 0.87; delete m2.hero.doorRes;
+  t('굶주림도 데스블로 (견디면 저항 · 문턱 그대로)', !m2.dead && m2.door && m2.hp === 0 && st.log.some(e => /저항/.test(e.t)), st.log.slice(-3).map(e => e.t)); }
 
-// 전멸: 전원이 누우면 진다 — 전원이 사망자 · rt.turn은 null · 옛 엔진의 전멸 깃발이 남지 않는다. 그 저장으로 다음 판을 새로 세워 싸울 수 있다
+// 전멸: 전원이 죽으면 진다 (문턱의 영웅은 아직 싸운다) — 전원이 사망자 · rt.turn은 null · 옛 엔진의 전멸 깃발이 남지 않는다. 그 저장으로 다음 판을 새로 세워 싸울 수 있다
 { const B = boot(2), G = B.G, D = G.Dive, { f, r, st, s } = world(B, [['dragoon', 1], ['cleric', 1]]), uids = r.party.map(p => p.merc.uid).join(); spawn(B, r, [['오우거', 12, 5], ['오우거', 12, 7], ['오우거', 12, 9]]);
-  const o = run(B, f, r), dn = o.ev.filter(e => e.k === 'down'), fl = D.fallen(st, r, true);
+  const o = run(B, f, r), dn = o.ev.filter(e => e.k === 'door' && e.on), dd = o.ev.filter(e => e.k === 'dead'), fl = D.fallen(st, r, true);
   t('전멸: 지고 끝난다 · rt.turn · rt.bt는 null · 전멸 깃발(rt.phase)이 남지 않는다', !o.win && !o.timeout && r.turn === null && r.bt === null && r.phase === 'explore' && !r.reviveT, [o.win, o.t, o.timeout, r.phase]);
-  t('전멸: 묻지 않고 · 몸은 파티에 그대로 · 전원이 사망자', !r.ask && r.party.every(p => p.dead && !p.dying && !p.stable) && r.party.map(p => p.merc.uid).join() === uids && dn.length >= 2 /* 일으켜 세워졌다가 다시 쓰러질 수 있다 */ && fl.ids.length === 2 && fl.ms.length === 2, [!!r.ask, dn.length, fl.ids]);
+  t('전멸: 묻지 않고 · 둘 다 문턱을 거쳐 죽는다 · 몸은 파티에 그대로 · 전원이 사망자', !r.ask && r.party.every(p => p.dead && !p.dying && !p.stable) && r.party.map(p => p.merc.uid).join() === uids && dn.length >= 2 && dd.length === 2 && !o.ev.some(e => e.k === 'down' || e.k === 'up') && fl.ids.length === 2 && fl.ms.length === 2, [!!r.ask, dn.length, dd.length, fl.ids]);
   st.done = 'lose'; D.settleRun(s, st, f, true, fl.ms); D.bank(s, f); D.bury(s, fl.ids); const empty = !D.heroes(s).length;
   const { f: f2, r: r2 } = D.world(s, room()), st2 = B.RUN.newRun(5, r2.party.map(() => 'fighter'), 1); D.outfit(st2, r2, s); r2.party.forEach((p, i) => { p.x = 5; p.y = 6 + i * 2; }); spawn(B, r2, GOB3.slice(0, 1));
   const o2 = run(B, f2, r2); t('전멸 뒤: 명단이 비고 · 신참 둘로 다음 판을 새로 세워 싸운다', empty && r2.party.length === 2 && r2.party.every(p => p.merc) && r2.phase === 'explore' && !o2.timeout && r2.turn === null && r2.bt === null, [empty, r2.party.length, o2.win, o2.t]); }
@@ -302,13 +321,6 @@ const twin = build => { const { B, G, f, r, p, m, S } = duel(8, ['dragoon', 5, H
   const a = once(true, 'sr_hword', 'cleric'), b = once(false, 'sr_hword', 'cleric'), ta = once(true, 'sp_false_life', 'mage'), tb = once(false, 'sp_false_life', 'mage');
   t('치유 스킬 한 번의 회복량이 K배 (끈 채로는 SRD 그대로: 2d4 최대 8 + 능력치)', !!a.got && !!b.got && b.got[0] >= 8 && b.got[0] <= 8 + 5 && near(a.got[0], b.got[0] * a.K, 1e-6), [a.got, b.got]);
   t('임시 체력도 K배 (거짓 생명 2d4 + 4 최대 12 — K²이 아니다)', !!ta.got && !!tb.got && tb.got[1] >= 12 && tb.got[1] <= 18 && near(ta.got[1], tb.got[1] * ta.K, 1e-6), [ta.got, tb.got]); }
-// 사망 내성 20: 체력 1로 일어난다 — K를 곱하지 않는다 (누운 영웅의 맥박은 회복 배율 밖)
-{ const hp = []; const { G, r, at } = fell(3, FIVE, [1], { save: 20, pre: G => { const s0 = G.Story.deathSave; G.Story.deathSave = function (f, rt, p) { const out = s0.apply(this, arguments); hp.push(p.hp); return out; }; } }), p = r.party[1];
-  t('사망 내성 20의 체력 1은 그대로 (K배가 아니다)', G.Battle.K() > 1 && hp.length >= 1 && hp.every(v => v === 1) && at('up', p.merc.uid).length === hp.length, hp); }
-// 일으킨 체력도 K배: 쓰러진 영웅(최대 체력 넉넉히)을 치유의 말로 일으키면 끈 채로 일으킨 체력의 K배로 선다 (주사위 최대 눈)
-{ const up = on => { let got = null; const { G } = fell(3, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']], [0], { hp: 600, tend: true, maxT: 30, save: 0, pre: (G, w) => { G.Dive.TUNE.RT = on; G.Dnd.dice = (n, d) => n * d; w.r.party[0].max = 1e6; G.Guild.active = (a0 => mm => a0(mm).filter(k => !G.Skill.SK[k]?.heal || k === 'sr_hword'))(G.Guild.active); }, each: (r, ev) => { if (got == null && ev.some(e => e.k === 'up')) got = r.party[0].hp; } }); return { got, K: G.Battle.TUNE.K }; }, a = up(true), b = up(false);
-  t('치유 스킬로 일으킨 체력도 K배 (치유의 말 2d4 최대 8 + 능력치 …)', a.got != null && b.got >= 8 && b.got <= 20 && near(a.got, b.got * a.K, 1e-6), [a.got, b.got]); }
-
 // 붙잡힘은 닿는 거리를 벗어나면 풀린다 (4단계, SRD): 붙잡은 고블린이 곁에 있으면 그대로 · 멀어지면 그 틱에 풀린다 (탈출 내성은 못 넘게 둔다)
 { const B = boot(2), G = B.G, { f, r } = world(B, [['dragoon', 5]]), [m] = spawn(B, r, [['고블린 전사', 7.5, 7]]), p = r.party[0];
   p.x = 6; p.y = 7; m.stop = 1e9; m.hp = m.max = 1e6; G.Feed.clear(); G.Battle.begin(f, r);
@@ -316,7 +328,7 @@ const twin = build => { const { B, G, f, r, p, m, S } = duel(8, ['dragoon', 5, H
   m.x = 12; G.Battle.step(f, r, G.Battle.TUNE.TICK);
   t('붙잡힘: 곁에 있으면 그대로 · 붙잡은 쪽이 닿는 거리를 벗어나면 풀린다', held && !p.grabBy && !G.Dnd.has(p, 'grappled'), [held, !!p.grabBy]); }
 
-// ── 직접 조종 (5단계, 2026-11-30): 파티 중 한 명(opt.lead)에게 명령 — 지점 이동 · 적 지정 · 스킬(표적 · 범위 지점) · 수동 · 명령이 풀리면 AI · 조종 영웅이 쓰러져도 전투는 이어진다 ──
+// ── 직접 조종 (5단계, 2026-11-30): 파티 중 한 명(opt.lead)에게 명령 — 지점 이동 · 적 지정 · 스킬(표적 · 범위 지점) · 수동 · 명령이 풀리면 AI · 조종 영웅이 죽어도 전투는 이어진다 ──
 // 명령을 넣으며 돈다: orders = [[초, 명령], …] (그 초가 된 틱 앞에 G.Battle.order) · 돌려주는 것 { ev, res: 명령마다 { ok, why } }
 const drive = (B, f, r, opt, orders = [], maxT = 30, each = null) => { const G = B.G, dt = G.Battle.TUNE.TICK, ev = [], res = []; G.Feed.clear(); G.Battle.begin(f, r, opt); const q = orders.slice();
   while (r.bt && r.bt.t < maxT) { while (q.length && r.bt.t >= q[0][0] - 1e-9) { const [, c] = q.shift(); res.push({ t: r.bt.t, ...G.Battle.order(f, r, typeof c === 'function' ? c() : c) }); } G.Battle.step(f, r, dt); const got = G.Feed.take(); ev.push(...got); if (each && r.bt) each(r, got); }
@@ -355,10 +367,11 @@ const sleepy = ms => { for (const m of ms) { m.hp = m.max = 1e6; m.stop = 1e9; }
   a.hp = Math.round(a.max * 0.3); b.hp = Math.round(b.max * 0.8); b.x = c.x + 1; b.y = c.y; const ha = a.hp, hb = b.hp;
   const o = drive(B, f, r, { lead: c.merc.uid, man: true }, [[0.3, () => ({ sk: 'sr_cure', tg: b.bid })]], 3);
   t('아군 지정: 치유가 고른 동료에게 (더 다친 동료가 아니라)', o.res[0].ok && b.hp > hb && a.hp === ha && o.ev.some(e => e.k === 'cast' && e.sk === 'sr_cure'), [o.res[0], hb, b.hp, ha, a.hp]); }
-// 조종 영웅이 쓰러져도 전투는 이어진다 (나머지는 AI) · 쓰러진 영웅에게는 명령이 안 들어간다
-{ const B = boot(11), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN], ['dragoon', 5, HUMAN]]), [p, q] = r.party; spawn(B, r, GOB3); p.hp = 1; q.hp = q.max = 1e4;
-  const o = drive(B, f, r, { lead: p.merc.uid }, [[0, () => ({ atk: r.mons[0].bid })], [8, { move: { x: 5, y: 5 } }]], 120), down = o.ev.findIndex(e => e.k === 'down' && e.id === p.bid);
-  t('조종 영웅이 쓰러져도 전투는 끝까지 · 쓰러진 뒤 명령은 거절', down >= 0 && o.ev.slice(down).some(e => e.k === 'swing' && e.id === q.bid) && o.ev.some(e => e.k === 'fightEnd' && e.win) && (o.res[1].ok === false || o.ev.some(e => e.k === 'up' && e.id === p.bid)), [down, o.res.map(x => x.ok)]); }
+// 조종 영웅이 문턱에 들어도 명령이 된다 · 죽으면 명령은 거절되고 나머지는 AI로 끝까지 (문턱에서 다음 피해에 반드시 죽게 — 저항 0)
+{ const B = boot(11), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN], ['dragoon', 5, HUMAN]]), [p, q] = r.party; spawn(B, r, GOB3); p.hp = 1; q.hp = q.max = 1e4; G.Battle.TUNE.DOOR.res = 0; let onDoor = null, onDead = null;
+  const o = drive(B, f, r, { lead: p.merc.uid }, [[0, () => ({ atk: r.mons[0].bid })]], 120, r => { if (onDoor == null && p.door && !p.dead) { onDoor = G.Battle.order(f, r, { move: { x: 5, y: 5 } }).ok; G.Fantasy.hurtMember(f, r, p, 9999, null); } if (onDead == null && p.dead) onDead = G.Battle.order(f, r, { move: { x: 5, y: 5 } }).ok; }), dead = o.ev.findIndex(e => e.k === 'dead' && e.id === p.bid);
+  G.Battle.TUNE.DOOR.res = 0.67;
+  t('조종 영웅: 문턱에서도 명령이 된다 · 죽은 뒤에는 거절 · 나머지는 AI로 이긴다', onDoor === true && onDead === false && dead >= 0 && o.ev.slice(dead).some(e => e.k === 'swing' && e.id === q.bid) && o.ev.some(e => e.k === 'fightEnd' && e.win), [onDoor, onDead, dead]); }
 // 명령을 풀면 AI로 (auto) · 파티에 없는 lead는 아무도 조종하지 않는다
 { const B = boot(12), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN]]), p = r.party[0]; sleepy(spawn(B, r, [['고블린 전사', 14, 7]])); p.x = 4; p.y = 7;
   const o = drive(B, f, r, { lead: p.merc.uid }, [[0, { move: { x: 4, y: 3 } }], [0.5, { auto: true }]], 10), x = G.Battle.order(f, r, { move: { x: 5, y: 5 } });

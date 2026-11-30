@@ -323,8 +323,8 @@ const CRAWL = (() => {
   const pair = () => G.Dive.pair(st, R);
   // 치유 물약은 전투 동안 엔진 가방으로 (엔진 AI가 마신다) — 전투가 끝나면 남은 만큼 돌아온다
   const POT = 'Potion of Healing', bag = () => G.Items.bag(G.S.w.fantasy);
-  function syncToG() { for (const [p, m] of pair()) { if (m.dead) { p.hp = 0; p.dead = true; } else p.hp = Math.max(1, Math.round(p.max * m.hp / m.max)); } bag()[POT] = st.items.potion || 0; lvSnap = R.party.map(p => ({ p, lv: p.merc?.lv })); }
-  function syncToRUN() { for (const [p, m] of pair()) { const hp = Math.max(0, p.hp); m.hp = Math.round(m.max * hp / p.max); if (p.dead || hp <= 0) { m.hp = 0; m.dead = true; } } st.items.potion = bag()[POT] || 0; }
+  function syncToG() { for (const [p, m] of pair()) { if (m.dead) { p.hp = 0; p.dead = true; } else { G.Dive.doorToBody(p, m); p.hp = m.door ? 0 : Math.max(1, Math.round(p.max * m.hp / m.max)); } } /* 죽음의 문턱 · 문턱 회복 약화도 몸으로 (js/game/dive.js) */ bag()[POT] = st.items.potion || 0; lvSnap = R.party.map(p => ({ p, lv: p.merc?.lv })); }
+  function syncToRUN() { for (const [p, m] of pair()) { const hp = Math.max(0, p.hp); m.hp = Math.round(m.max * hp / p.max); if (p.dead || (hp <= 0 && !p.door)) { m.hp = 0; m.dead = true; } G.Dive.doorToRec(p, m); } st.items.potion = bag()[POT] || 0; }
   function startFight(n, mod) {
     clearMarks(); closeSign(); syncToG();
     G.Encounter.spawnRoom(R, st.map._lay.room[n.id].cells.map(FL.tile), horde(n), lead(), { boss: n.type === 'boss', spots: st.map._lay.room[n.id].spawns }).forEach(wvMark); // spots: 손으로 짠 방의 몬스터 자리
@@ -495,7 +495,7 @@ const CRAWL = (() => {
     view() {
       if (!R) return null;
       const T = R.turn, fighting = FIGHT.on;
-      const party = R.party.map((a, i) => { const rm = st?.party[i], hp = fighting || !rm ? Math.min(a.max, a.hp + (a._hpLag || 0)) /* 아직 닿지 않은 타격은 닿을 때 (boot.js SEQ) */ : Math.round(a.max * rm.hp / Math.max(1, rm.max)); return { a, m: a.merc, hp: Math.round(hp), max: a.max, dead: !!(a.dead || rm?.dead), cur: fighting && T?.cur === a }; });
+      const party = R.party.map((a, i) => { const rm = st?.party[i], hp = fighting || !rm ? Math.min(a.max, a.hp + (a._hpLag || 0)) /* 아직 닿지 않은 타격은 닿을 때 (boot.js SEQ) */ : Math.round(a.max * rm.hp / Math.max(1, rm.max)); const dead = !!(a.dead || rm?.dead), dr = fighting || !rm ? a : rm; return { a, m: a.merc, hp: Math.round(hp), max: a.max, dead, door: !dead && !!dr.door && hp < 1, scar: !dead && !!dr.scar, cur: fighting && T?.cur === a }; }); // door: 죽음의 문턱 · scar: 문턱 회복 약화 (전투 중은 몸, 탐험 중은 탐사 기록)
       return { title: (iso || R.map)?.title || '', sub: fighting ? (FIGHT.rt ? '전투' : `${T?.round || 1}라운드`) : PREPUI.active ? (PREPUI.noDoor ? '다가간다' : '문을 연다') : st?.done ? '끝' : '탐사', fighting, gold: st ? st.gold : null, items: st ? st.items : null, party };
     },
     // 방 검수 (?scene=rooms&i=N&e=K): 손으로 짠 방(js/explore/rooms.js) 하나를 복셀로 — 적 구성 K번을 몬스터 자리에 세워 본다. 걷기 · 전투 없음

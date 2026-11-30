@@ -30,7 +30,7 @@ G.Syn = (() => {
   const fxTxt = fx => Object.entries(fx || {}).map(([k, v]) => `${KN[k] || k} +${k === 'moveK' ? `${Math.round(v * 100)}%` : v}`).join(' · ');
   // 전투 시작: 살아 있는 영웅만 세어 bf.syn을 새로 단다
   function apply(rt) {
-    const ps = (rt?.party || []).filter(p => p.merc && !p.dead && p.hp > 0), L = list(ps.map(p => p.merc));
+    const ps = (rt?.party || []).filter(p => p.merc && !p.dead && (p.hp > 0 || p.door)), L = list(ps.map(p => p.merc));
     for (const p of rt?.party || []) { if (!p.merc) continue; const fx = ps.includes(p) ? fxOf(p.merc, L) : {}; if (Object.keys(fx).length) (p.bf = p.bf || {}).syn = Object.assign({ until: Infinity }, fx); else if (p.bf) delete p.bf.syn; }
     return L;
   }

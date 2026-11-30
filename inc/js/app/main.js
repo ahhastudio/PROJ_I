@@ -29,8 +29,8 @@ function frame(tt) {
     for (const R0 of QPX.corpses(r, recs)) drawRec(R0, t);
     for (const R0 of recs) drawRec(R0, t);
     if (MINI_ON || D25) MD.snap();
-    // 쓰러져 사망 내성 중인 사람은 피를 흘린다
-    for (const p of r.party) { if (p.dying && !p._bleed) p._bleed = pfx('status/bleeding', wx(p._dx ?? p.x), wy(p._dy ?? p.y), 0, { e: p }); else if (!p.dying && p._bleed) { p._bleed.fx.stop(); p._bleed = null; } }
+    // 쓰러져 사망 내성 중인 사람 · 죽음의 문턱에 선 사람은 피를 흘린다
+    for (const p of r.party) { const bl = p.dying || (p.door && !p.dead); if (bl && !p._bleed) p._bleed = pfx('status/bleeding', wx(p._dx ?? p.x), wy(p._dy ?? p.y), 0, { e: p }); else if (!bl && p._bleed) { p._bleed.fx.stop(); p._bleed = null; } }
     drawParts(dt);
   } else {
   // 깊이 순서는 Z 버퍼가 맡는다
