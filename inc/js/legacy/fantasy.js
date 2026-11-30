@@ -472,7 +472,7 @@ G.Fantasy = (() => {
       if (mo) {
         // d20 명중 (DESIGN.md 56): 빗나가면 아무 일도 없다 · 1은 늘 빗나감 · 20은 치명타(피해 2배)
         const r = G.Dnd.attack(mo, p);
-        G.J.lunge('fantasy', mo, p); // 공격 하나 = 휘두름 하나: 굴린 직후에 알린다 — 그 뒤의 반응 · 피해가 이 타에 붙는다 (js/app/boot.js SEQ)
+        G.J.lunge('fantasy', mo, p); // 공격 하나 = 휘두름 하나: 굴린 직후에 알린다 (js/app/boot.js J.lunge)
         if (!r.hit) { G.Dnd.miss(rt, p); return; }
         if (p.images > 0 && p.imagesT > G.S.runTime) { let hitImg = false; for (let i = 0; i < p.images; i++) if (G.Dnd.dice(1, 6) >= 3) hitImg = true; if (hitImg) { p.images--; G.fx(rt, { k: 'text', x: p.x, y: p.y - 1.1, s: '분신이 맞았다', col: '#c9a6ff', t: 0.8, sz: 0.75 }); return; } } // 거울상 (SRD)
         if (G.Dnd.bon(p, 'fireShield') && Math.hypot(mo.x - p.x, mo.y - p.y) <= 1.6 && !G.Foe.ranged(mo) && mo.kind === 'mon') { const t0 = p.bf.fireShield.shieldT; G.Foe.dtype = t0; F.hurt(f, rt, mo, G.Dnd.dice(2, 8), 'smite', p); G.Foe.dtype = null; } // 화염 방패 (SRD): 근접으로 맞힌 생물에게 2d8
@@ -545,8 +545,6 @@ G.Fantasy = (() => {
       const rt = F.rt(f);
       // 게임 시간 (SRD): 전투 밖은 실제 시간, 전투 중에는 차례마다 오른 라운드 시간만 (F.roundTick이 모은다). 규칙 시계는 모두 이것으로
       const gdt = rt.turn ? (rt._gq || 0) : dt; rt._gq = 0; rt.gdt = gdt;
-      // 배속 (G.Turn): 이번 틱을 더 돌린다. 시즌 시계는 실제 시간으로 (아래)
-      if (!rt.turnFF) { const n = G.Turn.extra(f, rt); if (n) { rt.turnFF = true; for (let i = 0; i < n && !f.town && !rt.ask; i++) { if (!rt.turn) G.S.runTime += dt; F.tick(f, dt); } rt.turnFF = false; } } // 상태이상 시계도 함께 간다
       G.fxTick(rt, dt);
       // 시즌 시계 (G.Season): 끝났으면 결과를 보여 주는 동안 멈춘다
       // 라이벌: 다른 층에 있으면 시간으로 내려가고, 같은 층이면 맵 위에서 움직인다 (우리가 전멸해 있어도)
@@ -633,7 +631,7 @@ G.Fantasy = (() => {
       const dmg = F.allyAtk(f, a) * DN.HIT_K * G.Turn.k(f, rt, a);
       const nd = !a.swing && DN.caster(a) && a.merc.cls !== 'warlock' ? DN.tier(a) : 1; // 소마법: 5 · 11 · 17레벨에 주사위가 늘어난다 (SRD)
       const bfx = G.SkillFx?.TABLE[BASIC_FX[def.proj]] ? BASIC_FX[def.proj] : null;
-      G.J.lunge('fantasy', a, tg); // 공격 하나 = 휘두름 하나 — 그 공격의 그림 · 판정보다 먼저 알린다 (화면이 타마다 나눠 보인다: js/app/boot.js SEQ)
+      G.J.lunge('fantasy', a, tg); // 공격 하나 = 휘두름 하나 — 그 공격의 그림 · 판정보다 먼저 알린다 (js/app/boot.js J.lunge)
       if (bfx) G.SkillFx.play(rt, a, bfx, tg);
       else if (def.proj) G.fx(rt, { k: 'proj', key: def.proj, x: a.x, y: a.y, x2: tg.x, y2: tg.y, t: def.proj === 'fx_arrow' ? 0.3 : 0.25 });
       else G.fx(rt, { k: 'slash', x: tg.x, y: tg.y, t: 0.25, rot: Math.random() - 0.5, flip: a.x > tg.x });

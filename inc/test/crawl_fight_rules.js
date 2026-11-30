@@ -1,7 +1,6 @@
 'use strict';
-// 쿼터뷰 전투 + 라운드 주사위 (화면 없이): node test/crawl_fight_rules.js
-// 새 게임이 전투 방에서 하는 것과 같게 — 몬스터를 세우고(major · aggro · spotted) 옛 SRD 턴제 전투(G.Turn · G.Flow)를 G.tick으로 돌린다.
-// 운명판(G.Dice)의 줄을 굴려 두고, 그 칸이 아군 공격 d20에 쓰이는지 본다.
+// 쿼터뷰 전투 방 + 운명판 규칙 (화면 없이): node test/crawl_fight_rules.js
+// 몬스터를 세우면(major · aggro · spotted) 옛 Flow가 전투를 시작하고 실시간 루프(G.Turn.run → G.Battle)로 끝까지 간다. 운명판(G.Dice — 탐험 판정이 쓴다)의 규칙.
 let ok = 0, bad = 0; const t = (name, v, extra = '') => { if (v) ok++; else { bad++; console.log('  실패:', name, extra); } };
 
 const { boot, spawn, run } = require('./_fight.js');
@@ -10,38 +9,13 @@ const { boot, spawn, run } = require('./_fight.js');
 for (const seed of [1, 2, 3]) {
   const { G, r } = boot(seed); spawn(G, r, ['고블린 졸개', '고블린 졸개']);
   t(`씨앗 ${seed}: 세운 몬스터가 살아 있다`, r.mons.filter(m => m.hp > 0).length === 2);
-  let started = false; for (let k = 0; k < 200 && !started; k++) { G.tick(0.1); started = !!r.turn; }
-  t(`씨앗 ${seed}: 전투(차례)가 시작된다`, started, `mons=${r.mons.length}`);
+  let started = false; for (let k = 0; k < 200 && !started; k++) { G.tick(0.1); started = !!r.bt; }
+  t(`씨앗 ${seed}: 전투(실시간 루프)가 시작된다`, started, `mons=${r.mons.length}`);
   const res = run(G, r);
   t(`씨앗 ${seed}: 전투가 끝난다`, !res.timeout, JSON.stringify(res));
 }
-// 2) 운명판: 층에 들어설 때 줄(사람마다 네 칸)을 굴려 두고, 라운드의 첫 공격 d20에 자기 줄의 다음 칸을 쓴다
-for (const seed of [4, 5]) {
-  const { G, r } = boot(seed); spawn(G, r, ['고블린 졸개', '홉고블린 전사', '홉고블린 전사']);
-  const res = run(G, r, { dice: ['steady'] }), D = G.Dice;
-  t(`씨앗 ${seed}: 운명판 전투가 끝난다`, !res.timeout, JSON.stringify(res));
-  t(`씨앗 ${seed}: 줄은 늘 네 칸, 다음 칸은 0~4`, D.rows().length === r.party.length && D.rows().every(p => D.line(p).cells.length === 4 && D.line(p).at >= 0 && D.line(p).at <= 4));
-  t(`씨앗 ${seed}: 판의 값이 공격 굴림에 쓰였다`, res.used >= 1 && D.board.uses.length >= res.used, JSON.stringify(res));
-  t(`씨앗 ${seed}: 전투가 끝나도 판은 남는다 (층 내내)`, D.board !== null && D.st === null);
-}
-// 2-1) 흐르는 턴제: 판정은 SRD 차례 그대로, 범위 칠하기 · 큰 주사위 창 · 차례 사이 쉼이 없어 라운드가 짧다
-{
-  const play = smooth => { let tot = 0, rounds = 0, ov = 0, ends = 0; for (const seed of [6, 7, 8, 9, 10, 11, 12, 13]) { // 시드 셋이면 AI가 고르는 행동에 따라 비율이 0.9 ~ 1.6으로 흔들렸다 — 여덟로 (2026-11-20)
-    const { G, r } = boot(seed); G.quiet = false; G.Turn.smooth = smooth; const ov0 = G.Tactics.overlay; G.Tactics.overlay = function (...a) { ov++; return ov0.apply(this, a); };
-    spawn(G, r, ['고블린 졸개', '고블린 졸개', '홉고블린 전사']); const res = run(G, r); if (!res.timeout) ends++; tot += res.t; rounds += Math.max(1, res.rounds); }
-    return { per: tot / rounds, ov, ends }; };
-  const sm = play(true), old = play(false);
-  t('흐르는 턴제: 전투가 끝난다', sm.ends === 8, JSON.stringify(sm));
-  t('흐르는 턴제: 범위를 칠하지 않는다', sm.ov === 0 && old.ov > 0, JSON.stringify({ sm: sm.ov, old: old.ov }));
-  // 앞줄 근접도 첫 라운드부터 나선다 — 옛 '버티기'(달려오는 근접 적을 서서 기다림)는 흐르는 턴제에선 끈다
-  { const { G, r } = boot(12); spawn(G, r, ['좀비']); const L = r.party[0], z = r.mons[0]; z.x = 12; z.y = 7; z.aggro = true;
-    G.Turn.smooth = false; const holdOld = G.Tactics.waits(r, { round: 1 }, L); G.Turn.smooth = true; const holdNew = G.Tactics.waits(r, { round: 1 }, L);
-    t('옛 방식: 앞줄 파이터는 1라운드에 서서 기다린다 (버티기)', holdOld === true, holdOld);
-    t('흐르는 턴제: 기다리지 않고 바로 나선다', holdNew === false, holdNew);
-    t('단장 칭호 없이 이름으로 부른다', L.merc.name && L.merc.name !== '단장', L.merc.name); }
-  // 위쪽 한계 1.5배 (2026-11-20에 1.4에서 넓혔다 — 스킬 AI가 고르는 행동이 달라지면 비율이 같이 움직인다)
-  t('흐르는 턴제: 읽을 수 있는 속도 — 행동 하나에 1초쯤 (옛 방식의 절반보다 길고 1.5배보다 짧다)', sm.per > old.per * 0.5 && sm.per < old.per * 1.5, JSON.stringify({ sm: sm.per.toFixed(2), old: old.per.toFixed(2) }));
-}
+// 2) 단장 칭호 없이 이름으로 부른다 (bridge.js)
+{ const { r } = boot(12); const L = r.party[0]; t('단장 칭호 없이 이름으로 부른다', L.merc.name && L.merc.name !== '단장', L.merc.name); }
 // 3) 운명판 규칙
 {
   const { G } = boot(9), D = G.Dice;

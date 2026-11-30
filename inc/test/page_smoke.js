@@ -33,8 +33,8 @@ const PAGES = {
   // 새 게임 껍데기 (2026-11-17 2단계): 탐사 층은 혼자 시작(2026-11-18) · ?fight=test · ?scene=*는 파티 셋 + 적 셋 · 폰 크기 · DCSS 인형 모드
   'index.html': d => [/data-err="/.test(d) && `JS 오류: ${(d.match(/data-err="([^"]*)"/) || [])[1]}`, !/id="tavern"/.test(d) && '선술집 화면이 없다', count(d, /class="tv-g"/g) !== 4 && `오늘 밤의 모험가 ${count(d, /class="tv-g"/g)}명 (4명이어야)`, !/class="tv-scene"[^>]*><canvas/.test(d) && '선술집 장면(캔버스)이 없다'].filter(Boolean), // 판은 선술집에서 시작한다
   'index.html?party=dragoon,cleric': d => game(d, 2), // 선술집 없이 바로 층으로 (시험용): 파이터 · 클레릭
-  // 시험 전투: 걸어 들어오는 동안 6명, 싸우는 중엔 살아 있는 적 + 아군(data-fight), 이기면 파티 셋
-  'index.html?fight=test': d => { const f = d.match(/data-fight="\d+r:(\d+)foes:(\d+)ps"/); return game(d, /data-fights="1w"/.test(d) ? 3 : f ? +f[1] + +f[2] : 6); },
+  // 시험 전투 (실시간 루프): 걸어 들어오는 동안 6명, 싸우는 중엔 살아 있는 적 + 아군(data-fight — 흐른 초), 이기면 파티 셋
+  'index.html?fight=test': d => { const f = d.match(/data-fight="[\d.]+s:(\d+)foes:(\d+)ps"/); return game(d, /data-fights="1w"/.test(d) ? 3 : f ? +f[1] + +f[2] : 6); },
   'index.html?scene=door': d => game(d, 6),
   'index.html?scene=dragon': d => game(d, 5), // 용 보스 시험: 파티 넷 + 붉은 성룡 (부위 인형 · 3×3칸)
   'index.html?scene=reward': d => [...game(d, 6), !/id="reward"/.test(d) && '보상 창이 없다'].filter(Boolean), // 보상 시험: 레벨업 · 3택1 · 기록 창 // 문 앞 준비 시험: 파티 셋 + 문 너머(안 보이는) 적 셋

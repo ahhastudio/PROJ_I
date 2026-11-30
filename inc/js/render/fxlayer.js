@@ -53,7 +53,7 @@ const fxSeen = new WeakSet();
 const words = []; // 떠 있는 글자 (겹침 막기)
 function drawFx(r) {
   for (const o of r.fx || []) {
-    if (o._wait) { if (!o._at || now() < o._at) continue; o._wait = 0; o._at = 0; } // 타가 시작할 때 · 닿을 때 보이는 효과 (boot.js SEQ) — 그때까지 엔진의 수명도 멈춰 있다 (G.fxTick)
+    if (o._wait) { if (!o._at || now() < o._at) continue; o._wait = 0; o._at = 0; } // 판정 순간에 맞춰 늦게 보이는 효과 (fight.js launch) — 그때까지 엔진의 수명도 멈춰 있다 (G.fxTick)
     o._seen = 1; // 화면이 한 번은 봤다 (G.fxTick이 그 전에는 지우지 않는다 — 빠른 배속에서 그리기 전에 사라지던 것)
     if (o.k === 'cast') { if (!o._d) { o._d = 1; playCast(o, r); } continue; }
     if (o.k === 'proj' && !o._own && PROJ_FX[o.key] && o.x2 != null) {
@@ -62,7 +62,6 @@ function drawFx(r) {
       pfx(PROJ_FX[o.key], x0, y0, Z_CHEST, { angle: Math.atan2(a1.sy - a0.sy, a1.sx - a0.sx), to: { x0, y0, x1, y1, t: o._fly ? o._fly / 1000 : Math.max(.14, o.t || .25) } });
     }
     if (o._own) continue;
-    if (o.k === 'slash' && typeof SWUNG !== 'undefined' && SWUNG.some(s => now() - s.t < 600 && Math.hypot(s.x - o.x, s.y - o.y) < 1)) { o._own = 1; continue; } // 휘두름 이펙트(J.lunge)가 이미 그린 타격
     if (typeof VFX !== 'undefined' && VFX.fromGame(o, r)) continue; // 피 · 휘두름 · 충격은 선 그림으로
     if (o.k === 'tile' && o.key === 'fx_holy' && !o._h && inWin(o.x, o.y)) { o._h = 1; let who = null, bd = 1.5; for (const p of r.party) { const d = Math.hypot(p.x - o.x, p.y - o.y); if (!p.dead && d < bd) { bd = d; who = p; } } pfx('holy/heal', wx(who ? who._dx ?? who.x : o.x), wy(who ? who._dy ?? who.y : o.y), 0, { k: 1.4, e: who }); continue; }
     if (o.k === 'text' && !fxSeen.has(o)) {

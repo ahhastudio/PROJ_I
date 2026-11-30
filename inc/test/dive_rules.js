@@ -473,12 +473,10 @@ t('PACE: 높은 레벨일수록 크다 (3→5 · 5→10 · 10→15 · 15→20 �
     const st = RUN.newRun(3, ['fighter', 'cleric'], 1), { f, r } = D.world(s, map); D.outfit(st, r, s); r.party.forEach((p, i) => { p.x = 4 + i; p.y = 7; });
     const ms = [0, 1, 2].map(i => G.Fantasy.spawnMon(r, 1, { n: '고블린 전사', ...G.D.F.mon['고블린 전사'] }, 14, 5 + i * 2, false, { aggro: true, spotted: true, major: true })); G.Fantasy.refreshEnts(r);
     r.nextFirst = first; return { f, r, ms }; };
-  const sm0 = G.Turn.smooth; G.Turn.smooth = true;
   { const s = D.fresh(); s.up = Object.fromEntries(D.TREE.map(q => [q.id, q.cost.length])); s.roster.dragoon = { m: D.member(G.S.w.fantasy, 'dragoon', 3), tr: [] }; const mk = () => ({ w: W, h: Hh, c, kindAt: new Uint8Array(W * Hh), poi: {}, passChars: '.>,', ver: 1, dist: {}, rooms: [RM], start: RM, end: RM, fixed: true });
     const a = D.world(s, mk()).f.turnX; s.spdX = 4; const b = D.world(s, mk()).f.turnX; t('배속: 처음엔 연 것 중 가장 빠른 것 · 고른 배속은 기억', a === 8 && b === 4, [a, b]); }
   { const { f, r } = rig(null), p = r.party[1], S = G.Skill.SK.sr_cure, w0 = S.when, r0 = S.run; for (let k = 0; k < 6; k++) G.tick(0.05); S.when = () => true; S.run = () => { throw new Error('대상 없음'); }; p.plan = null; p.slotUsed = false; p.merc.cdK = {}; let threw = false; const a0 = G.Guild.active; G.Guild.active = () => ['sr_cure']; try { G.Skill.tick(f, r, p, 0, [], S.bonus ? 1 : undefined); } catch (x) { threw = true; } finally { S.when = w0; S.run = r0; G.Guild.active = a0; }
     t('스킬이 중간에 터져도 피해 종류가 남지 않는다', threw && !G.Foe.dtype && !G.Skill.dtOver && !G.Skill.maxDice, [threw, G.Foe.dtype]); }
-  G.Turn.smooth = sm0;
 }
 // 원정 결과 집계 (2026-11-23, 보고서)
 { const s = D.fresh(); s.party = ['dragoon', 'cleric']; s.up = { seat: 0, cls: 1 }; const map = { w: 10, h: 10, c: new Array(100).fill('.') };

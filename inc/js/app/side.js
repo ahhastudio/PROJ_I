@@ -67,7 +67,7 @@ const SIDE = (() => {
           `<button class="sd-hold${Ln.hold ? ' on' : ''}" data-h="${r}"${p.dead ? ' disabled' : ''} title="이 줄을 다 쓴 뒤 유지비를 내고 한 바퀴 더 쓴다">${Ln.hold ? '붙잡음' : '붙잡기'}<small>금화 ${D.holdCost(Ln)}</small></button>` : '') + '</div>'; };
     let bar = `<span class="hint">안 쓴 칸을 누르면 다시 굴린다 · ${cost ? `금화 ${cost}` : '이번은 공짜'}</span>`;
     if (sel) { const [r, c] = sel.split(',').map(Number); bar = `<button class="rr"${cost > gold ? ' disabled' : ''}>다시 굴리기 · ${cost ? `금화 ${cost}${cost > gold ? ' (모자람)' : ''}` : '공짜'}</button>${D.canInsp(ps[r], c) ? `<button class="ir">${UI.px('spark')} 영감으로 · 공짜</button>` : ''}`; }
-    body.innerHTML = `<div class="sd-hd"><b>운명판</b><small>${FIGHT.pick ? '차례가 오면 자기 줄에서 눈 하나를 고른다' : '앞에서부터 한 칸씩'} · 다 쓴 줄은 새로 굴린다</small></div><div class="sd-rows">${v.party.map(row).join('')}</div>` +
+    body.innerHTML = `<div class="sd-hd"><b>운명판</b><small>앞에서부터 한 칸씩 · 다 쓴 줄은 새로 굴린다</small></div><div class="sd-rows">${v.party.map(row).join('')}</div>` +
       `<div class="sd-fx">${spin.size ? '<div class="none">굴리는 중…</div>' : L.length ? L.map(x => `<div class="h-${x.s}"><b>${lineName(x)}</b> ${esc(D.lineTxt(x))}</div>`).join('') : '<div class="none">빙고 없음 <small>가로 네 칸 · 세로 한 줄이 같은 기호면 맞는다</small></div>'}</div>` +
       (FIGHT.quiet ? '' : `<div class="sd-bar${sel ? ' on' : ''}">${bar}</div>`);
     landed.clear(); drawFaces(v); groups(ps, L);

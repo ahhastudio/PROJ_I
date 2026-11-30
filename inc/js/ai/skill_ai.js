@@ -174,7 +174,7 @@ G.SkillAI = (() => {
     // 기준 대상 (2026-11-29): 예전에는 x.seen[0](몬스터 목록의 첫 적)이라 목록 순서에 따라 모든 값이 몇 배씩 달라졌다 — 실제로 맞을 적으로 잰다
     //   aim = 기본 공격이 칠 적: 차례 엔진의 표적 고르기(turn.js target — 집중 표적 · 맹세 · 동료 보호 · 전술 설정) · 그 적이 후보에 없으면 pick
     //   pick = 한 대상 기술이 고르는 적: 기술 코드와 같은 식 (srd.js pick — 지정 표적, 아니면 G.Tactics.pick)
-    aim(a, x) { const L = x.seen; if (L.length <= 1) return L[0] || null; let t = null; try { t = G.Turn.io?.target ? G.Turn.io.target(x.rt, a) : null; } catch (e) { t = null; } return t && t.hp > 0 && L.includes(t) ? t : AI.pick(a, x); },
+    aim(a, x) { const L = x.seen; if (L.length <= 1) return L[0] || null; let t = null; try { t = G.Battle ? G.Battle.target(x.rt, a) : null; } catch (e) { t = null; } return t && t.hp > 0 && L.includes(t) ? t : AI.pick(a, x); },
     pick(a, x) { const L = x.seen; if (L.length <= 1) return L[0] || null; const f0 = x.rt.focus; if (f0 && f0.hp > 0 && L.includes(f0)) return f0; let t = null; try { t = G.Tactics.pick(x.rt, L, a); } catch (e) { t = null; } return t || L[0]; },
     one(a, x, n = 1) { const t = AI.pick(a, x); return t ? [t, ...x.seen.filter(q => q !== t)].slice(0, Math.max(1, n)) : []; }, // 한 대상(또는 n명) 기술의 대상 — spells.js targets와 같은 차례
     basic(a, x) { const t = AI.aim(a, x); if (!t) return 1; const n = !DN().caster(a) ? DN().attacks(a) : DN().ebOf(a.merc) ? (DN().melee(a) ? DN().attacks(a) : DN().tier(a)) : DN().tier(a) * DN().attacks(a); const p = pBasic(a, t), w = DN().weapon(a) || { n: 1, d: 6, b: 0 }, avgW = w.n * (w.d + 1) / 2 + (w.b || 0), fw = w.n * face(a, w.d), k = avgW > 0 ? (fw + (w.b || 0)) / avgW : 1, cr = crit2(a) > 1 ? fw / Math.max(1, avgW) : 0; // 무기 주사위도 그 눈 · 눈 20이면 첫 공격 치명타
@@ -276,15 +276,6 @@ G.SkillAI = (() => {
       const later = k => { const E = G.SkillEff_at?.(k, a.merc.cls, a.merc.lv); if (!E) return 1; const self = (E.buf || []).filter(b => b.to === 'self' && Object.keys(b.p).some(q => /^(hit|hitD|dmgB|adv|extraAtk)$/.test(q))); return E.hit || self.length ? (self.length && self.every(b => b.r <= 1) ? 0 : Math.max(0, R - 1) / Math.max(1, R)) : 1; };
       let best = null; for (const k of all) { if (!G.Skill.usable(f, rt, a, k, seen, 'bonus', !a.slotUsed)) continue; const v = val(k) * later(k); if (v > 0.05 && (!best || v > best.v)) best = { k, v }; }
       return best ? { turn: G.Turn.no(), action: 'basic', bonus: best.k, slotOk: !a.slotUsed && slot(best.k), v: best.v } : null;
-    },
-    // 조종 화면의 미리보기 (G.Ctrl — 2026-11-21): 이번 라운드 그 사람의 눈으로 잰다. p = 맞을(내성이면 실패할) 확률 — 눈을 알면 0.95 · 0.05로 갈린다,
-    // dmg = 기본 공격의 기대 피해 (넘치는 몫은 뺀다), v = 기술의 값 (기본 공격 한 번 = 1). tg가 없으면(치유 · 강화) p 없이
-    preview(f, rt, a, k, tg) {
-      const x = { f, rt, c: a, seen: tg ? [tg] : [] };
-      if (k === 'basic') return tg ? { p: pBasic(a, tg), dmg: AI.basic(a, x) } : null;
-      const o = meta(k), num = G.SkillNum_of?.(k, a.merc), ab = o?.save || num?.sv || null;
-      let v = 0; try { v = AI.scoreNow(k, a, x, AI.threat(a, x)); } catch (e) { v = 0; }
-      return { p: tg ? (ab ? pFail(a, tg, ab) : o?.atk ? pHit(a, tg) : null) : null, ab, v };
     },
     rank(list, a, x0, bonus) {
       const threat = AI.threat(a, x0), base = bonus ? 0 : 1, out = [];

@@ -34,7 +34,7 @@
 //   · G.Res.onDown — 영웅의 체력이 0 아래로 갔을 때 옛 맞는 쪽 함수(hurtMember)가 묻는 곳: 문턱 · 데스블로를 여기서 (맨 아래 감싼 것) / G.Story.die — 죽음 (사건 dead) / G.Res.afterFight — 전투 끝 뒤처리(집중 끝 · 짧은 휴식)는 이 루프가 부른다
 //   · G.Dnd.onHit · G.Res.concHit · G.Fantasy.hurt · react · G.Foe.thorn — 쪼갠 휘두름의 결정타 규칙 / 보조 손 공격 스킬(fs_twf)은 이 루프에서 스킬로 쓰지 않는다 (감싼 것은 맨 아래)
 //   · 원정의 죽음 규칙(부상 · 후퇴 · 내보내기 · 승계 없음 — 몸은 파티에 남는다)은 js/game/dive.js hook()이 옛 함수를 감싸 정한다. 이 루프는 그 위에서 돈다
-//   · legacy/turn.js의 순수 함수(표적 · 사거리 · 이동력 · 선제권 · 몬스터 한 타 · 기회 공격)와 fantasy.js allyAttack0의 한 타 몫은 옮겨 왔다 — 턴 엔진을 걷어낼 때 원본이 사라진다
+//   · legacy/turn.js의 순수 함수(표적 · 사거리 · 이동력 · 선제권 · 몬스터 한 타 · 기회 공격)와 fantasy.js allyAttack0의 한 타 몫은 옮겨 왔다 (옛 턴 엔진은 걷어냈다 — 옛 Flow의 전투도 G.Turn.run이 이 루프를 돌린다)
 // 화면에는 G.Feed 사건으로 알린다 (숫자 · id만): fight{on, first} · fightEnd{win, t} · move{id, x, y, tx, ty, v} · halt{id, x, y, dur} · swing{id, tg, wind, ranged} · hit{id, tg, nat, hit, crit, dmg, kill, oa} · cast{id, sk, lock} · deny{id, sk} (명령한 스킬을 못 썼다 — 직접 조종) · door{id, on} (문턱에 들었다 · 벗어났다) · resist{id} (데스블로를 견뎠다) · dead{id}
 //   move = 지나갈 점 (tx, ty)를 향해 걷기 시작했다 (지금 자리 x, y · 빠르기 v칸/초 — 점이 바뀔 때마다) · halt = 섰다 (dur = 걸은 초). 비켜 돌 때는 점을 벗어나 걸으므로 그리는 쪽은 틱마다 몸(e.x · e.y)을 읽어도 된다
 //   규칙이 가진 시간(모으기 · 시전)은 사건에 초로 실린다. 규칙은 화면을 기다리지 않는다. hit의 oa = 기회 공격 (모으기 없이 바로 나온다)
@@ -621,15 +621,15 @@ G.Battle = (() => {
   }
 
   const B = {
-    TUNE, RAD, wSpd, aspd, period, moveOf, rad, part: 0,
+    TUNE, RAD, wSpd, aspd, period, moveOf, rad, target, part: 0, // target: 영웅 · 몬스터의 표적 고르기 (스킬 AI의 겨누기도 쓴다)
     // 죽음의 문턱 (탐험 쪽 · 화면이 같이 쓴다): door(몸, 켬) · scar(몸, 켬) — 깃발과 약화를 함께 · doorRes(영웅) 데스블로 저항 · dies(영웅, 크기, 난수) 데스블로에 죽나
     door: doorSet, scar: scarSet, doorRes, dies,
-    K: boss => (G.Dive?.TUNE.RT ? TUNE.K * (boss ? TUNE.K_BOSS : 1) : 1), // 지금 걸리는 체력 배율 (boss = 우두머리의 것): 원정이 실시간으로 돌 때만 (G.Dive.TUNE.RT — 화면이 옛 턴 엔진으로 도는 동안은 1)
+    K: boss => (G.Dive?.TUNE.RT ? TUNE.K * (boss ? TUNE.K_BOSS : 1) : 1), // 지금 걸리는 체력 배율 (boss = 우두머리의 것): 원정에서만 (G.Dive.TUNE.RT — 옛 화면 index.html · 시험은 1)
     // 전투 시작: 싸울 상대(aggro)는 이미 방에 서 있다. opt.rng = 이 루프가 직접 굴리는 난수 (없으면 Math.random) · opt.lead = 직접 조종할 영웅(용병 uid — 파티에 없으면 아무도) · opt.man = 그 영웅의 스킬은 명령으로만
     begin(f, rt, opt = {}) {
       RNG = opt.rng || Math.random; BODY.clear();
       G.Story.clearWalk(rt);
-      const first = foes(rt).some(o => o.stop > 0) ? 'party' : rt.nextFirst || null; rt.nextFirst = null; // 첫 선공 (잠든 무리 · 매복 · 어둠): 'party'면 적이, 'foes'면 우리가 기습당했다
+      const first = foes(rt).some(o => o.stop > 0) ? 'party' : rt.nextFirst || (rt.prepSurprise ? 'party' : null); rt.nextFirst = null; // 첫 선공 (잠든 무리 · 매복 · 어둠 · 문 앞 준비에서 모르게 들어섬 rt.prepSurprise): 'party'면 적이, 'foes'면 우리가 기습당했다
       const lead = rt.party.some(p => p.merc && p.merc.uid === opt.lead) ? opt.lead : null;
       const bt = rt.bt = { t: 0, n: 0, acc: 0, round: 1, no0: G.Turn.no() + 1, first, downs: 0, seq: 0, leg: TUNE.ROUND / TUNE.S + (first === 'party' ? TUNE.ROUND / 2 : 0), ids: [], u: {}, lead, man: !!opt.man };
       rt.turn = { map: rt.map, round: 1, cur: null, order: [], i: -1, first, low: 1, downs: 0 };
@@ -670,7 +670,7 @@ G.Battle = (() => {
     cmd: rt => { const e = B.lead(rt), c = e && rt.bt.u[e.bid]?.cmd; return c ? { k: c.k, x: c.x ?? null, y: c.y ?? null, tg: c.tg ?? null, sk: c.sk || null } : null; },
   };
   // 죽음의 문턱 (위): 옛 맞는 쪽 함수(hurtMember)는 영웅의 체력이 0 아래로 가면 G.Res.onDown(죽음 방비 · 오크의 불굴 …)을 묻고, 거짓이면 쓰러뜨린다 — 이 루프가 도는 동안은 그 자리에서 문턱 · 데스블로를 정하고 늘 참을 돌려준다 (쓰러짐 · 사망 내성 · 전멸 굴림을 타지 않는다).
-  //   죽으면 옛 죽음(G.Story.die — 소생 · 기록 · 원정의 하드코어 고리)을 부른다. 실시간 원정(G.Dive.TUNE.RT)이면 전투 밖에서 엔진이 준 피해도 같은 규칙 · 옛 턴 엔진은 그대로
+  //   죽으면 옛 죽음(G.Story.die — 소생 · 기록 · 원정의 하드코어 고리)을 부른다. 실시간 원정(G.Dive.TUNE.RT)이면 전투 밖에서 엔진이 준 피해도 같은 규칙 (옛 화면 index.html의 전투 밖 피해는 옛 쓰러짐 그대로)
   { const d0 = G.Res.onDown; G.Res.onDown = function (rt, p) {
     if (d0.apply(this, arguments)) return true;
     const bt = rt?.bt; if (!(bt || G.Dive?.TUNE.RT) || !p.merc) return false; // 이 루프가 돌거나, 실시간 원정의 전투 밖(탐험 중 엔진이 주는 피해)

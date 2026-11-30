@@ -301,11 +301,6 @@ const twin = build => { const { B, G, f, r, p, m, S } = duel(8, ['dragoon', 5, H
   const o = run(B, f, r, { maxT: 30 }), sk = o.ev.filter(e => e.k === 'cast').map(e => e.sk);
   t('쌍수 영웅(빌드 그대로): 둘째 무기를 들고 나오고 · 보조 손 공격은 스킬 시계로 나가지 않는다 (기본 공격에 섞인다)', G.Gear.off(p.merc) === 'shortsword' && G.Guild.active(p.merc).includes('fs_twf') && sk.length > 0 && !sk.includes('fs_twf'), [G.Gear.off(p.merc), sk.join()]); }
 
-// 옛 턴 엔진(지금 원정 화면)에서도: 쌍수 영웅이 추가 행동으로 둘째 무기를 휘두른다 (전에는 칸 걸러내기에서 빠져 한 번도 치지 않았다)
-{ const B = boot(8), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN, 'fighter_twin'], ['dragoon', 5, HUMAN, 'fighter_shield']]), [m] = spawn(B, r, [['오우거', 7, 7]]); m.hp = m.max = 1e6; for (const p of r.party) p.hp = p.max = 1e6;
-  const S = G.Skill.SK.fs_twf, r0 = S.run, who = new Set(); let n = 0, rounds = 0; S.run = function (c) { n++; who.add(c); return r0.apply(this, arguments); };
-  for (let k = 0; k < 600 && rounds < 8; k++) { G.tick(0.1); rounds = r.turn ? r.turn.round : rounds; } S.run = r0;
-  t('옛 턴 엔진: 쌍수 영웅이 라운드마다 보조 손으로 친다 (방패 든 동료는 아니다)', !r.bt && rounds >= 8 && n >= 5 && who.size === 1 && who.has(r.party[0]), [rounds, n, who.size]); }
 
 // ── 체력 배율 K (3단계 뒤 절반, 2026-11-30): 원정이 실시간으로 돌 때(G.Dive.TUNE.RT)만 양쪽 체력 × K — 피해는 SRD 그대로. 체력을 더하는 것(치유 · 임시 체력)도 같은 배율로, 한 번만 ──
 // 같은 씨앗의 세계를 켠 채 · 끈 채 세워 견준다: 영웅 · 등록증 · 몬스터 · 우두머리(× K_BOSS) · 소환수. 탐사 기록의 체력(함정 · 사건의 피해가 SRD 주사위)은 켜도 SRD 크기
@@ -313,7 +308,7 @@ const twin = build => { const { B, G, f, r, p, m, S } = duel(8, ['dragoon', 5, H
   const hpOf = on => { G.Dive.TUNE.RT = on; B.seed(9); const { f, r, st } = world(B, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']]), [m] = spawn(B, r, [['오우거', 12, 7]]), [bs] = G.Encounter.spawnRoom(r, [[14, 7]], [['오우거', 1]], r.party[0], { boss: true }), w = G.Sum.spawn(f, r, G.SRD_MON.wolf, { by: r.party[0] }); return { p: r.party[0].max, sheet: G.Tavern.sheet(r.party[0].merc).hp, m: m.max, sc: m.scale, bs: bs.max, w: w.max, run: st.party[0].max, k: G.Battle.K() }; };
   const on = hpOf(true), off = hpOf(false); G.Dive.TUNE.RT = true; T.K_BOSS = kb;
   t('체력 배율: 켜면 영웅 · 등록증 · 몬스터 · 소환수 체력이 K배 · 우두머리는 K × K_BOSS배 · 탐사 기록의 체력은 SRD 크기', T.K > 1 && on.k === T.K && near(on.p, off.p * T.K, 1e-6) && near(on.sheet, off.sheet * T.K, 1e-6) && on.m === Math.round(off.m * T.K) && on.sc === T.K && on.bs === Math.round(off.m * T.K * 1.5) && on.w === Math.round(off.w * T.K) && on.run === off.run && on.run === Math.round(off.p), JSON.stringify([on, off]));
-  t('끄면 (화면이 옛 턴 엔진인 동안) 배율 1 — 우두머리도 SRD 체력 그대로', off.k === 1 && off.sc === 1 && off.bs === off.m && off.m === G.Foe.stat({ n: '오우거', ...G.D.F.mon['오우거'] }).block.hp, JSON.stringify(off)); }
+  t('끄면 (원정 밖 — 옛 화면 · 시험) 배율 1 — 우두머리도 SRD 체력 그대로', off.k === 1 && off.sc === 1 && off.bs === off.m && off.m === G.Foe.stat({ n: '오우거', ...G.D.F.mon['오우거'] }).block.hp, JSON.stringify(off)); }
 // 치유 스킬 한 번의 회복량이 K배 (주사위는 최대 눈으로 고정 — 치유의 말 2d4 + 능력치): 다친 영웅(최대 체력은 넉넉히)이 그 시전 틱에 얻은 체력을 켠 채 · 끈 채 견준다
 // 임시 체력(거짓 생명 2d4 + 4)도 K배 — 옛 규칙이 스스로 곱하는 체력 배율과 겹쳐 K²이 되지 않는다
 { const once = (on, sk, who) => { const B = boot(4), G = B.G; G.Dive.TUNE.RT = on; const { f, r } = world(B, [['dragoon', 5, HUMAN], [who, 5, HUMAN]]), [m] = spawn(B, r, [['오우거', 16, 7]]), [p, c] = r.party; m.hp = m.max = 1e6; m.stop = 1e9; p.max = 1e6; p.hp = 1; G.Dnd.dice = (n, d) => n * d; G.Guild.active = mm => (mm === c.merc ? [sk] : []);

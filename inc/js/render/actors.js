@@ -36,7 +36,7 @@ function drawEnt(e, r, t) {
 const MIN_D = .9; // 전투는 칸마다 한 명이라 거의 밀리지 않는다
 const DISP_V = 8, SNAP_D = 26, PUSH_V = .8; // SNAP_D: 이보다 멀면 바로 옮긴다 — 전투의 가장 긴 이동(이동력 60피트 질주 = 24칸)보다 커야 질주가 순간이동으로 보이지 않는다 (흐르는 턴제는 한 차례 길을 진짜 위치에 한 번에 옮긴다)
 function settle(r, dt) {
-  const m = r.map, n0 = now(), es = r.party.concat(r.mons).filter(e => (!e.dead && !e.dying) || e._hitDue > n0) /* 걷다가 맞아 쓰러진 사람: 그 타가 닿을 때까지는 진짜 자리로 마저 걷는다 */, open = (x, y) => isFloor(m, Math.round(x), Math.round(y));
+  const m = r.map, n0 = now(), es = r.party.concat(r.mons).filter(e => !e.dead && !e.dying), open = (x, y) => isFloor(m, Math.round(x), Math.round(y));
   const X = G.Turn.speed(G.S.w.fantasy) || 1; // 배속
   // 보이는 위치: 속도 상한을 두고 진짜 위치를 쫓는다. 벽이 가로막으면 길을 따라 돌아가고, 길이 없거나 너무 멀면 바로 옮긴다
   const GR = G.Grid, clear = (x0, y0, x1, y1) => GR.walkable(m, x0, y0, x1, y1), via = { x: 0, y: 0 };
@@ -73,16 +73,13 @@ const dispAt = (x, y, r) => { for (const e of r.party.concat(r.mons)) if (e._dx 
 // 길이는 배속만큼 짧아진다 (걷기와 같은 박자, 너무 짧아 안 보이지 않게 바닥을 둔다)
 const LUNGE_MS = QPX.on ? 430 : 300, LUNGE_0 = .22;
 // 쓰러지는 적 (2026-11-27 사용자: 「죽였을때 적이 너무 빨리 사라져」): 엔진은 죽은 적을 목록에서 바로 지운다 → 화면이 붙잡아 무기가 닿을 때까지 서 있다가 · 움찔 · 넘어지고 · 누웠다가 · 점점이 사라진다.
-//   마지막 적이면 전투 끝(G.Turn.hold → turn.js finish)도 넘어질 때까지 기다린다
 const DIE_FLINCH = 170, DIE_FALL = 280, DIE_LIE = 950, DIE_FADE = 450, DYING = [];
-{ const F = G.Fantasy, rm = F.removeMon; F.removeMon = function (rt, m) { if (!G.quiet && m && m.hp <= 0 && m.spotted && rt === G.Fantasy.rt(G.S.w.fantasy)) { if (SEQ.rt) m._dieT = now(); /* 실시간 전투: 판정이 곧 그 순간 */ else { m._dieT = now() + 6e4; m._diePend = true; SEQ.arm(); } DYING.push({ e: m, map: rt.map }); } /* 쓰러지기 시작하는 때는 이 타가 닿는 시각 — 엔진 틱이 끝난 뒤 정해진다 (boot.js SEQ.flush). 그때까지 서 있다 */ return rm.apply(this, arguments); };
-  G.Turn.hold = () => DYING.some(d => now() - d.e._dieT < DIE_FLINCH + DIE_FALL + 150) || SEQ.busy(); }
-const hpShown = e => Math.min(e.max, e.hp + (e._hpLag || 0)); // 체력 막대: 아직 닿지 않은 타격의 피해는 닿을 때 깎인다 (boot.js J.hit · hitNow)
+{ const F = G.Fantasy, rm = F.removeMon; F.removeMon = function (rt, m) { if (!G.quiet && m && m.hp <= 0 && m.spotted && rt === G.Fantasy.rt(G.S.w.fantasy)) { m._dieT = now(); DYING.push({ e: m, map: rt.map }); } /* 판정이 곧 그 순간 (실시간 전투) */ return rm.apply(this, arguments); }; }
+const hpShown = e => Math.min(e.max, e.hp);
 function prepDying(r, t, dt) { const n = now(); for (let i = DYING.length - 1; i >= 0; i--) if (DYING[i].map !== r.map || n - DYING[i].e._dieT > DIE_LIE + DIE_FADE) DYING.splice(i, 1); return DYING.map(d => prep(d.e, r, t, dt)).filter(Boolean); }
 // 근접 공격의 세 토막 (ms): 모으기 · 휘두름 · 마무리. 배속만큼 짧아지되 바닥을 둔다 — 빠른 배속에서도 누가 누구를 치는지 보이게 (2026-11-27 — 예전에는 ×4 이상에서 동작 전체가 0.11초라 적이 치는 게 안 보였다)
-//   피해 숫자 · 맞는 효과 · 쓰러짐은 무기가 닿는 때(모으기 + 휘두름)로 미룬다 (boot.js J.hit · fxlayer.js drawFx)
 function lungeT() { const X = G.Turn.speed(G.S.w.fantasy) || 1; return [clamp(240 / X, 120, 240), clamp(90 / X, 60, 90), clamp(260 / X, 140, 260)]; }
-function lungeQ(e, n, st) {
+function lungeQ(e, n) {
   if (!e._lu) return 1; const [A, B, Cc] = lungeT(), t = n - e._lu;
   if (isRanged(e)) { const q = t / ((A + B + Cc) * .6); return q < 1 ? LUNGE_0 + q * (1 - LUNGE_0) : 1; } // 원거리: 쏘는 순간 바로 (화살은 엔진이 바로 날린다)
   return t < A ? LUNGE_0 * t / A : t < A + B ? LUNGE_0 + .2 * (t - A) / B : t < A + B + Cc ? .42 + .58 * (t - A - B) / Cc : 1;
@@ -101,16 +98,15 @@ function prep(e, r, t, dt) {
   const off = G.Dnd.cells(e) % 2 ? 0 : .5, wxp = wx(e._rx + off), wyp = wy(e._ry + off); // 짝수 칸 몸은 칸 사이가 가운데
   // 바라보는 쪽: 화면 좌우 기준
   let tx = null, near = null; const bt = r.bt && !moving ? btTarget(r, e) : null; // 실시간 전투: 서 있으면 지금 표적을 본다 (가장 가까운 적이 아니라 — 먼 적을 쏘면서 엉뚱한 쪽을 보던 것)
-  if (st && st.cur === e && st.tg) tx = (st.tg.x - st.tg.y) - (e.x - e.y);
-  else if (moving) tx = (e._dx - pr) - (e._dy - pq);
+  if (moving) tx = (e._dx - pr) - (e._dy - pq);
   else if (bt) { tx = (bt.x - bt.y) - (e.x - e.y); near = bt; }
   else { const pool = e.kind === 'mon' ? r.party.filter(p => !p.dead) : r.mons.filter(o => o.aggro); let b = null, bd = 1e9; for (const o of pool) { const d = Math.hypot(o.x - e.x, o.y - e.y); if (d < bd) { bd = d; b = o; } } if (b && bd < 9) { tx = (b.x - b.y) - (e.x - e.y); near = b; } }
   if (tx != null && Math.abs(tx) > .05) e._flipS = tx < 0;
-  if (QPX.on) e._fv = st && st.cur === e && st.tg ? [st.tg.x - e.x, st.tg.y - e.y] : moving ? [e._dx - pr, e._dy - pq] : near ? [near.x - e.x, near.y - e.y] : lqFace(e) || e._fv; // 8방향 그림이 보는 쪽
+  if (QPX.on) e._fv = moving ? [e._dx - pr, e._dy - pq] : near ? [near.x - e.x, near.y - e.y] : lqFace(e) || e._fv; // 8방향 그림이 보는 쪽
   const base = project(wxp, wyp, 0), n = now();
   let ox = 0, oy = 0, flash = false, ang = 0;
   // 공격: 뒤로 살짝 모았다가 → 튀어나가 → 돌아온다
-  const lq = lungeQ(e, n, st);
+  const lq = lungeQ(e, n);
   if (lq < 1) {
     const sx = ((e._lx || 0) - (e._ly || 0)) / R2, sy = ((e._lx || 0) + (e._ly || 0)) / R2 * SIN, l = Math.hypot(sx, sy) || 1;
     const far = isRanged(e), k = far ? -RECOIL * Math.sin(Math.PI * Math.min(1, lq / .6)) : lq < .22 ? -2.5 * (lq / .22) : lq < .42 ? lerp(-2.5, 11, ease((lq - .22) / .2)) : lerp(11, 0, ease((lq - .42) / .58));
@@ -119,14 +115,14 @@ function prep(e, r, t, dt) {
   const hq = e._hit ? (n - e._hit) / 260 : 1;
   if (hq < 1) { const sx = ((e._kx || 0) - (e._ky || 0)) / R2, sy = ((e._kx || 0) + (e._ky || 0)) / R2 * SIN, kb = (1 - hq) * (1 - hq) * 6; ox += sx * kb + Math.sin(n / 18) * (1 - hq) * 1.4; oy += sy * kb; if (hq < .3) { if (n - (e._flT || 0) > 400) e._flT = n; flash = n - e._flT < 80; } } // 잇달아 맞을 때 몸이 내내 하얗지 않게 0.4초에 한 번만
   if (moving && !DCSS) oy -= Math.abs(Math.sin(t * 13 + e.x)) * 2;
-  const dAge = e._dieT != null ? n - e._dieT : null, down = dAge != null ? dAge > DIE_FLINCH : (e.dying || e.dead || (e.kind === 'mon' && !!e.down)) && !(e._hitDue > n); // 무기가 닿기 전에는 아직 서 있다 · 쓰러지는 적은 움찔한 뒤 넘어진다 // down: 쓰러져 재생을 기다리는 몸 (트롤)
+  const dAge = e._dieT != null ? n - e._dieT : null, down = dAge != null ? dAge > DIE_FLINCH : (e.dying || e.dead || (e.kind === 'mon' && !!e.down)); // 쓰러지는 적은 움찔한 뒤 넘어진다 // down: 쓰러져 재생을 기다리는 몸 (트롤)
   const key = e.t, hitKey = key + '_hit', runKey = key + '_run';
   e._ph = e._ph == null ? Math.random() * 4 : e._ph;
   const k2 = hq < .5 && G.ARTSET[hitKey] ? hitKey : moving && G.ARTSET[runKey] ? runKey : key, fr = Math.floor(t * (k2 === runKey ? 11 : 6) + e._ph);
   let sp, fk = 'idle';
   if (MINI_READY && (e.kind !== 'mon' || MD.isMon(e))) { // 영웅 · 구운 그림이 있는 몬스터 (qpx.js)
     fk = lq < .22 ? 'w0' : lq < .5 ? 'w1' : hq < .5 ? 'hit' : moving ? 'run' : 'idle';
-    sp = MD.frame(e, { lq, hq, down, aim: !!aimOf(e), moving, t });
+    sp = MD.frame(e, { lq, hq, down, moving, t });
     if (sp && sp.qpx) { ox += sp.ox; oy += sp.oy; }
   } else if (DCSS) {
     const dl = dcssOf(e); if (!dl) return null;
@@ -141,28 +137,16 @@ function prep(e, r, t, dt) {
   if (!down) { if (typeof HDBG !== 'undefined' && HDBG.on && !f.town) HDBG.shadow(wxp, wyp, .42 * sc); /* 선 그림 배경: 발밑 둥근 그림자 하나 */ else if (D25) castShadow(wxp, wyp, 0, .36 * sc, 2, .6); /* 시안: 발밑 그림자만 */ else { pend.push([wxp, wyp, 0], .34 * sc, [wxp, wyp, ((sp.hh ?? sp.foot) * sc) / (COS * S) * .85]); castShadow(wxp, wyp, 0, .42 * sc, 2); } }
   return { e, sp, sx: base.sx + ox, sy: base.sy + oy, d: base.d, sc, flash, down, lq, moving, fk, die: dAge };
 }
-// 활 (쏘는 사람의 칸은 그대로): 대상 쪽으로 활을 돌려 겨누고 → 시위를 당겼다가 → 놓으면 시위가 떨린다
-const AIM_UP = .14, DRAW_T = .4, RECOIL = 2.5, AIM_LIFT = 2, AIM_FWD = 2, PULL_MIN = 2, PULL_MAX = 7, SHAFT = 9, STR_C = rgb(226, 220, 196), WOOD_C = rgb(140, 100, 62), TIP_C = rgb(214, 222, 232), HAND_C = rgb(226, 178, 140), AIM_MAX = 1.25;
+// 활 (쏘는 사람의 칸은 그대로): 쏘는 동안 앞으로 들고 · 놓은 시위가 떨린다
+const RECOIL = 2.5, AIM_LIFT = 2, AIM_FWD = 2, STR_C = rgb(226, 220, 196);
 const isRanged = e => (e.kind === 'mon' ? !!G.Foe.ranged(e) : !!(e.def && e.def.range >= 2 && !e.swing && !(e._mel > now()))); // _mel: 실시간 전투에서 무기로 치는 중 (boot.js J.windup)
-function aimOf(e) { const st = rt().turn; return st && st.cur === e && st.tg && !st.tg.down && (st.ph === 'pre' || ((st.ph === 'show' || st.ph === 'move') && !(st.path && st.path.length))) && isRanged(e) ? st.tg : null; } // 걸어가는 동안은 겨누지 않는다
 function aimLine(x0, y0, x1, y1, c, d) { const L = Math.ceil(Math.hypot(x1 - x0, y1 - y0)) || 1; for (let i = 0; i <= L; i++) { const ix = Math.round(lerp(x0, x1, i / L)), iy = Math.round(lerp(y0, y1, i / L)); if (ix < 0 || iy < 0 || ix >= W || iy >= H) continue; const k = iy * W + ix; if (d > zb[k]) { zb[k] = d; pix[k] = c; } } }
-function drawBow(e, Wp, gxS, gyS, gx, sc, d, fl, lq, st) {
-  const tg = aimOf(e), shot = lq < 1, n = now();
-  if (tg) { if (e._aimFor !== st) { e._aimFor = st; e._aimT = n; } e._aimDir = [((tg.x - tg.y) - (e.x - e.y)) / R2, ((tg.x + tg.y) - (e.x + e.y)) / R2 * SIN]; }
-  if (!tg && !shot) return false;
-  const dir = e._aimDir || [fl ? 1 : -1, 0], l = Math.hypot(dir[0], dir[1]) || 1, ex = dir[0] / l, ey = dir[1] / l, face = fl ? 1 : -1;
-  const age = tg ? (n - e._aimT) / 1000 : 9, up = shot ? 1 : Math.min(1, age / AIM_UP), draw = shot ? 0 : ease(clamp((age - AIM_UP) / DRAW_T, 0, 1));
-  const midY = (Wp.tipT + Wp.tipB) / 2, tilt = clamp(Math.atan2(ey, Math.abs(ex)), -AIM_MAX, AIM_MAX) * up, ang = face * tilt, cx = gxS + ex * AIM_FWD * up * sc, cy = gyS + (midY - Wp.gy) * sc - AIM_LIFT * up * sc + ey * AIM_FWD * up * sc;
-  blitRot(Wp, cx, cy, ang, sc, d + .12, { px: gx, py: midY, flip: fl }); // 활 한가운데가 손
-  // 활 끝 (손잡이 기준으로 돌린 자리) · 시위 · 화살
-  const ca = Math.cos(ang), sa = Math.sin(ang), tip = yy => { const v = (yy - midY) * sc; return [cx - sa * v, cy + ca * v]; }, T1 = tip(Wp.tipT), T2 = tip(Wp.tipB);
-  const wob = shot && lq < .5 ? Math.sin(n / 14) * (1 - lq * 2) * 1.5 : 0, mid = [(T1[0] + T2[0]) / 2, (T1[1] + T2[1]) / 2], pull = (PULL_MIN + (PULL_MAX - PULL_MIN) * draw) * sc, nock = shot ? [mid[0] - ex * sc + wob, mid[1] - ey * sc] : [mid[0] - ex * pull, mid[1] - ey * pull], dz = d + .14;
+function drawBow(e, Wp, gxS, gyS, gx, sc, d, fl, lq) { // 쏘는 동안(lq < 1): 활을 앞으로 들고 · 놓은 시위가 떨린다
+  if (lq >= 1) return false;
+  const n = now(), ex = fl ? 1 : -1, midY = (Wp.tipT + Wp.tipB) / 2, cx = gxS + ex * AIM_FWD * sc, cy = gyS + (midY - Wp.gy) * sc - AIM_LIFT * sc;
+  blitRot(Wp, cx, cy, 0, sc, d + .12, { px: gx, py: midY, flip: fl }); // 활 한가운데가 손
+  const T1 = [cx, cy + (Wp.tipT - midY) * sc], T2 = [cx, cy + (Wp.tipB - midY) * sc], wob = lq < .5 ? Math.sin(n / 14) * (1 - lq * 2) * 1.5 : 0, nock = [cx - ex * sc + wob, cy], dz = d + .14;
   aimLine(T1[0], T1[1], nock[0], nock[1], STR_C, dz); aimLine(T2[0], T2[1], nock[0], nock[1], STR_C, dz);
-  if (!shot && up >= 1) {
-    const hx = nock[0] + ex * SHAFT * sc, hy = nock[1] + ey * SHAFT * sc;
-    aimLine(nock[0], nock[1], hx, hy, WOOD_C, dz + .01); aimLine(hx - ex * sc, hy - ey * sc, hx + ex * sc, hy + ey * sc, TIP_C, dz + .02);
-    for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const ix = Math.round(nock[0]) + a, iy = Math.round(nock[1]) + b, k = iy * W + ix; if (ix >= 0 && iy >= 0 && ix < W && iy < H) pix[k] = HAND_C; }
-  }
   return true;
 }
 function drawRec(R0, t) {
@@ -187,7 +171,7 @@ function drawRec(R0, t) {
       let ang = 0, lift = 0;
       if (lq < 1) { if (ranged) { const u = Math.sin(Math.PI * lq); ang = sign * .3 * u; lift = u * 3; } else ang = sign * (lq < .22 ? lerp(0, -.8, lq / .22) : lq < .5 ? lerp(-.8, 1.7, ease((lq - .22) / .28)) : lerp(1.7, 0, ease((lq - .5) / .5))); }
       const L = sx - sp.w * sc / 2, B0 = sy - sp.foot * sc, gx = fl ? Wp.w - 1 - Wp.gx : Wp.gx, ox = fl ? -of[0] : of[0];
-      if (Wp.bow && drawBow(e, Wp, L + gx * sc + ox, B0 + Wp.gy * sc + of[1], gx, sc, d, fl, lq, st)) return;
+      if (Wp.bow && drawBow(e, Wp, L + gx * sc + ox, B0 + Wp.gy * sc + of[1], gx, sc, d, fl, lq)) return;
       if (!ranged && lq > .24 && lq < .56) { const angAt = q => sign * (q < .22 ? lerp(0, -.8, q / .22) : q < .5 ? lerp(-.8, 1.7, ease((q - .22) / .28)) : lerp(1.7, 0, ease((q - .5) / .5))); for (const g of [.09, .05]) blitRot(Wp, L + gx * sc + ox, B0 + Wp.gy * sc + of[1], angAt(Math.max(.22, lq - g)), sc, d + .11, { px: gx, py: Wp.gy, flip: fl, ghost: true }); } // 휘두름 잔상 두 장 (빠른 구간만)
       blitRot(Wp, L + gx * sc + ox, B0 + Wp.gy * sc + of[1] - lift, ang, sc, d + .12, { px: gx, py: Wp.gy, flip: fl });
     }
@@ -211,7 +195,6 @@ function drawRec(R0, t) {
     for (let j = 0; j <= th; j++) for (let i = 0; i < Math.round(f2 * w); i++) { const k = (Y + j) * W + L + i; if (k >= 0 && k < pix.length && L + i >= 0 && L + i < W) pix[k] = c; }
   }
   if (e._mark && now() < e._mark.until) drawBang(sx, sy - (sp.hh ?? sp.foot) * sc * (R0.pose ? 1.12 : 1) - 8, e._mark.c);
-  if (st && st.cur === e) drawArrowAt(sx, sy - (sp.hh ?? sp.foot) * sc * (R0.pose ? 1.12 : 1) - 8, t, e.kind === 'mon' ? C.red : [255, 214, 10]);
 }
 // 2.5D 시안 (?art=d25): 발끝 기준 가로 · 세로 배율과 기울기(위가 화면 오른쪽으로 가면 +). 가만히 서 있을 때는 움직이지 않는다
 function pose25(R0, fl) {

@@ -66,12 +66,13 @@ const mk = (o = {}) => { shut = true; const ms = [goblin(), hob()]; return { P: 
   const { G: G1, r } = boot(4); spawn(G1, r, ['고블린 졸개', '고블린 졸개']); for (const m of r.mons) { m.aggro = false; m.aware = 'idle'; }
   G1.Encounter.applyPrep(r, { asleep: [], surprise: true });
   t('엔진: 문이 열리면 모두 싸운다', r.mons.every(m => m.aggro && m.spotted));
-  for (let k = 0; k < 200 && !r.turn; k++) G1.tick(0.1);
-  t('엔진: 모두 몰랐으면 기습 — 적의 선제권 불리', r.turn && r.sneaked === true, `turn=${!!r.turn} sneaked=${r.sneaked}`);
+  for (let k = 0; k < 200 && !r.bt; k++) G1.tick(0.1);
+  { const T = G1.Battle.TUNE, late = e => r.bt.u[e.bid].atk; // 실시간 루프: 기습당한 쪽은 첫 휘두름이 ROUND / 2 더 늦다
+    t('엔진: 모두 몰랐으면 기습 — 우리 선공 · 적의 첫 휘두름이 반 라운드 늦다', r.bt && r.turn.first === 'party' && r.mons.every(m => late(m) > T.ROUND / 2 - 0.5) && r.party.every(p => late(p) < T.ROUND / 2 - 0.5), r.bt && JSON.stringify([r.turn.first, r.mons.map(late), r.party.map(late)])); }
   const { G: G2, r: r2 } = boot(5); spawn(G2, r2, ['고블린 졸개', '고블린 졸개']); const z = r2.mons[0];
   G2.Encounter.applyPrep(r2, { asleep: [z], surprise: true });
   t('엔진: 잠든 적은 첫 차례를 넘긴다 · 맞으면 깬다', z.stop > 0 && z.koHit);
-  for (let k = 0; k < 200 && !r2.turn; k++) G2.tick(0.1);
+  for (let k = 0; k < 200 && !r2.bt; k++) G2.tick(0.1);
   t('엔진: 잠든 적이 있으면 우리가 먼저', r2.turn && r2.turn.first === 'party', r2.turn && r2.turn.first);
   t('엔진: 기습 표시는 싸움이 시작되면 지운다', r2.prepSurprise == null);
 }

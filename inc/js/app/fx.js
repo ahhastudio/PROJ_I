@@ -18,7 +18,7 @@ const FXUI = (() => {
       case 'caltrops': text(e.e.x, e.e.y, '마름쇠!', '#d0d0d0', 1.2, 0.9); break;
       case 'dodge': text(e.e.x, e.e.y, '마름쇠를 피했다', '#a0a0a0', 1, 0.75); break;
       case 'try': text(e.who.x, e.who.y, e.nat == null ? `${e.noDoor ? e.n : TRY[e.id] || e.n}` : `${e.insp ? '✦ 영감 · ' : ''}${TRY[e.id] || e.n} ${e.nat} + ${e.mod} = ${e.nat + e.mod} / ${e.dc} ${e.ok ? '성공' : '실패'}`, e.ok ? '#9fe08a' : '#ff8a70', 2.2, 0.8); break;
-      case 'link': if (e.who && FIGHT.on) { text(e.who.x, e.who.y - 0.5, `연계! ${e.use}`, '#ffd76a', 1.6, 1); FIGHT.link(e); } break;
+      case 'link': if (e.who && FIGHT.on) { text(e.who.x, e.who.y - 0.5, `연계! ${e.use}`, '#ffd76a', 1.6, 1); } break;
       case 'open': text(e.who.x, e.who.y - 0.3, e.noDoor ? '방에 들어선다!' : '문이 열렸다!', '#f0c070', 1.6, 1); break;
     }
   }

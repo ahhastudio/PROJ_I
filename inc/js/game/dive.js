@@ -540,7 +540,7 @@ G.Dive = (() => {
     // 어두운 방을 빛 없이 (rt.dvDark — crawl이 건다): 파티가 든 횃불 · 벽 횃불 · 방의 어스름을 끈다. 빛 주문 · 빛나는 몬스터는 그대로 — 그다음은 엔진의 어둠 규칙(보이지 않는 표적 불리 · 암시야)
     // 옛 숨은 무리 매복(G.Flow.init이 방에 r.ambush를 걸고 들어서면 매복 살피기를 굴려 선공을 덮어쓴다)은 원정에서 끈다 — 선공은 crawl.js enterFight 한 곳에서 (init 바로 뒤에 부르는 G.Event.tagRooms에서 걷는다)
     if (G.Event?.tagRooms) { const tr0 = G.Event.tagRooms; G.Event.tagRooms = function (f, rt) { if (curS) for (const r of rt.map?.rooms || []) r.ambush = false; return tr0.apply(this, arguments); }; }
-    // 기본 빠르기 (TUNE.PACE, 2026-11-24 사용자: 「기본 속도를 늦춰봐」): 원정 중에는 배속 값 전체에 PACE를 곱한다 — 걷기 · 공격 동작(actors) · 엔진 추가 틱(G.Turn.extra) · 탐험 걷기(crawl)가 모두 G.Turn.speed를 본다. 배속 버튼의 단계 · 표시는 f.turnX 그대로
+    // 기본 빠르기 (TUNE.PACE, 2026-11-24 사용자: 「기본 속도를 늦춰봐」): 원정 중에는 배속 값 전체에 PACE를 곱한다 — 걷기 · 공격 동작(actors) · 탐험 걷기(crawl)가 모두 G.Turn.speed를 본다. 배속 버튼의 단계 · 표시는 f.turnX 그대로
     if (G.Turn?.speed) { const sp0 = G.Turn.speed; G.Turn.speed = function (f) { const v = sp0.apply(this, arguments); return curS ? v * TUNE.PACE : v; }; }
     if (G.Light) { const Lt = G.Light, src0 = Lt.sources, lv0 = Lt.level;
       Lt.sources = function (rt) { const o = src0.apply(this, arguments); return rt?.dvDark ? o.filter(q => !q.held?.merc && !(rt.map?.lights || []).includes(q)) : o; };
@@ -578,7 +578,7 @@ G.Dive = (() => {
     if (G.Battle) { const b0 = G.Battle.begin; G.Battle.begin = function (f, rt) { boonEnd(rt); const out = b0.apply(this, arguments), b = cur?.boon; if (b) { cur.boon = null; rt.boon = b; for (const p of rt.party) if (p.merc && !p.dead) (p.bf = p.bf || {}).boon = { until: Infinity, [b.b]: b.b === 'taken' ? 1 - b.v : b.v }; } return out; }; } // 축복 (전투 승리 보상 — lootTake): 다음 전투가 시작될 때 파티 전원에게 · 든 것은 비운다 (공격 속도는 G.Battle aspd가 bsum으로 읽는다)
     G.Gear.pickR = pickR; G.Gear.noRand = true; G.Gear.half = true; G.Gear.ban = gearBan; // 원정의 희귀도 표 · 랜다트(지어낸 물건) 없이 SRD 물건만
     G.Gear.owned = () => (cur ? (cur.loot || []).concat(cur.pend || []) : []).concat(curS?.stash || []).map(e => e.x).filter(Boolean); // 굴림이 거르는 「이미 가진 것」: 원정의 가방(기다리는 줄까지) · 창고 — 세계의 가방(f.gearBag)은 원정에서 늘 비어 있다 (2026-11-30)
-    // 하드코어 (2026-11-30, 실시간 전환 3단계 — 옛 턴 엔진과 실시간 루프 G.Battle이 같이 쓴다): 원정에는 부상 · 후퇴 · 내보내기 · 승계가 없다. 쓰러져도 죽어도 몸은 파티의 제자리에 남는다 (rt.party의 차례가 판 내내 그대로 — pair)
+    // 하드코어 (2026-11-30, 실시간 전환 3단계 — 실시간 루프 G.Battle 위에서): 원정에는 부상 · 후퇴 · 내보내기 · 승계가 없다. 쓰러져도 죽어도 몸은 파티의 제자리에 남는다 (rt.party의 차례가 판 내내 그대로 — pair)
     //   · 부상 (G.Guild.onDown): 끈다 — 쓰러지면 m.inj와 rt.resync를 세워, 다음 엔진 틱에 그 몸이 파티에서 빠졌다 (탐사 기록과 한 칸씩 밀리고, 빠진 영웅은 사망자로도 안 잡혔다)
     //   · 「끌고 후퇴」 묻기 (G.Story.askBack — 첫 쓰러짐 · 앞장의 첫 사망 내성 실패): 끈다 — 앞장이 쓰러져도 전투는 이어진다 (기본 답이 후퇴라 rt.turn이 비고 옛 게임의 귀환으로 넘어갔다)
     //   · 전멸의 몰아 굴림 (G.Story.wipe — 버틴 사람은 끌려 나와 산다): 끈다 — 전멸은 전원 사망

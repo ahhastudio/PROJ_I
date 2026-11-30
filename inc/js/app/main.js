@@ -24,7 +24,7 @@ function frame(tt) {
     settle(r, dt);
     const recs = r.mons.concat(r.party).map(e => prep(e, r, t, dt)).filter(Boolean).concat(prepDying(r, t, dt)); // 쓰러지는 적도 (엔진 목록에서는 이미 빠졌다)
     flushShadow(); applyShadows(bakedZ); shadeEdges(); HDBG.mark(1); // 그림자까지
-    drawRange(r); drawAim(r, t); drawDecals(); stepFx(dt); paintFx(true); HDBG.mark(2); // 바닥 이펙트(횃불 빛)까지
+    drawRange(r); drawDecals(); stepFx(dt); paintFx(true); HDBG.mark(2); // 바닥 이펙트(횃불 빛)까지
     if (D25) MD.zref(zb); // 시안: 시체 · 땅 위 그림은 서 있는 인물을 가리지 않는다
     for (const R0 of QPX.corpses(r, recs)) drawRec(R0, t);
     for (const R0 of recs) drawRec(R0, t);
@@ -37,8 +37,6 @@ function frame(tt) {
   for (const e of r.mons) drawEnt(e, r, t);
   for (const e of r.party) drawEnt(e, r, t);
   flushShadow(); applyShadows(bakedZ); shadeEdges();
-  const st = r.turn;
-  if (st && st.cur && !st.cur.dead && inWin(st.cur.x, st.cur.y)) { const e = st.cur, m = e._model || {}, p = project(wx(e._rx + (e._ox || 0)), wy(e._ry + (e._oy || 0)), (m.blob || m.mush ? 1.9 : 3.15) * (m.b || 1) * FIG); drawArrowAt(p.sx, p.sy - 3, t, e.kind === 'mon' ? C.red : [255, 214, 10]); }
   }
   if (SPR) { paintFx(false); drawDaze(r, t); }
   drawFx(r); drawNums();

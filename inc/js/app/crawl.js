@@ -37,7 +37,7 @@ const CRAWL = (() => {
   function autoStep(dt) {
     if (!autoN || (st && st.done)) return; autoT += dt; if (autoT < 0.4) return; autoT = 0;
     if (REWARDUI.active) { if (q.get('rhold')) return; const b = $('reward')?.querySelector('.rw-go, .rw-cards button'); if (b && !b.classList.contains('rw-go') || b && !$('reward').classList.contains('rw-record')) b.click(); return; } // 전투 결과 · 고르기: 처음 것 (기록 화면에서는 멈춘다) ?rhold=1이면 결과 창에서 멈춘다 (캡처용)
-    if (FIGHT.on) { const bb = $('dicebear')?.querySelector('button'); if (bb) return bb.click(); return; }
+    if (FIGHT.on) return;
     const b = $('crawlscene')?.querySelector('button:not([disabled])') || $('exitsign')?.querySelector('button[data-i="0"]');
     if (b) { if ($('exitsign')) autoN--; b.click(); return; }
   }
@@ -67,7 +67,7 @@ const CRAWL = (() => {
   }
   function onTap(ev) {
     if (HUD.closeSheet()) return; // 캐릭터 시트가 열려 있으면 바닥을 누르면 닫는다
-    if (FIGHT.on) return FIGHT.tap(ev); // 직접 조종 (원정의 실시간 전투 · 옛 멈춤식 G.Ctrl)
+    if (FIGHT.on) return FIGHT.tap(ev); // 직접 조종 (실시간 전투)
     if (POL) return; // 원정: 누르기 걷기 없음 — 방은 문을 골라 옮긴다 (끌기는 배치 때만 — dive_ui.js)
     if (cutscene || FIGHT.on || PREPUI.active || REWARDUI.active || CHECKUI.active || $('crawlscene') || $('dicepick') || SIDE.busy || st.done) return;
     const [tx, ty] = tileAtScreen(ev.clientX, ev.clientY); moveTo(tx, ty);
@@ -328,7 +328,7 @@ const CRAWL = (() => {
   function startFight(n, mod) {
     clearMarks(); closeSign(); syncToG();
     G.Encounter.spawnRoom(R, st.map._lay.room[n.id].cells.map(FL.tile), horde(n), lead(), { boss: n.type === 'boss', spots: st.map._lay.room[n.id].spawns }).forEach(wvMark); // spots: 손으로 짠 방의 몬스터 자리
-    FIGHT.start(R, { n, mod, log: (t, k) => { st.log.push(k ? { t, k } : { t }); say(); }, purse, done: fightDone, quiet: !!POL, calm: !!POL, rt: !!POL, lead: POL?.lead?.() ?? null, man: POL?.man || null }); // rt: 원정은 실시간 루프 (G.Battle — fight.js startRT) · lead: 직접 조종할 영웅(uid) · man: 그 영웅 스킬의 수동 { get(), set(v) } (저장에 남는다)
+    FIGHT.start(R, { n, mod, log: (t, k) => { st.log.push(k ? { t, k } : { t }); say(); }, purse, done: fightDone, lead: POL?.lead?.() ?? null, man: POL?.man || null }); // 실시간 루프 (G.Battle — fight.js startRT) · lead: 직접 조종할 영웅(uid) · man: 그 영웅 스킬의 수동 { get(), set(v) } (저장에 남는다)
     st.log.push({ t: `${n.g.label} — 전투가 시작된다.` }); say();
   }
   // ── 문 열기 (설계 5-11): 아직 안 가 본, 적이 있는 방으로 가는 열린 길 · 잠긴 문 · 못 찾은 함정 길 (어두운 길은 안내 표지 그대로) — 문 앞에 서면 저절로 연다 ──
@@ -365,7 +365,7 @@ const CRAWL = (() => {
     if (st.done) return end();
     syncToG(); G.Encounter.applyPrep(R, S);
     const waiting = others.filter(o => o.aware === 'hunt');
-    FIGHT.start(R, { n, mod: {}, log: t => { st.log.push({ t }); say(); }, purse, done: fightDone, onRound: r => fightRound(r, waiting, others), quiet: false, calm: false });
+    FIGHT.start(R, { n, mod: {}, log: t => { st.log.push({ t }); say(); }, purse, done: fightDone, onRound: r => fightRound(r, waiting, others) });
     st.log.push({ t: `${n.g.label} — 전투가 시작된다.` }); say();
   }
   // 원정의 적 (2026-11-27 방 안에서 싸운다): 들어서는 동안 방 안쪽(문에서 먼 칸부터)에 한 번에 선다
@@ -378,7 +378,7 @@ const CRAWL = (() => {
   //   로그 줄은 차례 엔진이 정한 최종 선공을 보고 화면이 한 줄 남긴다 (DIVEUI — R.dvWhy)
   function enterFight(n) {
     st.scene = null; clearMarks(); closeSign(); syncToG();
-    for (const r0 of R.map.rooms || []) r0.ambush = false; R.dvWhy = null; R.dvDraw = false; R.prepSurprise = false; R.nextFirst = null;
+    for (const r0 of R.map.rooms || []) r0.ambush = false; R.dvWhy = null; R.prepSurprise = false; R.nextFirst = null;
     const mons = R.mons.filter(m => m.hp > 0); form = { to: dep.slots, t: 0, then: null }; // 배치 동안: 끌어 옮긴 자리로 걷는다
     if (n.darkIn || st.roomDark === n.id) { R.nextFirst = 'foes'; R.dvWhy = 'dark'; }
     else if (n.sleepy && !n.alert) { G.Encounter.applyPrep(R, { asleep: mons, surprise: true }); R.nextFirst = 'party'; R.dvWhy = 'sleep'; }
@@ -386,7 +386,7 @@ const CRAWL = (() => {
     R.dvDark = st.roomDark === st.at; if (R.dvDark) st.log.push({ t: '어둠 속 전투', k: 'dv' }); // 어두운 방을 빛 없이: 엔진 어둠 (G.Dive가 빛을 끈다)
     const d = dep; // 소음 증원은 원정에서 뺐다 (2026-11-27 사용자: 「소음은 빼는걸로 · 해당 방 전투에서 선공 뺏기는 정도로」 — 부수면 안쪽이 알아채는 것만 남는다). 옛 게임(doorFight)은 그대로
     const go = () => { if (FIGHT.on || dep !== d) return; form = null; dep = null; for (const [p, [x, y]] of d.slots) if (!p.dead) { p.x = x; p.y = y; } G.Tactics.snap(R);
-      FIGHT.start(R, { n, mod: {}, log: (t, k) => { st.log.push(k ? { t, k } : { t }); say(); }, purse, done: fightDone, quiet: true, calm: true, rt: true, lead: POL?.lead?.() ?? null, man: POL?.man || null }); // 실시간 루프 (G.Battle — fight.js startRT). k = 'bt': 전투 로그 한 줄
+      FIGHT.start(R, { n, mod: {}, log: (t, k) => { st.log.push(k ? { t, k } : { t }); say(); }, purse, done: fightDone, lead: POL?.lead?.() ?? null, man: POL?.man || null }); // 실시간 루프 (G.Battle — fight.js startRT). k = 'bt': 전투 로그 한 줄
       st.log.push({ t: `${n.g.label} — 전투가 시작된다.` }); say(); };
     if (R.nextFirst !== 'foes' && POL.deploy?.(d.Z, d.slots, go)) return; // 적 선공이면 배치 없이
     go();
@@ -415,11 +415,6 @@ const CRAWL = (() => {
     R.dvDark = false;
     const n = F.n; syncToRUN(); n.hostile = false;
     if (!win || !st.party.some(m => !m.dead)) { st.done = 'lose'; st.log.push({ t: '전멸.' }); say(); return end(); }
-    if (F.timeout) { // 시간 초과(10분 — fight.js): 이긴 것이 아니다. 남은 적은 물러가고, 금화 · 전리품 · 우두머리 처치 없이 방을 지나간다 (판은 이어진다)
-      for (const m of R.mons.filter(o => o.hp > 0)) G.Fantasy.removeMon(R, m); G.Fantasy.refreshEnts(R); R.dvDraw = true;
-      st.log.push({ t: '전투가 끝나지 않았다 — 적이 물러갔다. 얻은 것은 없다.', k: 'dv' }); say();
-      refreshHP(); const L = lead(); trail.length = 0; trail.push([L.x, L.y]); refreshSeen(); doorTiles = doorsOf(); PMAP.draw(); showMarks(); return;
-    }
     const type = n.type === 'boss' ? 'boss' : n.type === 'elite' ? 'elite' : 'fight', f = G.S.w.fantasy;
     const gold = type === 'boss' ? 60 + RUN.d(st.rng, 20) : type === 'elite' ? 35 + RUN.d(st.rng, 15) : 6 + n.g.count * 2 + (n.g.tier === 'heavy' ? 15 : 0); st.gold += gold;
     const loot = G.Reward.loot(type, n.g.count || 1); for (const l of loot) st.items[l.k] = (st.items[l.k] || 0) + l.n;
@@ -494,9 +489,9 @@ const CRAWL = (() => {
     // 화면 틀(hud.js)이 읽는 것: 층 · 지금 상태 · 금화 · 물자 · 파티(탐사 중 체력은 탐사 규칙 쪽 비율, 싸우는 동안은 엔진 쪽)
     view() {
       if (!R) return null;
-      const T = R.turn, fighting = FIGHT.on;
-      const party = R.party.map((a, i) => { const rm = st?.party[i], hp = fighting || !rm ? Math.min(a.max, a.hp + (a._hpLag || 0)) /* 아직 닿지 않은 타격은 닿을 때 (boot.js SEQ) */ : Math.round(a.max * rm.hp / Math.max(1, rm.max)); const dead = !!(a.dead || rm?.dead), dr = fighting || !rm ? a : rm; return { a, m: a.merc, hp: Math.round(hp), max: a.max, dead, door: !dead && !!dr.door && hp < 1, scar: !dead && !!dr.scar, cur: fighting && T?.cur === a }; }); // door: 죽음의 문턱 · scar: 문턱 회복 약화 (전투 중은 몸, 탐험 중은 탐사 기록)
-      return { title: (iso || R.map)?.title || '', sub: fighting ? (FIGHT.rt ? '전투' : `${T?.round || 1}라운드`) : PREPUI.active ? (PREPUI.noDoor ? '다가간다' : '문을 연다') : st?.done ? '끝' : '탐사', fighting, gold: st ? st.gold : null, items: st ? st.items : null, party };
+      const fighting = FIGHT.on;
+      const party = R.party.map((a, i) => { const rm = st?.party[i], hp = fighting || !rm ? a.hp : Math.round(a.max * rm.hp / Math.max(1, rm.max)); const dead = !!(a.dead || rm?.dead), dr = fighting || !rm ? a : rm; return { a, m: a.merc, hp: Math.round(hp), max: a.max, dead, door: !dead && !!dr.door && hp < 1, scar: !dead && !!dr.scar, cur: fighting && T?.cur === a }; }); // door: 죽음의 문턱 · scar: 문턱 회복 약화 (전투 중은 몸, 탐험 중은 탐사 기록)
+      return { title: (iso || R.map)?.title || '', sub: fighting ? '전투' : PREPUI.active ? (PREPUI.noDoor ? '다가간다' : '문을 연다') : st?.done ? '끝' : '탐사', fighting, gold: st ? st.gold : null, items: st ? st.items : null, party };
     },
     // 방 검수 (?scene=rooms&i=N&e=K): 손으로 짠 방(js/explore/rooms.js) 하나를 복셀로 — 적 구성 K번을 몬스터 자리에 세워 본다. 걷기 · 전투 없음
     roomStart(i) {
@@ -546,7 +541,7 @@ const CRAWL = (() => {
       const intro = new Map(r.party.map((p, i) => [p, { x: d.x - 2.4 - (i ? 1.2 : 0), y: d.y + (i === 1 ? -1.1 : i === 2 ? 1.1 : 0) }]));
       PREPUI.open(R, { door: d, out: { x: -1, y: 0 }, locked: true, mons: r.mons.filter(x => x.hp > 0), items: { tools: 1 }, intro,
         reveal: () => { for (let y = room.y - 1; y <= room.y + room.h; y++) for (let x = room.x - 1; x <= room.x + room.w; x++) if (x >= 0 && y >= 0 && x < m.w && y < m.h) R.seen[y * m.w + x] = 1; R.seenVer = (R.seenVer || 0) + 1; },
-        onOpen: S => { G.Encounter.applyPrep(R, S); FIGHT.start(R, { n, quiet: true, done: (win, F) => { const el = document.createElement('div'); el.className = 'record-stub'; el.innerHTML = `${win ? `문 앞 준비 시험: 이겼다 (${F.round}라운드)` : '문 열기 시험: 졌다'} <button onclick="location.reload()">다시 해 보기</button>`; $('stage').append(el); } }); } });
+        onOpen: S => { G.Encounter.applyPrep(R, S); FIGHT.start(R, { n, done: (win, F) => { const el = document.createElement('div'); el.className = 'record-stub'; el.innerHTML = `${win ? `문 앞 준비 시험: 이겼다 (${F.round}라운드)` : '문 열기 시험: 졌다'} <button onclick="location.reload()">다시 해 보기</button>`; $('stage').append(el); } }); } });
     },
     // 보상 시험 (?scene=reward): 파티를 한 레벨 올리고 전투 결과 → 레벨업 고르기 → 정예 3택1 → 기록 화면을 차례로
     rewardTest(r) {

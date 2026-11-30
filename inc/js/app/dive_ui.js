@@ -398,32 +398,13 @@ const DIVEUI = (() => {
       add.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" class="note halo dv-rw" text-anchor="middle" fill="#2b1d14">${parts}</text>`); }
     return add; }
   // ── 화면 아래 로그 (2026-11-23 사용자: 「전투상황 · 탐험 선택 로그를 확인할 수 있게」): 평소 최근 몇 줄, 누르면 펼쳐 지난 기록 (한 판 분량). 줄을 누르면 굴림 값
-  //    재료: 전투 굴림(R.roll — 차례 띠의 행동 줄과 같은 것) · 탐사 기록(st.log) · 위 알림(toast). 판이 끝나면 저장(S.lastLog)해 길드의 지난 판 결과에서 다시 본다
+  //    재료: 탐사 기록(st.log — 전투 줄은 fight.js가 남긴다) · 위 알림(toast). 판이 끝나면 저장(S.lastLog)해 길드의 지난 판 결과에서 다시 본다
   const LOG_MAX = 400, logK = t => (/금화|상자|합류|동료|레벨|스킬|두루마리|물약|도구|드롭|→ [^ ]+$/.test(t) && !/^갈림길/.test(t) ? 'got' : /전투|라운드|쓰러|기습|덮친|전멸|달아/.test(t) ? 'fight' : 'exp');
   let logSrc = { st: null, i: 0, roll: 0 };
   function logPush(k, t, d = '', o = null) { if (!run || !t) return; const L = run.log = run.log || []; if (L.length && L[L.length - 1].t === t) return; L.push(o ? { k, t, d, o } : { k, t, d }); // o: 전투 굴림의 짧은 꼴 (넓은 화면의 로그 판 — pcSide)
     if (L.length > LOG_MAX) L.shift(); run.logDirty = true; }
   function logPoll() {
     const st = CRAWL.st; if (st) { if (logSrc.st !== st) { const keep = logSrc.st && st.log[logSrc.i - 1] === logSrc.st.log[logSrc.i - 1]; logSrc.st = st; logSrc.i = keep ? logSrc.i : 0; /* 계단: 새 층 기록은 지난 층 기록 뒤에 이어 붙는다 — 이미 읽은 줄은 건너뛴다 */ logPush('floor', `${st.floor}층 · ${RUN.zone(st.floor).n}`); } for (; logSrc.i < st.log.length; logSrc.i++) { gateSee(st, st.log[logSrc.i]); noteSee(st, st.log[logSrc.i]); const o = logLine(st, st.log[logSrc.i]); if (o) logPush(o[0], o[1], o[2]); } }
-    if (R.bt) return; // 실시간 전투: 라운드 · 굴림 줄 없음 (줄은 fight.js가 탐사 기록에 남긴다)
-    if (R.turn && R.turn.round !== logSrc.rd) { logSrc.rd = R.turn.round; logPush('rd', `${logSrc.rd}라운드`); } else if (!R.turn) logSrc.rd = null;
-    const r = R.roll; if (R.turn && r && r.id !== logSrc.roll && r.who) { logSrc.roll = r.id;
-      const tw = D.tkTake(r.who); logPush('fight', rollLine(r) + (tw ? ` · ${tw}` : ''), `${r.nat ? `d20 ${r.nat}` : ''}${r.calc ? ` ${r.calc}` : ''}${r.need ? ` · 필요 ${r.need}` : ''}`.trim(), rollShort(r)); }
-  }
-  // 굴림의 짧은 꼴 (넓은 화면의 로그 판): 누가 (스킬) → 누구 · 결과 — 「3회 중 3 명중 · 38 피해 · 쓰러짐」 → 「3/3 · 38 · 쓰러짐」. 미리 보인 눈(pre)은 줄을 만들지 않는다
-  const rollShort = r => { if (r.pre) return { pre: 1 }; const miss = !!(r.atk && !r.ok), ps = (r.res || '').split(' · ').filter(Boolean).map(x => x.replace(/^(\d+)회 중 (\d+) 명중$/, '$2/$1').replace(/^(\d+) 피해$/, '$1'));
-    return { who: r.who, foe: !!r.foe, what: r.what && r.what !== '공격' ? r.what : '', tg: r.tg || '', miss, res: miss ? '빗나감' : (r.atk && r.nat === 20 ? '치명타 ' : '') + (ps.join(' · ') || (r.atk ? '명중' : r.word || '')) }; };
-  // 굴림 한 줄 (2026-11-27 사용자: 「게임로그를 조금 더 trpg스럽게」): 누가 누구를 · 주사위 · 결과를 진행자가 읽듯이. 「엘티가 그림록을 공격한다 · 14+15=29 vs AC 11 · 명중! 11 피해 · 그림록이 쓰러진다」
-  const jo = (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); }; // 받침이 있으면 a
-  function rollLine(r) {
-    const who = r.who, tg = r.tg, what = r.what || '공격', C = (r.calc || '').split(' · '), ac = C.find(x => /^AC /.test(x)), dc = (r.calc || '').match(/^(.+) DC (\d+)/), mods = C.filter(x => x !== C[0] && x !== ac);
-    const res = (r.res || '').split(' · ').filter(Boolean).map(x => (x === '쓰러짐' && tg ? jo(tg, '이', '가') + ' 쓰러진다' : x.replace(/^(\d+)회 중 (\d+) 명중$/, '$2/$1회'))).join(' · ');
-    if (r.atk && tg && ac) { const b = parseInt(C[0], 10), roll = r.nat != null && !isNaN(b) ? `${r.nat}${b >= 0 ? '+' : '−'}${Math.abs(b)}=${r.nat + b} vs ${ac}${mods.length ? ` (${mods.join(' · ')})` : ''}` : ac;
-      const hit = r.nat === 20 ? '치명타!' : r.nat === 1 ? '대실패' : r.ok ? '명중!' : '빗나갔다';
-      return `${what === '공격' ? `${jo(who, '이', '가')} ${jo(tg, '을', '를')} 공격한다` : `${who}의 ${what} → ${tg}`} · ${roll} · ${hit}${r.ok && res ? ` ${res}` : ''}`; }
-    if (tg && dc) return `${who}의 ${what === '공격' ? '기본 공격' : what} → ${jo(tg, '은', '는')} ${dc[1]} DC ${dc[2]} · ${r.word === '실패' ? '실패' : '성공'}${res ? ` · ${res}` : ''}`;
-    if (tg) return `${who}의 ${what} → ${tg}${res ? ` · ${res}` : ''}`;
-    return `${jo(who, '이', '가')} ${jo(what, '을', '를')} 쓴다${res ? ` · ${res}` : ''}`;
   }
   // 로그 대신 게임 화면에 (2026-11-27 사용자: 「메인 게임화면상에서 확인할수 있는 방법으로 · 로그는 없애자」): 함정 피해 · 굶주림 · 문 부수기를 그 영웅 머리 위에
   const entOf = (st, n) => { const m = st.party.find(q => q.n === n); return m && R.party.find(p => p.merc && m.hero && p.merc.uid === m.hero.uid); };
@@ -695,7 +676,7 @@ const DIVEUI = (() => {
     { const H = st.stat?.h || {}, key = p => p.m.hid || p.m.cls, val = (p, mk, base) => Math.round((H[key(p)]?.[mk] || 0) - (base?.[key(p)]?.[mk] || 0));
       if (pcFt.run !== run) pcFt = { run };
       if (v.fighting && !pcFt.on) { pcFt.on = true; pcFt.base = JSON.parse(JSON.stringify(H)); pcFt.rd = ''; }
-      if (v.fighting) pcFt.rd = R.bt ? `${Math.floor(R.bt.t)}초` : R.turn?.round ? `${R.turn.round}라운드` : pcFt.rd; else pcFt.on = false; // 실시간 전투는 흐른 초
+      if (v.fighting) pcFt.rd = R.bt ? `${Math.floor(R.bt.t)}초` : pcFt.rd; else pcFt.on = false; // 실시간 전투는 흐른 초
       if (!!v.fighting !== pcFgt) { pcFgt = !!v.fighting; pcTab = pcFgt ? 'log' : 'bag'; pcDmgK = pcBagK = ''; run.logDirty = true; } // 탐험 = 가방 · 전투 = 로그
       if (run.logDirty) { run.logDirty = false; lp.className = pcTab; for (const b of lp.firstChild.children) b.classList.toggle('on', b.dataset.t === pcTab);
         if (pcTab === 'log') { const ul = lp.children[1], stick = ul.scrollHeight - ul.scrollTop - ul.clientHeight < 40;
@@ -797,7 +778,7 @@ const DIVEUI = (() => {
   function waveSee() {
     const w = R.horde, on = !!R.turn;
     if (on && w) { const k = `${CRAWL.st.floor}:${w.node.id}`; if (k !== wvKey) { wvKey = k; const boss = w.node.type === 'boss'; banner(boss ? w.us[0]?.[0] || '우두머리' : '전투', boss ? '' : w.us.map(([n, c]) => `${n} ${c}`).join(' · '), boss ? 'boss' : ''); } }
-    if (wvOn && !on && (!FIGHT.on || R.bt === null)) { SKUI.clear(); if (R.party.some(p => !p.dead) && !R.dvDraw) banner('승리', '', 'win'); else if (!R.dvDraw) banner('패배', '', 'lose'); } // dvDraw: 시간 초과로 끝난 전투 (crawl.js fightDone)
+    if (wvOn && !on && (!FIGHT.on || R.bt === null)) { SKUI.clear(); if (R.party.some(p => !p.dead)) banner('승리', '', 'win'); else banner('패배', '', 'lose'); }
     if (on) wvOn = true; else if (!FIGHT.on || R.bt === null) wvOn = false; // 실시간 루프는 규칙이 끝나는 틱에 띠를 (R.bt = null — 화면은 쓰러지는 그림을 잠깐 더 보인다)
     document.body.classList.toggle('dv-fight', on); if (!$('dv-vig')) { const v = document.createElement('div'), c = $('stage').querySelector('canvas'); v.id = 'dv-vig'; if (c) c.after(v); } // 전투 중 가장자리 붉게 (인형 · 막대 아래)
   }
@@ -940,7 +921,7 @@ const DIVEUI = (() => {
   function frame(dt) {
     if (!R) return;
     if (run && run.over) return; // 끝난 뒤에는 탐사를 멈춘다 (결과 창 아래)
-    CRAWL.frame(dt); doorTick(); l3Tick(); if (run) { boonSee(); cardTick(); if (CRAWL.st?.pend?.length && !CRAWL.view()?.fighting && !$('dv-inv') && !run.over) invWin('bag'); /* 짐이 넘쳤다: 무엇을 버릴지 */ if (R.turn && !R.bt && R.turn.round !== run.rd) { if (run.rd != null) G.Res.clock = (G.Res.clock || 0) + 1; run.rd = R.turn.round; } else if (!R.turn) run.rd = null; /* 옛 턴 엔진의 전투: 라운드마다 쿨타임 시계 +1 (실시간 루프는 제가 돌린다) */ unstick(); firstLine(); gateTick(); D.statTick(CRAWL.st, R); bar(); pcSide(); cdTick(); skillSee(); keySee(); waveSee(); logPoll(); autoBack(); grow(dt); fitZoom(dt); if ((run.memT = (run.memT || 0) + dt) > 2 && CRAWL.st) { run.memT = 0; D.remember(S, CRAWL.st); } miniPlan(); }
+    CRAWL.frame(dt); doorTick(); l3Tick(); if (run) { boonSee(); cardTick(); if (CRAWL.st?.pend?.length && !CRAWL.view()?.fighting && !$('dv-inv') && !run.over) invWin('bag'); /* 짐이 넘쳤다: 무엇을 버릴지 */ unstick(); firstLine(); gateTick(); D.statTick(CRAWL.st, R); bar(); pcSide(); cdTick(); skillSee(); keySee(); waveSee(); logPoll(); autoBack(); grow(dt); fitZoom(dt); if ((run.memT = (run.memT || 0) + dt) > 2 && CRAWL.st) { run.memT = 0; D.remember(S, CRAWL.st); } miniPlan(); }
   }
   return { world, attach, frame, zoom, camAt, chest: k => chestShow(k), get on() { return ON && on; }, get zk() { return zk; } };
 })();

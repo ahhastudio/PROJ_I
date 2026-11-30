@@ -168,8 +168,7 @@ G.Flow = (() => {
   }
 
   // ── 싸움이 끝났다 ──
-  function afterFight(f, rt) {
-    G.Res.afterFight(rt);
+  function afterFight(f, rt) { // 뒤처리(G.Res.afterFight)는 실시간 루프가 이긴 전투 끝에 한다 (js/game/battle.js finish)
     const r = rt.flow.r;
     rt.mons = rt.mons.filter(o => { if (!o.flee) return true; G.fx(rt, { k: 'text', x: o.x, y: o.y - 1, s: '달아났다', col: '#aaa', t: 1 }); return false; });
     F().refreshEnts(rt);
@@ -220,7 +219,7 @@ G.Flow = (() => {
     // 매 틱. 전투 · 장면 · 판정 · 이동 중 하나만 돈다
     tick(f, rt, speed, dt) {
       G.Tut.tick(f, rt, dt);
-      G.Sum.tick(f, rt, dt); // 아군 생물: 시간 · 따라 걷기
+      if (!rt.bt) G.Sum.tick(f, rt, dt); // 아군 생물: 시간 · 따라 걷기 (전투 중에는 실시간 루프가 돌린다)
       if (rt.map?.scn === 'astral') G.Scn.frame(f, rt, dt);
       if (!rt.flow || rt.flow.map !== rt.map) init(f, rt);
       const fl = rt.flow, ex = X().state(f, rt);
