@@ -2,7 +2,8 @@
 // 실시간 전투 루프 (js/game/battle.js): node test/battle_rules.js — 화면 없이 전투 하나가 끝까지 도나 · 같은 씨앗이면 같은가 · 휘두름 주기(공격 횟수 × 공격 속도) · 걷는 빠르기 · 한 칸에 한 몸 · 쿨타임 시계 · 사건 · 다음 무리 · 쓰러짐
 //   SRD 차례 기반 장치의 번역 (2단계): 기회 공격 · 6초 창(암습) · 맥박(지속 피해 · 재생) · 전설 행동 · 선제 · 기습 · 소환수 · 몬스터 특수 행동 · 거리 유지 · 스킬 피해의 마법 무기
 //   2026-11-30: 무기별 공격 속도 · 계열 스킬 표기(든 무기의 피해 범위 = 실제 피해 식) · 계열 패시브 열 개 (칸에 들면 발동)
-const { boot, world, spawn, run } = require('./_battle.js');
+//   쓰러짐 · 죽음 (3단계): 사망 내성 맥박 · 일으킴 · 몸은 파티에 남는다 · 전멸 · 전투 뒤처리 / 칸에 든 SRD 패시브 · 쌍수의 보조 손
+const { boot, world, spawn, run, room } = require('./_battle.js');
 let ok = 0, bad = 0; const t = (name, v, extra = '') => { if (v) ok++; else { bad++; console.log('  실패:', name, extra); } };
 const GOB3 = [['고블린 전사', 14, 5], ['고블린 전사', 14, 7], ['고블린 전사', 14, 9]];
 const near = (a, b, e) => Math.abs(a - b) <= e + 1e-9;
@@ -62,12 +63,6 @@ const dummy = (buff, at = 7, w = 'longsword') => { const B = boot(11), G = B.G, 
   G.Battle.refill = (f, rt) => { if (!left) return false; left--; spawn(B, rt, GOB3.slice(1)); return true; };
   const o = run(B, f, r), wv = o.ev.filter(e => e.k === 'wave'); G.Battle.refill = null;
   t('다음 무리가 들어와 끝까지 싸운다 · wave 사건', o.win && wv.length === 1 && wv[0].i === 2 && wv[0].n === 2 && r.mons.every(m => m.hp <= 0), JSON.stringify(wv)); }
-
-// 쓰러짐: 그 전투에서 빠질 뿐 — 옛 엔진의 묻기 · 사망 내성 · 내보내기로 들어가지 않는다
-{ const B = boot(2), G = B.G, { f, r } = world(B, [['dragoon', 1], ['cleric', 1]]), uids = r.party.map(p => p.merc.uid).join(); spawn(B, r, [['오우거', 12, 5], ['오우거', 12, 7], ['오우거', 12, 9]]);
-  const o = run(B, f, r), dn = o.ev.filter(e => e.k === 'down');
-  t('전멸: 지고 끝난다 · rt.turn은 null', !o.win && !o.timeout && r.turn === null, [o.win, o.t, o.timeout]);
-  t('쓰러진 영웅은 누울 뿐: 묻지 않고 · 사망 내성 없이 · 파티에 그대로', !r.ask && r.party.every(p => p.dead && !p.dying) && r.party.map(p => p.merc.uid).join() === uids && dn.length === 2 && !(f.fallen || []).length, [!!r.ask, dn.length, (f.fallen || []).length]); }
 
 // ── 2단계: SRD 차례 기반 장치의 번역 ──
 // 한 사람 대 체력 큰 상대 (스킬 없이 · 피해 주사위는 평균으로 고정 — 크기를 숫자 그대로 본다). mons = [[이름, x, y, 덮어쓸 것], …]
@@ -134,6 +129,47 @@ const tAt = r => Math.round((r.bt.t - 0.05) * 100) / 100; // 그 틱이 시작�
   const o = run(B, f, r, { maxT: 30 }), c = o.ev.filter(e => e.k === 'step' && e.id === p.bid).map(e => e.x1 + ',' + e.y1), sw = o.ev.filter(e => e.k === 'swing' && e.id === p.bid).length;
   t('원거리 영웅이 30초 동안 같은 두 칸 사이를 오가지 않는다 · 쏠 시간이 남는다', G.Tactics.of(p).pos === 'kite' && c.length >= 4 && !c.some((v, i) => i >= 2 && v === c[i - 2]) && sw >= 20, [c.length, sw, c.join(' ')]); }
 
+// ── 3단계 (2026-11-30): 쓰러짐 · 사망 내성 · 일으킴 · 죽음 · 전멸 · 전투 뒤처리 ──
+// 영웅들 대 체력 큰 오우거 둘 (방 번호 4에서). 2초에 who번 영웅들을 쓰러뜨린다 (출처 없는 피해 — 명중 굴림 없이). save = 사망 내성의 d20을 고정 (없으면 굴린다 · 0이면 아예 안 굴린다) · tend = 동료의 돌보기를 그대로 두나 (false면 아무도 안 돌본다) · pre(G, 세계) = 전투 전에 할 일
+//   돌려주는 것: 사건마다 그 틱의 시각 [초, 사건] · at(종류, id) = 그 사건들의 시각 · saves = 사망 내성을 굴린 [시각, 영웅 id] · rest = 전투 뒤처리(G.Res.afterFight)가 불린 횟수
+const HUMAN = { sp: 'human' }; // 오크는 쓰러질 때 한 번 체력 1로 버틴다
+const fell = (seed, party, who, o = {}) => { const B = boot(seed), G = B.G, w = world(B, party), { f, r, st } = w, ms = spawn(B, r, [['오우거', 13, 6], ['오우거', 13, 8]]), ev = [], saves = [], Q = { rest: 0 }; for (const m of ms) m.hp = m.max = o.hp || 250; st.at = 4; if (o.pre) o.pre(G, w);
+  const s0 = G.Story.deathSave; G.Story.deathSave = function (f, rt, p) { if (o.save === 0) return; saves.push([Math.round(rt.bt.t * 100) / 100, p.bid]); /* 틱 안에서는 bt.t가 그 틱이 시작된 시각 */ const d0 = G.Dnd.d20; if (o.save) G.Dnd.d20 = () => o.save; try { return s0.apply(this, arguments); } finally { G.Dnd.d20 = d0; } };
+  if (!o.tend) G.Story.aid = () => false; const a0 = G.Res.afterFight; G.Res.afterFight = function () { Q.rest++; return a0.apply(this, arguments); };
+  let hit = false; const res = run(B, f, r, { maxT: o.maxT || 180, each: (r, got) => { const now = r.bt ? tAt(r) : -1; for (const e of got) ev.push([now, e]); if (!hit && r.bt && r.bt.t >= 2) { hit = true; for (const i of who) G.Fantasy.hurtMember(f, r, r.party[i], 9999, null); } if (o.each) o.each(r, got); } });
+  return { B, G, ...w, ms, ev, res, saves, Q, at: (k, id) => ev.filter(([, e]) => e.k === k && (id == null || e.id === id)).map(([t]) => t) }; };
+const FIVE = [['dragoon', 5, HUMAN], ['rogue', 5, HUMAN], ['archer', 5, HUMAN], ['mage', 5, HUMAN], ['warlock', 5, HUMAN]];
+
+// 둘째 영웅이 쓰러져 사망 내성에 내리 실패한다: 6초마다 한 번씩 셋 → 죽음. 몸은 파티의 제자리에 남고(다섯 그대로) 탐사 기록과 영웅 번호로 짝이 맞는다. 판 끝에 사망자로 잡히고 낀 장비는 쓰러진 방에 떨어진다
+{ const { G, f, r, st, s, ev, res, saves, at } = fell(3, FIVE, [1], { save: 2, pre: (G, w) => G.Trinket.all(w.f).push({ id: 900, k: 'ring_prot', lv: 1, on: w.r.party[1].merc.uid }) }), p = r.party[1], id = p.merc.uid, D = G.Dive;
+  const mine = saves.filter(q => q[1] === id).map(q => q[0]), dn = at('down', id)[0], dead = at('dead', id), pr = D.pair(st, r);
+  t('사망 내성: 쓰러진 뒤 제 맥박에 첫 굴림 · 그 뒤 6초마다 한 번 · 셋 실패에 죽는다 (dead 사건)', mine.length === 3 && mine[0] > dn && mine[0] - dn <= 6 + 1e-6 && near(mine[1] - mine[0], 6, 1e-6) && near(mine[2] - mine[1], 6, 1e-6) && dead.length === 1 && dead[0] === mine[2] && !at('up', id).length, [dn, mine, dead]);
+  t('둘째 영웅이 죽은 뒤에도 파티는 다섯 · 몸은 제자리 · D.pair가 영웅 번호로 맞는다', r.party.length === 5 && r.party[1] === p && p.dead && !p.dying && pr.length === 5 && pr.every(([q, m], i) => q === r.party[i] && m.uid === q.merc.uid) && pr[1][1] === st.party[1], [r.party.length, pr.length]);
+  { const q = r.party.splice(1, 1)[0], pr2 = D.pair(st, r); t('D.pair: 엔진이 몸을 하나 빼도 밀리지 않는다 (순번이 아니라 영웅 번호)', pr2.length === 4 && pr2.every(([b, m]) => m.uid === b.merc.uid) && pr2[1][1] === st.party[2], pr2.map(([b, m]) => [b.merc.uid, m.uid])); r.party.splice(1, 0, q); }
+  const fl = D.fallen(st, r, false); st.at = 6; D.settleRun(s, st, f, false, fl.ms); const dz = D.dropsAt(s, st.floor, 4);
+  t('죽은 영웅은 판 끝의 사망자 · 낀 장비(마법 물건 + 기본 장비)가 쓰러진 방에 떨어진다', res.win && fl.ids.includes(p.merc.hid) && fl.ms.includes(p.merc) && dz.some(e => e.x?.t?.k === 'ring_prot') && dz.some(e => e.x?.kind === 'base') && !D.dropsAt(s, st.floor, 6).length && !G.Trinket.all(f).some(q => q.on === id), [res.win, fl.ids, dz.map(e => e.n)]); }
+
+// 앞장이 쓰러진다 (돌볼 사람 없이 내성 셋 성공 = 안정): 묻지 않고 전투가 이어진다. 전투가 끝날 때 누워 있으면 그 판의 죽은 몸 — 전투 뒤처리의 짧은 휴식이 깨우지 않는다
+{ let turnOk = true, asked = false, after = 0; const { G, f, r, st, ev, res, saves, Q, at } = fell(5, FIVE, [0], { save: 15, each: (r, got) => { if (r.bt && r.bt.t > 2.1) { turnOk = turnOk && !!r.turn && r.turn.round >= 1; asked = asked || !!r.ask; if (got.some(e => e.k === 'swing' && typeof e.id === 'number')) after++; } } }), p = r.party[0], id = p.merc.uid;
+  t('앞장이 쓰러져도 rt.turn이 남고 · 묻지 않고 · 남은 영웅이 싸워 이긴다', at('down', id).length === 1 && turnOk && !asked && after > 10 && res.win && r.turn === null, [turnOk, asked, after, res.win, res.t]);
+  t('내성 셋 성공 = 안정 (더 굴리지 않는다 · 일어나지는 않는다)', saves.filter(q => q[1] === id).length === 3 && !at('up', id).length && !at('dead', id).length && p.dead, saves.length);
+  const rest = r.party.filter(q => !q.dead); r.shortDone = false; for (const q of rest) q.hp = 1; G.Res.afterFight(r); // 짧은 휴식을 억지로 한 번 더 (층에 한 번 · 체력이 낮을 때 쉰다)
+  t('전투가 끝날 때 누워 있던 영웅은 뒤처리(짧은 휴식) 뒤에도 일어나지 않는다 · 판의 사망자', Q.rest === 2 && r.shortDone && rest.some(q => q.hp > 1) && p.dead && p.hp <= 0 && !p.stable && G.Dive.fallen(st, r, false).ids.join() === p.merc.hid, [Q.rest, r.shortDone, rest.map(q => q.hp), p.dead]); }
+
+// 쓰러진 영웅을 클레릭이 제 맥박에 일으킨다 (치유 스킬을 든 클레릭 — 쿨타임 'cure'): 일어나면 다시 걷고 휘두른다 (사망 내성은 꺼 둔다 — 치유로만 일어나게)
+{ const { G, r, ev, at } = fell(3, [['dragoon', 5, HUMAN], ['cleric', 5, HUMAN, 'cleric']], [0], { hp: 600, tend: true, maxT: 40, save: 0 }), p = r.party[0], id = p.merc.uid, c = r.party[1];
+  const dn = at('down', id)[0], up = at('up', id)[0], sw = at('swing', id);
+  t('치유를 받으면 일어나 다시 휘두른다 (up 사건 · 6초 안 · 그 뒤의 휘두름)', dn != null && up != null && up - dn <= 6 + 0.1 && sw.some(v => v > up) && !sw.some(v => v > dn && v <= up) && c.merc.cdK.cure != null, [dn, up, sw.filter(v => v > up).length, JSON.stringify(c.merc.cdK)]); }
+
+// 전멸: 전원이 누우면 진다 — 전원이 사망자 · rt.turn은 null · 옛 엔진의 전멸 깃발이 남지 않는다. 그 저장으로 다음 판을 새로 세워 싸울 수 있다
+{ const B = boot(2), G = B.G, D = G.Dive, { f, r, st, s } = world(B, [['dragoon', 1], ['cleric', 1]]), uids = r.party.map(p => p.merc.uid).join(); spawn(B, r, [['오우거', 12, 5], ['오우거', 12, 7], ['오우거', 12, 9]]);
+  const o = run(B, f, r), dn = o.ev.filter(e => e.k === 'down'), fl = D.fallen(st, r, true);
+  t('전멸: 지고 끝난다 · rt.turn · rt.bt는 null · 전멸 깃발(rt.phase)이 남지 않는다', !o.win && !o.timeout && r.turn === null && r.bt === null && r.phase === 'explore' && !r.reviveT, [o.win, o.t, o.timeout, r.phase]);
+  t('전멸: 묻지 않고 · 몸은 파티에 그대로 · 전원이 사망자', !r.ask && r.party.every(p => p.dead && !p.dying && !p.stable) && r.party.map(p => p.merc.uid).join() === uids && dn.length === 2 && fl.ids.length === 2 && fl.ms.length === 2, [!!r.ask, dn.length, fl.ids]);
+  st.done = 'lose'; D.settleRun(s, st, f, true, fl.ms); D.bank(s, f); D.bury(s, fl.ids); const empty = !D.heroes(s).length;
+  const { f: f2, r: r2 } = D.world(s, room()), st2 = B.RUN.newRun(5, r2.party.map(() => 'fighter'), 1); D.outfit(st2, r2, s); r2.party.forEach((p, i) => { p.x = 5; p.y = 6 + i * 2; }); spawn(B, r2, GOB3.slice(0, 1));
+  const o2 = run(B, f2, r2); t('전멸 뒤: 명단이 비고 · 신참 둘로 다음 판을 새로 세워 싸운다', empty && r2.party.length === 2 && r2.party.every(p => p.merc) && r2.phase === 'explore' && !o2.timeout && r2.turn === null && r2.bt === null, [empty, r2.party.length, o2.win, o2.t]); }
+
 // ── 2026-11-30: 계열 스킬 표기 · 계열 패시브 ──
 // 시험 세계의 빌드 지정: 첫 세계부터 먹는다 (계열 빌드는 원정 고리가 목록에 넣는다 — world가 고리를 먼저 건다)
 { const B = boot(1), { r } = world(B, [['monk', 9, null, 'monk_flow'], ['archer', 9, null, 'ranger_beast']]); t('지정한 빌드가 첫 세계부터 먹는다', r.party.map(p => p.merc.build).join() === 'monk_flow,ranger_beast', r.party.map(p => p.merc.build)); }
@@ -185,6 +221,36 @@ for (const [k, cls, b, lv] of [['ln_riposte', 'rogue', 'rogue_duel', 3], ['ln_co
 { const B = boot(3), G = B.G, { f, r } = world(B, [['archer', 6, null, 'ranger_beast'], ['dragoon', 6, null, 'fighter_shield']]), n = [], sw = [];
   for (let k = 0; k < 3; k++) { spawn(B, r, [['고블린 전사', 14, 5], ['고블린 전사', 14, 7], ['홉고블린', 14, 9]]); let mx = 0; const o = run(B, f, r, { each: r => { mx = Math.max(mx, G.Sum.alive(r).length); } }), ws = new Set(G.Sum.alive(r).map(w => w.bid)); n.push(mx); sw.push(o.ev.filter(e => ws.has(e.id) && e.k === 'hit').length); r.mons = r.mons.filter(m => m.hp > 0); }
   t('야수 동료: 전투마다 늑대 하나 (불어나지 않는다) · 늑대가 루프에서 휘두른다', n.join() === '1,1,1' && sw.reduce((a, b) => a + b, 0) > 0 && G.Sum.alive(r).every(w => w.pet && w.by === r.party[0]), [n, sw]); }
+
+// ── 2026-11-30: 칸에 든 것은 전부 켜진다 (성급이 칸을 연다 — SRD 레벨이 안 되어도) · 쌍수의 보조 손 ──
+const STAR = n => ({ sp: 'human', star: n, star0: n });
+{ const B = boot(1), G = B.G, D = G.Dive; D.hook(); G.newState(); const f0 = G.S.w.fantasy, miss = [], seen = new Set();
+  for (const b of G.Builds.LIST.filter(b => b.line)) for (let n = 1; n <= 5; n++) { const m = D.member(f0, b.cls, 1, B.ctx.Math.random, b.id, n), act = G.Guild.active(m), sl = G.Builds.slots(m).filter(Boolean); if (sl.length !== n + 1) miss.push(`${b.id}★${n} 칸 ${sl.length}`); for (const k of sl) { if (!act.includes(k)) miss.push(`${b.id}★${n} ${k}`); if (!G.Skill.SK[k]?.run && G.Guild.skLv(b.cls, k) > 1) seen.add(k); } }
+  t('1레벨 영웅: 성급 + 1개의 칸에 든 것이 전부 켜진 스킬 목록에 있다 (계열 빌드 전부 · 1~5성 — SRD 레벨이 안 된 패시브 · 반응 · 맞힌 뒤에 붙는 것 스물넷도)', !miss.length && ['sr_impcrit', 'sr_indom', 'sr_aura', 'sr_colossus', 'sr_uncanny', 'sr_deflect', 'sr_searing', 'sr_retal', 'sr_relent', 'sr_nimbus'].every(k => seen.has(k)) && seen.size >= 24, [miss.slice(0, 5), seen.size]); }
+{ const B = boot(1), G = B.G, { r } = world(B, [['dragoon', 1, STAR(3), 'fighter'], ['dragoon', 1, STAR(2), 'fighter']]);
+  t('3성 1레벨 파이터의 향상된 치명타: 19부터 치명타 (2성은 칸이 안 열려 20)', G.Fantasy.critAt(r.party[0]) === 19 && G.Fantasy.critAt(r.party[1]) === 20 && r.party.every(p => p.merc.lv === 1), r.party.map(p => G.Fantasy.critAt(p))); }
+{ const { G, f, r, p, m, H, loss } = pas([['rogue', 1, STAR(2), 'rogue_duel'], ['rogue', 1, STAR(1), 'rogue_duel']], [['오우거', 7, 7]]); G.Dnd.react = p => !p.reacted; const q = r.party[1]; p.x = 6; p.y = 7; q.x = 6; q.y = 8; p.reacted = q.reacted = false;
+  t('2성 1레벨 로그의 직감 회피: 맞은 피해 절반 (1성은 그대로)', loss(p, () => H.hurtMember(f, r, p, 30, m)) === 15 && loss(q, () => H.hurtMember(f, r, q, 30, m)) === 30, [1e5 - p.hp, 1e5 - q.hp]); }
+{ const B = boot(1), G = B.G, { r } = world(B, [['paladin', 1, STAR(2), 'paladin_shield'], ['dragoon', 1, HUMAN], ['dragoon', 1, HUMAN]]), [p, a, b] = r.party; a.x = p.x; a.y = p.y + 2; b.x = p.x + 9; b.y = p.y;
+  t('2성 1레벨 수호 팔라딘의 보호의 오라: 앞장서도 3칸 안 동료(와 자신)의 내성에 더해진다 · 밖은 아니다', G.Dnd.aura(a) >= 1 && G.Dnd.aura(p) === G.Dnd.aura(a) && G.Dnd.aura(b) === 0, [G.Dnd.aura(p), G.Dnd.aura(a), G.Dnd.aura(b)]); }
+// 쌍수: 경량 무기 두 자루(쇼트소드 + 단검)를 든 영웅은 한 바퀴(주 무기 2타 + 보조 손 1타)의 마지막을 둘째 무기로 친다. 주기는 3타로 잰다. 보조 손의 피해 = 그 무기의 주사위 + 능력치 — 능력치는 쌍수 전투 방식이 있을 때만
+//   늘 맞고 · 주 무기는 평균으로 · 보조 손(G.Dnd.dice를 부르는 것은 보조 손뿐이다)은 최대 눈으로: 쪼갠 휘두름 하나 = (4 + 능력치) / 3 + 0~1 (방식이 없으면 4 / 3 + 0~1)
+const twin = build => { const { B, G, f, r, p, m, S } = duel(8, ['dragoon', 5, HUMAN, build], [['오우거', 7, 7]], { tough: true }), off = []; let now = false; Object.assign(G.SRD.eq(p.merc), { w: 'shortsword', w2: 'dagger', w2init: true, shield: false });
+  G.Dnd.attack = () => ({ hit: true, crit: false, nat: 10, adv: 0 }); G.Dnd.dice = (n, d) => { if (d === 4) now = true; return n * d; };
+  const h0 = G.Fantasy.hurt; G.Fantasy.hurt = function (f, rt, o, d, src, from) { if (now && from === p) { now = false; off.push(d); } return h0.apply(this, arguments); };
+  const o = run(B, f, r, { maxT: 30 }); return { G, p, m, S, off, sw: o.ev.filter(e => e.k === 'swing' && e.id === p.bid).length, b: G.Dnd.weapon(p).b, per: G.Battle.period(p, m), style: G.Opt.of(p.merc).includes('fs_twf') }; };
+{ const a = twin('fighter_twin'), b = twin('fighter'), T = a.G.Battle.TUNE, lo = v => v / a.S - 1e-9, hi = v => v / a.S + 1;
+  t('쌍수: 주기 = 6 ÷ (3 × (공격 2 + 보조 손 1) × 경량) · 30초 휘두름의 셋 중 하나가 둘째 무기', near(a.per, 6 / (3 * 3 * T.W_LIGHT), 1e-9) && Math.abs(a.sw - 30 / a.per) <= 1 && Math.abs(a.off.length - a.sw / 3) <= 1, [a.per, a.sw, a.off.length]);
+  t('보조 손의 피해: 그 무기의 주사위(단검 1d4) + 능력치 — 쌍수 전투 방식이 없으면 능력치를 더하지 않는다', a.style && !b.style && a.b >= 3 && b.b >= 3 && a.off.every(d => d >= lo(4 + a.b) && d < hi(4 + a.b)) && b.off.length >= 15 && b.off.every(d => d >= lo(4) && d < hi(4)), [a.b, Math.min(...a.off), Math.max(...a.off), b.b, Math.min(...b.off), Math.max(...b.off)]); }
+{ const B = boot(8), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN, 'fighter_twin']]), p = r.party[0], [m] = spawn(B, r, [['오우거', 7, 7]]); m.hp = m.max = 1e6; p.hp = p.max = 1e6;
+  const o = run(B, f, r, { maxT: 30 }), sk = o.ev.filter(e => e.k === 'cast').map(e => e.sk);
+  t('쌍수 영웅(빌드 그대로): 둘째 무기를 들고 나오고 · 보조 손 공격은 스킬 시계로 나가지 않는다 (기본 공격에 섞인다)', G.Gear.off(p.merc) === 'shortsword' && G.Guild.active(p.merc).includes('fs_twf') && sk.length > 0 && !sk.includes('fs_twf'), [G.Gear.off(p.merc), sk.join()]); }
+
+// 옛 턴 엔진(지금 원정 화면)에서도: 쌍수 영웅이 추가 행동으로 둘째 무기를 휘두른다 (전에는 칸 걸러내기에서 빠져 한 번도 치지 않았다)
+{ const B = boot(8), G = B.G, { f, r } = world(B, [['dragoon', 5, HUMAN, 'fighter_twin'], ['dragoon', 5, HUMAN, 'fighter_shield']]), [m] = spawn(B, r, [['오우거', 7, 7]]); m.hp = m.max = 1e6; for (const p of r.party) p.hp = p.max = 1e6;
+  const S = G.Skill.SK.fs_twf, r0 = S.run, who = new Set(); let n = 0, rounds = 0; S.run = function (c) { n++; who.add(c); return r0.apply(this, arguments); };
+  for (let k = 0; k < 600 && rounds < 8; k++) { G.tick(0.1); rounds = r.turn ? r.turn.round : rounds; } S.run = r0;
+  t('옛 턴 엔진: 쌍수 영웅이 라운드마다 보조 손으로 친다 (방패 든 동료는 아니다)', !r.bt && rounds >= 8 && n >= 5 && who.size === 1 && who.has(r.party[0]), [rounds, n, who.size]); }
 
 console.log(`battle_rules: 통과 ${ok} · 실패 ${bad}`);
 process.exit(bad ? 1 : 0);

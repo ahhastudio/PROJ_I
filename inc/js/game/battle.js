@@ -1,5 +1,5 @@
 'use strict';
-// 실시간 전투 루프 (화면 없이, 2026-11-30 — 원정 전투를 자동 턴제에서 실시간으로 · 1단계 뼈대 + 2단계 SRD 차례 기반 장치의 번역). 차례가 없다: 걸음 하나 · 휘두름 하나 · 스킬 하나가 유닛마다 제 시계로 따로 돈다
+// 실시간 전투 루프 (화면 없이, 2026-11-30 — 원정 전투를 자동 턴제에서 실시간으로 · 1단계 뼈대 + 2단계 SRD 차례 기반 장치의 번역 + 3단계 쓰러짐 · 죽음). 차례가 없다: 걸음 하나 · 휘두름 하나 · 스킬 하나가 유닛마다 제 시계로 따로 돈다
 //   (유닛 시계로 「한 차례」를 겹쳐 돌리는 방식은 「결국 턴제나 다름없다」고 접었다). 판정은 옛 규칙 그대로 — d20 대 AC · 내성 · 상태 (G.Dnd · G.Fantasy · G.Skill · G.Foe를 그대로 부른다), 자원은 쿨타임 하나 (G.Res.clock).
 // 고정 틱(TUNE.TICK)으로 돈다. 결정(표적 · 스킬 AI · 길 찾기)은 경계에서만 — 걸음 끝 · 공격 준비 · 스킬 시계 · 맥박. 그 사이 틱은 숫자만 줄인다.
 // SRD의 차례 기반 장치는 이렇게 옮겼다:
@@ -9,18 +9,23 @@
 //   · 선제권 — 첫 휘두름 · 첫 스킬 · 첫 맥박의 지연 (굴림이 높을수록 이르다). 기습당한 쪽은 ROUND / 2 더 늦고 그동안 반응이 없다
 //   · 맥박 (유닛마다 ROUND에 한 번) — 차례 시작 · 끝 효과: 지속 피해 · 오라 · 다시 내성 · 재생 · 재충전 · 몬스터 특수 행동(쓰면 평타가 쉰다) · 날렵한 도주. 전설 행동은 전투 전체의 시계로 ROUND / 횟수마다
 //   · 이동 — 다가가기는 걸음마다 길을 다시 묻고, 닿는 채로 자리를 옮기는 것(거리 벌리기 · 따라붙기)은 ROUND에 한 번 길을 정해 끝까지 걷는다 (걸음마다 다시 판단하면 두 칸 사이를 오간다)
+//   · 쓰러짐 (3단계) — 체력 0이면 눕는다 (묻기 · 후퇴 없음). 누운 영웅은 맥박만 돈다: 맥박마다 사망 내성 하나 (셋 실패 = 죽음 · 셋 성공 = 안정 · 20 = 체력 1로 일어난다).
+//     서 있는 동료는 제 맥박에 돌본다 (치유 스킬을 든 영웅은 일으키고 그 밖에는 숨을 붙인다 · 곁에서는 물약) — 일어난 영웅은 멈췄던 시계 그대로 다시 유닛으로 돈다. 전원이 누우면 진다
+//   · 쌍수 — 보조 손 공격(추가 행동)은 기본 공격에 섞는다: 주 무기 n타 + 보조 손 1타가 한 바퀴, 주기는 n + 1타로 잰다
 // 상태: rt.bt = { t 흐른 초 · n 틱 수 · acc 덜 돌린 몫 · round · no0 · first · wave · downs · seq · leg 다음 전설 행동까지 · ids: [id …] · u: { id: 유닛 시계 } } — 새로 두는 것은 숫자 · id뿐이다.
 //   몸(rt.party · rt.mons · rt.sums)은 옛 객체 그대로 (id = 몸의 bid: 영웅은 merc.uid, 그 밖은 'm' + 번호). 그래서 전투 중 저장은 아직 안 된다.
 //   u = { atk 다음 휘두름까지 · sk 다음 스킬까지 · pulse 다음 맥박까지 · react 반응을 되찾을 때까지 · oa 기회 공격 쿨타임 · mv 자리 옮기기를 다시 볼 때까지 · lock 굳음(걸음 · 모으기 · 시전)
 //         wind 모으는 중인 표적 id · tg 지금 표적 id · n 휘두름 수 · path 정해 둔 길 [[x, y] …] · safe 그 길이 기회 공격을 안 부르나 · from 걷는 중이면 떠난 칸 [x, y]
-//         steps 이어 걸은 걸음 수 · rush 돌진(e.walked)이 남은 휘두름 수 · swap 이번 연속 공격의 첫 공격을 삼키기로 바꿨나 · shy 칠 것이 없어 몸을 사리나 }
+//         steps 이어 걸은 걸음 수 · rush 돌진(e.walked)이 남은 휘두름 수 · swap 이번 연속 공격의 첫 공격을 삼키기로 바꿨나 · shy 칠 것이 없어 몸을 사리나 · down 누워 있나 (일어나면 up 사건) }
 //   몸에 적는 깃발 (옛 규칙이 읽는다): e.reacted 반응을 썼다 · e.walked 돌진한 걸음 수 · e.longNow 긴 사거리로 쏘는 중 · e.acted 이 전투에서 한 번이라도 행동했다 (암살 — js/rules/lines.js)
 // 옛 엔진과 닿는 곳:
 //   · rt.turn — 전투 동안 호환 모양 { map, round, cur, order, i, first, low, downs }을 채워 둔다 (옛 규칙이 「전투 중인가 · 몇 라운드인가 · 지금 누구 몫인가」를 여기서 읽는다). 끝나면 null
 //   · G.S.runTime — 버프 · 상태의 시계: 6초에 G.Res_ROUND(10) / G.Turn.turnNo — 「차례에 한 번」 열쇠: 6초 창 번호 / G.Turn.rec — 굴림 기록 (hit 사건의 눈 · 치명타) / G.Turn.oa — 기회 공격 중 (불리 판정이 읽는다)
-//   · G.Story.onDown — 전투 중에는 눕히기만 / G.Dnd.onHit · G.Res.concHit · G.Fantasy.hurt · react · G.Foe.thorn — 쪼갠 휘두름의 결정타 규칙 (감싼 것은 맨 아래)
+//   · G.Story.onDown · die — 쓰러짐 · 죽음을 사건으로 / G.Story.deathSave · aid — 사망 내성 · 돌보기는 옛 함수 그대로 맥박에서 / G.Res.afterFight — 전투 끝 뒤처리(집중 끝 · 짧은 휴식)는 이 루프가 부른다
+//   · G.Dnd.onHit · G.Res.concHit · G.Fantasy.hurt · react · G.Foe.thorn — 쪼갠 휘두름의 결정타 규칙 / 보조 손 공격 스킬(fs_twf)은 이 루프에서 스킬로 쓰지 않는다 (감싼 것은 맨 아래)
+//   · 원정의 죽음 규칙(부상 · 후퇴 · 내보내기 · 승계 없음 — 몸은 파티에 남는다 · 전투 끝에 누워 있으면 죽은 몸)은 js/game/dive.js hook()이 옛 함수를 감싸 정한다. 이 루프는 그 위에서 돈다
 //   · legacy/turn.js의 순수 함수(표적 · 사거리 · 이동력 · 선제권 · 몬스터 한 타 · 기회 공격)와 fantasy.js allyAttack0의 한 타 몫은 옮겨 왔다 — 턴 엔진을 걷어낼 때 원본이 사라진다
-// 화면에는 G.Feed 사건으로 알린다 (숫자 · id만): fight{on, first} · wave{i, n, boss} · fightEnd{win, t} · step{id, x0, y0, x1, y1, dur} · swing{id, tg, wind, ranged} · hit{id, tg, nat, hit, crit, dmg, kill, oa} · cast{id, sk, lock} · down{id, by}
+// 화면에는 G.Feed 사건으로 알린다 (숫자 · id만): fight{on, first} · wave{i, n, boss} · fightEnd{win, t} · step{id, x0, y0, x1, y1, dur} · swing{id, tg, wind, ranged} · hit{id, tg, nat, hit, crit, dmg, kill, oa} · cast{id, sk, lock} · down{id, by} · up{id} · dead{id}
 //   규칙이 가진 시간(걸음 · 모으기 · 시전)은 사건에 초로 실린다. 규칙은 화면을 기다리지 않는다. hit의 oa = 기회 공격 (모으기 없이 바로 나온다)
 G.Battle = (() => {
   const GR = G.Grid, F = G.Fantasy, DN = G.Dnd, FO = G.Foe, TA = G.Tactics;
@@ -84,16 +89,21 @@ G.Battle = (() => {
   //   든 무기의 속도 × (1 + 잠깐 효과의 합 — e.bf의 aspd, 시너지 bf.syn과 같은 키 체계). 값을 주는 쪽(시너지 · 장비 · 가속/둔화 번역)이 더 생기면 여기서 더한다
   // 무기별 공격 속도 (2026-11-30 사용자: 「무기별 공격속도 차이를 줘」): 표를 따로 두지 않고 SRD 무기 속성(G.SRD.WEAPON의 props)에서 유도한다 — 무게(경량 W_LIGHT · 중량이나 양손 W_HEAVY · 그 밖 1) × 장전(W_LOAD).
   //   속성이 겹치면 곱한다: 무게와 장전은 서로 다른 축이다 (중량 석궁 = 중량 × 장전 · 손 석궁 = 경량 × 장전). 중량 + 양손은 같은 축이라 한 번만. 양용 무기는 두 손으로 들어도 1 (방패를 내렸다고 느려지면 안 든 쪽이 무조건 낫다).
-  //   마법 무기는 그 종류(t.base = m.eq.w)의 속도. 쌍수의 둘째 무기는 스킬 시계(fs_twf — 추가 행동 스킬)로 따로 나가므로 여기서는 주 무기만 본다
+  //   마법 무기는 그 종류(t.base = m.eq.w)의 속도. 쌍수는 두 무기가 한 바퀴로 도는데(아래 offOf) 속도는 주 무기 것 하나로 잰다 (둘 다 경량이다)
   const wSpd = k => { const p = G.SRD.WEAPON[k]?.props || []; return (p.includes('light') ? TUNE.W_LIGHT : p.includes('heavy') || p.includes('two') ? TUNE.W_HEAVY : 1) * (p.includes('loading') ? TUNE.W_LOAD : 1); };
   // 그 몸이 든 무기의 속도: 무기로 기본 공격을 하는 영웅만. 맨손(몽크 — 속성이 없다) · 소마법이 기본 공격인 주문 직업 · 몬스터 · 소환수는 1
   const wOf = e => (e.merc && !DN.cantrip(e.merc) ? wSpd(G.SRD.eq(e.merc).w) : 1);
   const aspd = e => Math.max(0.1, wOf(e) * (1 + DN.bsum(e, 'aspd'))); // 느려져도 0.1배 아래로는 안 간다 (주기가 끝없이 길어지지 않게)
   // 주문 직업이 곁의 적을 무기로 치나: 무기가 소마법보다 세면 (fantasy.js allyAttack — 무기 표 · 무기 능력 · 한 번)
   const wields = (a, tg) => { const cp = a.merc && DN.cantrip(a.merc); return !!cp && !!tg && GR.dist(a, tg) <= 1.8 && DN.avg(DN.gearWeapon(a.merc)) >= DN.avg(DN.weapon(a)) * DN.tier(a); };
-  // SRD 공격 한 번에 몇 타인가 (allyAttack0와 같은 식): 추가 공격 · 섬뜩한 폭발의 광선 수 · 몬스터와 소환수는 연속 공격 목록
+  // 쌍수 (SRD 경량 속성 — 경량 무기 두 자루를 들면 추가 행동으로 둘째 무기로 한 번 더): 이 루프에는 행동 · 추가 행동의 구분이 없으므로 기본 공격에 섞는다 (2026-11-30).
+  //   SRD 한 라운드 = 주 무기 n타 + 보조 손 1타 → 휘두름 n + 1번이 한 바퀴이고 그 마지막이 보조 손이다 (1타 직업은 두 손이 번갈아). 주기도 n + 1타로 잰다.
+  //   보조 손의 피해 = 그 무기의 주사위 + 능력치 — 능력치는 쌍수 전투 방식이 있을 때만 (없으면 음수 수정치만, SRD · 옛 스킬 options.js fs_twf와 같은 식). 돌려주는 값 = 보조 손에 든 무기 (없으면 null)
+  const offOf = e => (e.merc && !DN.cantrip(e.merc) ? G.Gear.off(e.merc) : null);
+  const offRoll = (a, k2, crit) => { const w = DN.weapon(a), w2 = G.SRD.WEAPON[k2]; return Math.max(1, DN.dice(w2.dn * (crit ? 2 : 1), w2.dd) + (G.Opt.of(a.merc).includes('fs_twf') ? w.b : Math.min(0, w.b))); };
+  // SRD 공격 한 번에 몇 타인가 (allyAttack0와 같은 식): 추가 공격(+ 보조 손) · 섬뜩한 폭발의 광선 수 · 몬스터와 소환수는 연속 공격 목록
   const monAtks = (e, tg) => (e.stat ? FO.attacks(e, tg) : [null]);
-  const atkN = (e, tg) => (e.kind === 'mon' || e.kind === 'sum' ? monAtks(e, tg).length : wields(e, tg) ? 1 : e.merc && DN.ebOf(e.merc) && !DN.melee(e) ? DN.tier(e) : DN.attacks(e));
+  const atkN = (e, tg) => (e.kind === 'mon' || e.kind === 'sum' ? monAtks(e, tg).length : wields(e, tg) ? 1 : e.merc && DN.ebOf(e.merc) && !DN.melee(e) ? DN.tier(e) : DN.attacks(e) + (offOf(e) ? 1 : 0));
   // 공격 하나를 휘두름 몇으로 쪼개나: 소환수는 쪼개지 않는다 (ROUND / 공격 수마다 SRD 공격 하나를 통째로 — G.Sum.attack)
   const split = e => (e.kind === 'sum' ? 1 : TUNE.S);
   // 휘두름 주기 = ROUND / (S × n × 공격 속도), 바닥 ATK_MIN. 휘두름을 시작할 때마다 다시 잰다 (전투 중 버프로 바뀐다)
@@ -110,8 +120,8 @@ G.Battle = (() => {
   // 크기 k = 휘두름 1/S · 기회 공격 1 (쪼개지 않은 한 방). key = 결정타인가 — SRD 「공격 한 번」에 붙는 것을 싣는다 (기회 공격은 늘 싣는다).
   // B.part: 지금 판정 중인 쪼갠 휘두름 (0 아님 · 1 결정타가 아닌 휘두름 · 2 결정타) — 옛 함수 안에서 불리는 「맞을 때마다」 장치(맨 아래 감싼 것 · 계열 패시브 lines.js)가 읽는다
   let hitter = null; // 지금 휘두르는 몬스터 (맞은 쪽이 그에게 돌려주는 피해를 가려낸다 — 맨 아래)
-  // 영웅: SRD 공격 한 번의 굴림 그대로 (fantasy.js allyAttack · allyAttack0의 한 타 몫을 옮김 — 그쪽은 n타를 한 번에 돈다). 탄 · 베기 그림은 화면이 swing · hit 사건으로 그린다
-  function heroHit(f, rt, a, tg, k, key) {
+  // 영웅: SRD 공격 한 번의 굴림 그대로 (fantasy.js allyAttack · allyAttack0의 한 타 몫을 옮김 — 그쪽은 n타를 한 번에 돈다). 탄 · 베기 그림은 화면이 swing · hit 사건으로 그린다. off = 보조 손으로 치면 그 무기
+  function heroHit(f, rt, a, tg, k, key, off = null) {
     const by0 = DN.actor; DN.actor = a; a.swing = wields(a, tg); B.part = k < 1 ? (key ? 2 : 1) : 0; // DN.actor: 지금 행동하는 사람 (피해 주사위가 읽는다)
     try {
       const def = a.swing ? { ...a.def, saveAtk: null } : a.def, base = F.allyAtk(f, a) * DN.HIT_K, pt = base / Math.max(1, DN.avg(DN.weapon(a))); // base: SRD 공격 한 번의 평균 피해 · pt: 주사위 눈 1의 값
@@ -119,9 +129,10 @@ G.Battle = (() => {
       // 신성한 불꽃 · 잔인한 조롱: 명중 굴림 대신 내성 — 버티면 피해 없음
       const r = def.saveAtk ? { hit: !DN.save(tg, def.saveAtk, DN.dc(a) + (a.merc ? DN.basicDC || 0 : 0)), crit: false, adv: 0 } : DN.attack(a, tg, F.critAt(a));
       if (!r.hit) { DN.miss(rt, tg); if (key && a.merc && !DN.cantripAtk(a)) G.SrdX?.onMiss(f, rt, a, tg); return; }
-      let d = base * k * DN.rollK(a, r.crit, nd), src = r.crit ? 'crit' : 'hit';
+      const roll = () => (off ? offRoll(a, off, r.crit) * pt : base * DN.rollK(a, r.crit, nd)); // 쪼개지 않은 한 방 (보조 손이면 그 무기로)
+      let d = roll() * k, src = r.crit ? 'crit' : 'hit';
       // 차례에 한 번인 것은 6초 창에 한 번, 쪼개지 않은 크기로 (어느 휘두름에든 — 창의 첫 명중에 붙는다): 야만적 공격자(다시 굴려 얻는 몫) · 암습 · 거상 사냥 · 광란
-      if (G.Feat.savage(a)) d += Math.max(0, base * DN.rollK(a, r.crit, nd) - d / k);
+      if (G.Feat.savage(a)) d += Math.max(0, roll() - d / k);
       const sn = DN.sneak(rt, a, tg, r.adv);
       if (sn) { d += DN.dice(sn * (r.crit ? 2 : 1), 6) * pt; src = r.crit ? 'crit' : 'smite'; }
       if (F.sk(a, 'sr_colossus') && tg.hp < tg.max && a.colN !== G.Turn.no()) { a.colN = G.Turn.no(); d += DN.dice(1, 8) * pt; }
@@ -159,6 +170,8 @@ G.Battle = (() => {
   // 모으기가 끝났다: 휘두름 하나. 몬스터는 연속 공격 목록을 돌아가며 한 타씩 — 목록을 S바퀴 돌면 SRD 연속 공격 한 번이고, 마지막 바퀴가 결정타다 (공격마다 제 부가 효과를 한 번씩 싣는다)
   function strike(f, rt, bt, e, tg, u) {
     const S = TUNE.S, i = u.n - 1;
+    // 쌍수 영웅: 한 바퀴 c타 가운데 마지막이 보조 손. 결정타는 손마다 따로 센다 — 주 무기는 주 무기 휘두름의 S번째마다, 보조 손은 보조 손 휘두름의 S번째마다
+    const off = offOf(e), c = off ? DN.attacks(e) + 1 : 0, lap = off ? Math.floor(i / c) : 0, isOff = !!off && i % c === c - 1, ord = !off ? i : isOff ? lap : lap * (c - 1) + i % c;
     blow(rt, bt, e, tg, false, () => {
       if (e.kind === 'sum') G.Sum.attack(f, rt, e, tg, true);
       else if (e.kind === 'mon') {
@@ -168,7 +181,7 @@ G.Battle = (() => {
         if (e.stat && (i + 1) % all === 0 && !tg.dead) G.MonAct.after(f, rt, e, tg); // 연속 공격을 마친 뒤에 쓰는 것 (조이기 · 에테르 도약)
         G.MonAct.flush();
       } else if (tg.down && !FO.burns(e)) { if (G.Lore.knows(f, tg)) FO.torch(f, rt, e, tg); } // 눕힌 트롤: 불이 없으면 횃불 (알 때만)
-      else heroHit(f, rt, e, tg, 1 / S, i % S === S - 1);
+      else heroHit(f, rt, e, tg, 1 / S, ord % S === S - 1, isOff ? off : null);
     });
     if (u.rush && !--u.rush) e.walked = 0;
     e.longNow = false;
@@ -273,7 +286,8 @@ G.Battle = (() => {
     } else if (e.merc) {
       e.lastHitSk = null; e.hit1Done = false; e.masUsed = false; e.heroic = !!F.sk(e, 'ft_heroic'); if (e.fleeT) e.fleeT = 0; // 차례에 한 번인 깃발 (강타류 · 무기 숙련의 한 번)
       const by0 = DN.actor; DN.actor = e; try { G.Skill.persist(f, rt, e, OLD_R); } finally { DN.actor = by0; }
-      used = !!(G.Trinket.beads(f, rt, e) || G.Items.turn(f, rt, e, seenBy(rt, e))); // 화염구 구슬 · 물약 · 두루마리 · 충전 주문
+      // 쓰러진 동료 돌보기 (옛 엔진의 차례 첫머리 — story.js aid): 치유 스킬을 든 영웅은 일으키고(쿨타임 'cure'), 그 밖에는 지혜 판정으로 숨을 붙인다. 그다음 화염구 구슬 · 물약(곁의 쓰러진 동료에게 먹인다) · 두루마리 · 충전 주문
+      used = !!((!DN.out(e) && G.Story.aid(f, rt, e)) || G.Trinket.beads(f, rt, e) || G.Items.turn(f, rt, e, seenBy(rt, e)));
       // 내 공격이 남은 적 누구에게도 안 들으면 나서지 않고 몸을 사린다 (SRD 회피: 나를 노리는 공격에 불리)
       u.shy = !burnFirst(rt, e).length && FO.useless(e, foes(rt).filter(o => !o.down)); if (u.shy) DN.buff(e, 'dodge', G.Res_ROUND, { hitDis: 1 });
     }
@@ -304,9 +318,20 @@ G.Battle = (() => {
     u.atk = period(e, at) + rem(u.atk); u.wind = u.tg; u.n++; e.acted = true; hold(u, TUNE.WIND);
     say({ k: 'swing', id: e.bid, tg: u.tg, wind: TUNE.WIND, ranged: reach(e, at) >= 2 });
   }
+  // 누운 영웅 (체력 0): 걸음 · 휘두름 · 스킬 시계는 멈추고 맥박만 돈다 — 죽어 가는 동안(e.dying) 맥박마다 사망 내성 하나 (옛 엔진의 「쓰러진 사람의 차례」 story.js deathSave 그대로: 셋 실패 = 죽음 · 셋 성공 = 안정 · 20 = 체력 1로 일어난다).
+  //   안정됐거나 죽은 몸은 굴리지 않는다. 일으키는 것은 서 있는 동료의 맥박이다 (pulse의 돌보기 · 물약)
+  function lie(f, rt, e, u) {
+    u.wind = u.path = u.from = null; u.down = true;
+    if (!e.dying) return;
+    rt.turn.cur = e;
+    if (u.pulse <= EPS) { u.pulse += TUNE.ROUND; G.Story.deathSave(f, rt, e); }
+    u.pulse -= TUNE.TICK;
+  }
   function unit(f, rt, bt, e, u) {
     const dt = TUNE.TICK;
-    if (gone(rt, e) || e.dead) { u.wind = u.path = null; return; } // 쓰러진 영웅은 이 전투에서 빠진다 (사망 내성 · 일으키기는 3단계)
+    if (e.merc && e.dead) return lie(f, rt, e, u);
+    if (gone(rt, e) || e.dead) { u.wind = u.path = null; return; }
+    if (u.down) { u.down = false; loose = true; say({ k: 'up', id: e.bid }); } // 일어났다: 멈췄던 시계 그대로 다시 돈다 (누운 사이 그 칸에 선 몸이 있으면 비켜 선다)
     rt.turn.cur = e;
     if (u.react <= EPS) { u.react += TUNE.ROUND / TUNE.S; e.reacted = false; } // 반응 시계: 깃발식 반응을 되찾는다
     if (u.pulse <= EPS) { u.pulse += TUNE.ROUND; pulse(f, rt, e, u); }
@@ -337,7 +362,7 @@ G.Battle = (() => {
       if (BODY.get(e.bid) === e && bt.u[e.bid]) continue;
       const k = late(f, e), d = !bt.n && bt.first && (e.kind === 'mon') === (bt.first === 'party') ? TUNE.ROUND / 2 : 0;
       bt.ids.push(idOf(bt, e)); e.acted = false; e.walked = 0; e.longNow = false; if (d) e.reacted = true;
-      bt.u[e.bid] = { atk: d + k * period(e), sk: d + k * TUNE.SK_GAP, pulse: d + k * TUNE.ROUND, react: d || TUNE.ROUND / TUNE.S, oa: d, mv: 0, lock: 0, wind: null, tg: null, n: 0, path: null, safe: false, from: null, steps: 0, rush: 0, swap: false, shy: false };
+      bt.u[e.bid] = { atk: d + k * period(e), sk: d + k * TUNE.SK_GAP, pulse: d + k * TUNE.ROUND, react: d || TUNE.ROUND / TUNE.S, oa: d, mv: 0, lock: 0, wind: null, tg: null, n: 0, path: null, safe: false, from: null, steps: 0, rush: 0, swap: false, shy: false, down: false };
       if (!bt.n && e.merc && F.sk(e, 'sr_reflex')) DN.buff(e, 'reflex', G.Res_ROUND, { aspd: 1 }); // 도둑의 반사신경 (SRD: 첫 라운드에 차례 둘): 첫 ROUND 동안 휘두름이 두 배 빠르다
       if (e.kind === 'mon') { G.Story.heat(f, [e]); G.Lore.meet(f, rt, [e]); } // 늘어난 적의 값 · 처음 보는 몬스터 알아보기 (옛 roster)
     }
@@ -347,10 +372,14 @@ G.Battle = (() => {
     if (bt.ids.length > n0) loose = true; // 새로 선 몸이 겹치지 않게
     rt.turn.order = bt.ids.map(id => ({ e: BODY.get(id), nat: 10, init: 0 }));
   }
+  // 전투 끝: 옛 엔진의 끝 정리(죽어 가던 사람의 마지막 굴림 · 붙잡힘 · 삼켜짐 풀기) → 뒤처리(G.Res.afterFight — 집중 끝 · 싸운 뒤 치유 · 층에 한 번 짧은 휴식. 옛 게임에서는 flow.js가 불렀다 — 이 루프에서는 여기 한 곳).
+  //   전멸이면 옛 맞는 쪽 함수가 세운 「전멸」 깃발(rt.phase = 'dead' · 잠시 뒤 마을로 rt.reviveT)을 걷는다 — 이 루프에서는 전투 끝이 곧 판정이고, 그 뒤는 부르는 쪽(원정)의 일이다
   function finish(f, rt, win) {
     const bt = rt.bt;
     G.Story.endFight(f, rt); FO.endFight(rt); // rt.turn의 low · downs를 읽는다
     rt.turn = null; rt.bt = null; BODY.clear();
+    if (rt.phase === 'dead') { rt.phase = 'explore'; rt.reviveT = 0; }
+    if (win) G.Res.afterFight(rt);
     say({ k: 'fightEnd', win, t: bt.t });
   }
   function tick(f, rt, bt) {
@@ -365,7 +394,7 @@ G.Battle = (() => {
     // 3. 유닛 (명단 차례, 시작 위치를 틱마다 하나씩 민다 — 같은 틱의 선후가 한쪽에 쏠리지 않게)
     for (let i = 0, n = bt.ids.length; i < n; i++) { const id = bt.ids[(bt.n + i) % n], u = bt.u[id]; if (u) unit(f, rt, bt, BODY.get(id), u); }
     settle(rt); bt.n++; bt.t = bt.n * dt;
-    // 4. 끝 판정: 전멸 · 적이 없으면 다음 무리, 그것도 없으면 승리 (에테르로 빠진 적은 아직 싸우는 중이다)
+    // 4. 끝 판정: 전원이 누웠으면 진다 (죽어 가는 사람의 내성을 기다리지 않는다 — 일으킬 사람이 없다) · 적이 없으면 다음 무리, 그것도 없으면 승리 (에테르로 빠진 적은 아직 싸우는 중이다)
     if (rt.party.every(p => p.dead)) return finish(f, rt, false);
     if (rt.mons.some(o => o.aggro && !o.flee)) return;
     if (B.refill && B.refill(f, rt)) { const L = foes(rt); roster(f, rt, bt); settle(rt); bt.wave++; say({ k: 'wave', i: bt.wave, n: L.length, boss: L.some(o => o.boss) }); } else finish(f, rt, true);
@@ -390,9 +419,12 @@ G.Battle = (() => {
     // 규칙 시간으로 dt초 앞으로 (배속은 부르는 쪽이 곱한다). 고정 틱으로 끊어 돌리고 덜 돌린 몫은 모아 둔다. 아직 싸우는 중이면 true
     step(f, rt, dt) { const bt = rt.bt; if (!bt) return false; for (bt.acc += dt; bt.acc > TUNE.TICK - EPS && rt.bt === bt; bt.acc -= TUNE.TICK) tick(f, rt, bt); return rt.bt === bt; },
   };
-  // 쓰러짐 (1단계): 옛 엔진은 rt.turn이 있으면 사망 내성을 세우고 「끌고 후퇴」를 묻고, 전멸하면 남은 내성을 몰아 굴려 영웅을 내보낸다 (story.js onDown · wipe · die).
-  //   실시간 전투 중에는 그 길로 들어가지 않는다 — 눕히기만 하고 그 전투에서 뺀다. 원정용 쓰러짐 · 죽음(사망 내성 맥박 · 일으키기)은 3단계에서
-  { const on0 = G.Story.onDown; G.Story.onDown = function (f, rt, p, mo) { if (!rt.bt) return on0.apply(this, arguments); rt.bt.downs++; rt.turn.downs++; say({ k: 'down', id: p.bid, by: mo?.bid ?? null }); }; }
+  // 쓰러짐 · 죽음 (3단계): 옛 함수 그대로 — 쓰러지면 죽어 가는 상태(p.dying)가 서고(story.js onDown), 사망 내성 실패 셋이면 죽는다(die). 이 루프는 그것을 사건으로 알린다 (down · dead — 일어남 up은 unit이).
+  //   묻기 · 후퇴 · 전멸의 몰아 굴림 · 내보내기는 원정이 끈다 (js/game/dive.js hook). 소생(G.Skill.revivify)으로 살아났으면 dead는 안 나간다
+  { const on0 = G.Story.onDown; G.Story.onDown = function (f, rt, p, mo) { on0.apply(this, arguments); if (rt.bt && p.dying) { rt.bt.downs++; say({ k: 'down', id: p.bid, by: mo?.bid ?? null }); } }; }
+  { const die0 = G.Story.die; G.Story.die = function (f, rt, p) { const out = die0.apply(this, arguments); if (rt.bt && p.dead && !p.dying) say({ k: 'dead', id: p.bid }); return out; }; }
+  // 보조 손 공격 스킬(fs_twf — 옛 엔진의 추가 행동): 이 루프에서는 기본 공격의 바퀴에 섞여 나가므로(offOf) 스킬 시계로는 쓰지 않는다
+  { const S = G.Skill.SK.fs_twf, w0 = S.when; S.when = function (c, x) { return !x.rt.bt && w0.apply(this, arguments); }; }
   // 결정타 (2단계): 몬스터의 맞으면 상태(G.Dnd.onHit)와 집중 판정(G.Res.concHit)은 옛 맞는 쪽 함수(hurtMember) 안에서 불린다 — 쪼갠 휘두름 가운데 결정타에만 지나가게 감싼다.
   //   집중 난이도는 받은 피해로 정해지므로 결정타의 피해 × S(= SRD 한 방 크기)로 잰다. 안 그러면 DC 10 내성을 S배 자주 굴린다
   { const on0 = DN.onHit; DN.onHit = function () { if (B.part !== 1) return on0.apply(this, arguments); }; }

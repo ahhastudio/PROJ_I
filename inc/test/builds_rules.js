@@ -14,7 +14,7 @@ for (const b of B.LIST) {
   const m = mk(b.cls, b, 'dwarf');
   for (let lv = 1; lv <= 20; lv++) {
     if (lv > 1) { m.lv = lv; GD.grow(m); }
-    const S = B.slots(m), act = GD.active(m), picks = act.filter(k => GD.isPick(k) && !['it_wonder', 'it_sphere'].includes(k));
+    const S = B.slots(m), act = GD.active(m), picks = act.filter(k => GD.isPick(k) && !['it_wonder', 'it_sphere', 'fs_twf'].includes(k)); // 칸 밖에서 쓰는 것: 든 마법 물건 · 보조 손 공격 (둘째 무기를 든 사람 — 2026-11-30, 전에는 걸러져 쌍수 영웅이 둘째 무기로 치지 않았다)
     ok(`${b.n}: ${lv}레벨 잠긴 칸은 비어 있다`, S.every((k, i) => lv >= B.SLOT_LV[i] || !k));
     ok(`${b.n}: ${lv}레벨 필수 기술은 그 레벨이 되면 칸에`, T.every(t => !t.core || (lv >= t.lv) === (S[t.i] === t.k)), `${S.map(nm).join(' · ')}`);
     ok(`${b.n}: ${lv}레벨 손에 든 기술 = 칸 (칸 밖 기술 없음)`, picks.every(k => B.slotted(m).includes(k)), picks.filter(k => !B.slotted(m).includes(k)).map(nm).join(' · '));

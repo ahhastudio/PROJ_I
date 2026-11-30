@@ -71,7 +71,7 @@ G.Builds = (() => {
     { id: 'surgecaster', cls: 'mage', n: '쇄도 주문사', w: W_MC, mc: { cls: 'dragoon', from: 4, n: 2 }, core: ['sr_chroma', 'sr_sray', 'sr_surge', 'sr_fireball'], sug: ['sr_second', 'sr_haste', 'sr_chain', 'sr_meteor'], opts: { mm: ['sr_quicken', 'mm_empower'] } },
   ];
   const byId = id => LIST.find(b => b.id === id) || null, base = m => (G.MC?.base ? G.MC.base(m) : m);
-  const ITEMS = new Set(['it_wonder', 'it_sphere']);
+  const ITEMS = new Set(['it_wonder', 'it_sphere']), FIXED = new Set([...ITEMS, 'fs_twf']); // FIXED: 고르는 기술(행동 · 추가 행동)이지만 칸에 없어도 쓰는 것 — 든 마법 물건 · 보조 손 공격 (아래 칸 걸러내기)
   // 그 기술이 어느 직업의 것인가 (계획 안의 직업 중) · 그 직업의 지금 레벨
   const classes = b => [b.cls].concat(b.mc ? [b.mc.cls] : []);
   const subSig = (c, k) => Object.values(D.ADV).some(A => A.base === c && A.sig.includes(k));
@@ -154,8 +154,10 @@ G.Builds = (() => {
   const timeline = b => { if (typeof b === 'string') b = byId(b); if (!b) return []; return SLOT_LV.map((lv, i) => ({ i, open: lv, core: !!b.core[i], k: b.core[i] || null, n: b.core[i] ? D.MSKILLS[b.core[i]]?.n || b.core[i] : null, lv: b.core[i] ? coreLv(b, i) : lv })); };
   // ── 엔진에 잇기 ──
   // 칸 걸러내기: 빌드를 가진 사람은 고르는 기술(행동 · 추가 행동)을 칸에 든 것만 쓴다. 늘 적용되는 기능 · 고정 기능(전투 방식 · 영창 · 초마법)은 그대로
-  //   칸에 들었는데 엔진 목록에 없는 것은 더한다: 몸(run)이 있는 스킬, 그리고 계열 패시브 (2026-11-30 — 계열 패시브(js/rules/lines.js의 ln_parry · ln_beast …)는 몸이 없어 여기서 빠졌고, 등록증에는 보이는데 G.Fantasy.sk가 늘 false라 한 번도 발동하지 않았다)
-  { const active0 = GD().active; GD().active = m => { const out = active0(m), b = base(m); if (!byId(b?.build)) return out; const s = new Set(slotted(b)); return out.filter(k => !GD().isPick(k) || s.has(k) || ITEMS.has(k)).concat([...s].filter(k => !out.includes(k) && (G.Skill.SK[k]?.run || (D.MSKILLS[k]?.line && D.MSKILLS[k].passive)))); }; }
+  //   칸에 든 것은 전부 켠다 (2026-11-30): 엔진 목록(레벨이 되어야 생기는 기능 · 준비한 주문)에 없어도 더한다 — 영웅 모델은 「성급 = 처음부터 가진 스킬 수」라 칸이 SRD 레벨보다 먼저 열린다 (3성 1레벨 파이터의 향상된 치명타).
+  //     전에는 몸(run)이 있는 스킬만 더해서, 늘 적용 · 반응 · 맞힌 뒤에 붙는 스킬(계열 패시브 열, SRD 패시브 스물넷쯤 — 불굴 · 직감 회피 · 보호의 오라 · 작열 강타 …)이 등록증에는 보이는데 G.Fantasy.sk가 false라 발동하지 않았다
+  //   보조 손 공격(fs_twf — 둘째 경량 무기로 한 번 더)은 칸 밖에서 늘 쓴다: 추가 행동이라 고르는 기술로 분류되지만 고르는 것이 아니라 든 무기의 속성이다 (SRD 경량 — 엔진 목록에는 쌍수 전투 방식이나 둘째 무기가 있을 때만 든다, bridge.js). 전에는 여기서 걸러져 쌍수 영웅이 둘째 무기로 한 번도 치지 않았다
+  { const active0 = GD().active; GD().active = m => { const out = active0(m), b = base(m); if (!byId(b?.build)) return out; const s = new Set(slotted(b)); return out.filter(k => !GD().isPick(k) || s.has(k) || FIXED.has(k)).concat([...s].filter(k => !out.includes(k))); }; }
   // 레벨이 올랐다: 다중 직업 빌드는 그 레벨을 계획한 직업으로, 그 뒤 칸을 다시 든다 · 레벨업 카드 (새 필수 기술 알림 · 열린 자유 칸 고르기)
   { const grow0 = GD().grow; GD().grow = function (m) {
     const b = byId(m.build);

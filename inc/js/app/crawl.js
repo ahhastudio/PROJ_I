@@ -318,8 +318,8 @@ const CRAWL = (() => {
     REWARDUI.record(sum, () => { location.href = location.pathname + KEEPQ; });
   }
 
-  // ── 전투로 넘기기: 탐사 규칙(RUN)의 파티 체력과 쿼터뷰 인물을 차례로 맞춘다 (파이터 ↔ 파이터, 위저드 ↔ 위저드, 클레릭 ↔ 클레릭) ──
-  const pair = () => R.party.map((p, i) => [p, st.party[i]]).filter(([p, m]) => p && m);
+  // ── 전투로 넘기기: 탐사 규칙(RUN)의 파티 체력과 쿼터뷰 인물을 영웅 번호로 맞춘다 (G.Dive.pair — 순번으로 맞추면 엔진이 몸을 하나 빼는 순간 한 칸씩 밀렸다, 2026-11-30) ──
+  const pair = () => G.Dive.pair(st, R);
   // 치유 물약은 전투 동안 엔진 가방으로 (엔진 AI가 마신다) — 전투가 끝나면 남은 만큼 돌아온다
   const POT = 'Potion of Healing', bag = () => G.Items.bag(G.S.w.fantasy);
   function syncToG() { for (const [p, m] of pair()) { if (m.dead) { p.hp = 0; p.dead = true; } else p.hp = Math.max(1, Math.round(p.max * m.hp / m.max)); } bag()[POT] = st.items.potion || 0; lvSnap = R.party.map(p => ({ p, lv: p.merc?.lv })); }
