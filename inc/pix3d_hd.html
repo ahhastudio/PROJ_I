@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pix3d hd</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07060c; overflow: hidden; }
+  canvas { display: block; position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; }
+  #ui { pointer-events: none; }
+  #fps { position: fixed; left: 6px; top: 4px; font: 11px monospace; color: #8a8; pointer-events: none; z-index: 2; }
+</style>
+<!-- 시험 페이지 (버리기 쉬움): HD 3D 던전(Quaternius) + 블룸 + LAYERLAB 인형(2D 층) + 선 그림 이펙트(js/render/vfx.js VEC). ?juice=0 연출 끔 · ?bloom= 세기 · ?fxk= 이펙트 크기 · ?seed= · ?t0= · ?zm= -->
+<script>globalThis.G = globalThis.G || {}; var q = new URLSearchParams(location.search); /* vfx.js가 읽는 전역 */</script>
+<script src="js/explore/core.js"></script>
+<script src="js/explore/data.js"></script>
+<script src="js/explore/rooms.js"></script>
+<script src="js/explore/combat.js"></script>
+<script src="js/explore/gen.js"></script>
+<script src="js/explore/rules.js"></script>
+<script src="js/game/floor.js"></script>
+<script src="js/render/paperdoll.js"></script>
+<script type="importmap">{ "imports": { "three": "./pix3d/lib/three.module.js" } }</script>
+</head>
+<body>
+<div id="fps"></div>
+<canvas id="ui"></canvas>
+<script src="js/render/vfx.js"></script>
+<script type="module" src="pix3d/hd_main.js"></script>
+</body>
+</html>

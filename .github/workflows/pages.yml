@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           mkdir -p dist/inc
-          cp -r inc/index.html inc/style.css inc/app.css inc/dive.html inc/run.html inc/run.css inc/px_lab.html inc/pix3d.html inc/pix3d inc/char_lab inc/js inc/assets dist/inc/
+          cp -r inc/index.html inc/style.css inc/app.css inc/dive.html inc/run.html inc/run.css inc/px_lab.html inc/pix3d.html inc/pix3d_hd.html inc/pix3d inc/char_lab inc/js inc/assets dist/inc/
           echo '<meta http-equiv="refresh" content="0;url=inc/dive.html">' > dist/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
