@@ -37,6 +37,6 @@ export function face(cv, m) {
   if (!cv || !m) return false; const p = portrait(m); if (!p) return false;
   // 작은 칸(도트 얼굴용 낮은 해상도 · pixelated)은 보이는 크기 × 화면 배율로 키운다 — 보이는 크기는 그대로
   if (!cv.dataset.r3 && cv.clientWidth) { const d = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; cv.style.width = w + 'px'; cv.style.height = h + 'px'; cv.width = Math.round(w * d); cv.height = Math.round(h * d); cv.style.imageRendering = 'auto'; cv.dataset.r3 = '1'; }
-  const x = cv.getContext('2d'), s = Math.max(cv.width, cv.height); x.imageSmoothingEnabled = true; x.clearRect(0, 0, cv.width, cv.height);
+  const x = cv.getContext('2d'), s = Math.min(Math.max(cv.width, cv.height), cv.height * 1.1); // 넓은 칸(큰 그림)은 높이에 맞춰 가운데 x.imageSmoothingEnabled = true; x.clearRect(0, 0, cv.width, cv.height);
   x.drawImage(p, (cv.width - s) / 2, cv.height - s, s, s); return true;
 }

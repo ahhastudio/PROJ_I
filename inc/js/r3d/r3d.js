@@ -3,16 +3,13 @@
 // #c는 투명하게 남겨 입력(탭 · 배치 끌기 · 겨누기)을 그대로 받고, 3D 캔버스는 그 아래. UI.toStage · place · tileAt는 3D 투영으로 바꿔 끼운다.
 import * as THREE from 'three';
 import { GLTFLoader } from '../../pix3d/lib/loaders/GLTFLoader.js';
-import { EffectComposer } from '../../pix3d/lib/postprocessing/EffectComposer.js';
-import { RenderPass } from '../../pix3d/lib/postprocessing/RenderPass.js';
-import { ShaderPass } from '../../pix3d/lib/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from '../../pix3d/lib/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from '../../pix3d/lib/postprocessing/OutputPass.js';
 import { makeLevel } from './level.js';
+import { makePost } from './post.js';
 import { makeActors, preload } from './actors3d.js';
 import { makeFx } from './fx3d.js';
 import { makeProps } from './props3d.js';
 import { face } from './portrait3d.js';
+import { hall } from './hall3d.js';
 
 const Q = new URLSearchParams(location.search), num0 = (k, d) => Q.has(k) ? +Q.get(k) : d;
 const INK = num0('ink', 1), CR = num0('cr', 0.5), BLOOM = num0('bloom', 0.55);
@@ -40,38 +37,14 @@ const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
 const camDir = new THREE.Vector3(1, 1.15, 1.25).normalize(), CAM_D = 50;
 const look = new THREE.Vector3(); let camReady = false;
 
-// ── 합성: 장면 → 외곽선 → 블룸 → 출력
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, cam));
-let rtN = null; const normMat = new THREE.MeshNormalMaterial();
-const inkPass = new ShaderPass({ uniforms: { tDiffuse: { value: null }, tN: { value: null }, tD: { value: null }, px: { value: new THREE.Vector2() }, far: { value: cam.far - cam.near }, cr: { value: CR } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: `uniform sampler2D tDiffuse, tN, tD; uniform vec2 px; uniform float far, cr; varying vec2 vUv;
-    float D(vec2 u){ return texture2D(tD, u).r * far; } vec3 N(vec2 u){ return texture2D(tN, u).rgb * 2. - 1.; }
-    void main(){
-      vec4 c = texture2D(tDiffuse, vUv); float d = D(vUv); vec3 n = N(vUv); float sil = 0., cre = 0.;
-      for (int i = 0; i < 8; i++) {
-        float a = float(i) * .7854; vec2 o = vec2(cos(a), sin(a)) * px; float dd = D(vUv + o) - d;
-        sil = max(sil, smoothstep(.12, .3, dd));
-        if (abs(dd) < .12) cre = max(cre, smoothstep(.55, .8, 1. - dot(n, N(vUv + o))));
-      }
-      if (d > far * .999) sil = cre = 0.;
-      vec3 ink = c.rgb * vec3(.16, .12, .22) + vec3(.002, .001, .006);
-      c.rgb = mix(c.rgb, ink, max(sil, cre * cr));
-      gl_FragColor = c;
-    }` });
-if (INK > 0) composer.addPass(inkPass);
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), BLOOM, 0.4, 0.9));
-composer.addPass(new OutputPass());
+const post = makePost(renderer, scene, cam, { ink: INK, cr: CR, bloom: BLOOM });
 
 let CW = 1, CH = 1, DPR = 1, SW = 1, SH = 1;
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight; DPR = devicePixelRatio || 1;
-  if (w === SW && h === SH && rtN) return; SW = w; SH = h; CW = Math.round(w * DPR); CH = Math.round(h * DPR);
-  renderer.setPixelRatio(DPR); renderer.setSize(w, h); composer.setPixelRatio(DPR); composer.setSize(w, h);
+  if (w === SW && h === SH) return; SW = w; SH = h; CW = Math.round(w * DPR); CH = Math.round(h * DPR);
+  post.resize(w, h, DPR); cv.style.width = w + 'px'; cv.style.height = h + 'px';
   ui.width = CW; ui.height = CH; ui.style.width = w + 'px'; ui.style.height = h + 'px';
-  rtN?.dispose(); rtN = new THREE.WebGLRenderTarget(CW, CH, { depthTexture: new THREE.DepthTexture(CW, CH) });
-  const U = inkPass.uniforms, p = Math.max(1, Math.round(DPR * 1.3)); U.tN.value = rtN.texture; U.tD.value = rtN.depthTexture; U.px.value.set(p / CW, p / CH);
 }
 function frameCam(r, dt) {
   const zk = (typeof DIVEUI !== 'undefined' && DIVEUI.zk) || 1, VIEW_H = num0('vh', 15) / zk, asp = SW / SH;
@@ -119,10 +92,9 @@ R3D.draw = (r, dt) => {
   { const [jx, jy] = JU.step(dt); const tr = Math.abs(jx) + Math.abs(jy) > .3 ? `translate(${(jx / 3).toFixed(1)}px,${(jy / 3).toFixed(1)}px)` : ''; cv.style.transform = tr; }
   fx.queue(r); fx.tick(dt);
   ux.setTransform(1, 0, 0, 1, 0, 0); ux.clearRect(0, 0, CW, CH); fx.overlay(r, CW, CH, DPR, actors);
-  if (INK > 0) { scene.overrideMaterial = normMat; const bg = scene.background; scene.background = null; renderer.setClearColor(0x8080ff, 1);
-    renderer.setRenderTarget(rtN); renderer.render(scene, cam); renderer.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; }
-  composer.render(dt);
+  post.render(dt);
   document.body.dataset.floor = 'ready';
 };
 R3D.ready = true;
-window.__r3d = { scene, cam, level, look, actors, fx };
+window.__r3d = { scene, cam, level, look, actors, fx, DG };
+R3D.hall = hall;

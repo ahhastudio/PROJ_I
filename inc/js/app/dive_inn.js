@@ -75,6 +75,10 @@ const DIVEINN = (() => {
     let W = 0, H = 0, F = 0, P = null, k = 1, cw0 = 0, ch0 = 0, side0 = 0, last = performance.now();
     const tall = [], born = performance.now() / 1000, btn = [];
     if (!acts.has(cur)) { acts.clear(); acts.set(cur, born); }
+    const whoHtml = () => cs.map(c => { const st = stOf(S, c), on = team.includes(c) && st !== 'dead';
+        return `<button data-in="${c}" class="in-g ${st}${on ? ' on' : ''}${c === cur ? ' cur' : ''}"><span>${st === 'dead' ? UI.px('skull') : ''}${on || c === cur || st === 'dead' ? esc(S.roster[c]?.m.name || '') : ''}</span></button>`; }).join('');
+    // 3D 길드 홀 (js/r3d/hall3d.js — 원정과 같은 툰): 실렸으면 그쪽이 그리고 단추 자리를 잡는다. 실리는 중이면 잠깐 뒤 다시
+    if (window.R3D_WANT) { if (!window.R3D?.hall) { setTimeout(() => el.isConnected && scene(el, S, cur), 300); return; } who.innerHTML = whoHtml(); return R3D.hall({ el, cv, guild, S, cur, cs, team, btns: [...who.children], merc: c => merc(S, c), big }); }
     const goal = i => { const c = cs[i], n = team.indexOf(c); return n >= 0 && stOf(S, c) === 'in' ? P.line(team.length)(n) : P.seats[i % P.seats.length]; };
     const fit = () => { const cw = el.clientWidth || 360, ch = el.clientHeight || 240, info = guild.querySelector('.in-info'), bot = guild.querySelector('.in-bot'), land = cw > ch, side = (land ? info?.offsetWidth || 0 : 0) * 1e4 + (bot?.offsetHeight || 0) + (land ? 0 : info?.offsetHeight || 0); if (cw === cw0 && ch === ch0 && side === side0) return; cw0 = cw; ch0 = ch; side0 = side;
       const dpr = Math.max(1, devicePixelRatio || 1); k = Math.max(1, Math.round(Math.min(ch / (land ? 176 : 260), cw / (land ? 340 : 190)) * dpr)) / dpr; // 배율은 기기 화소의 정수배
@@ -82,8 +86,7 @@ const DIVEINN = (() => {
       F = land ? Math.round(W - (info?.offsetWidth || 0) / k) : W; const B = Math.round(H - ((bot?.offsetHeight || 0) + (land ? 0 : info?.offsetHeight || 0) + 4) / k);
       P = plan(F, B); room(back.getContext('2d'), W, H, F, P, S); at.forEach((v, c) => { v.snap = true; }); marks(); };
     const marks = () => {
-      who.innerHTML = cs.map(c => { const st = stOf(S, c), on = team.includes(c) && st !== 'dead';
-        return `<button data-in="${c}" class="in-g ${st}${on ? ' on' : ''}${c === cur ? ' cur' : ''}"><span>${st === 'dead' ? UI.px('skull') : ''}${on || c === cur || st === 'dead' ? esc(S.roster[c]?.m.name || '') : ''}</span></button>`; }).join('');
+      who.innerHTML = whoHtml();
       cs.forEach((c, i) => { btn[i] = who.children[i]; });
       const hot = (t, a, b, w, h) => { const b0 = guild.querySelector(`.dv-gtabs [data-tab="${t}"]`); if (b0) Object.assign(b0.style, { left: a * k + 'px', top: b * k + 'px', width: w * k + 'px', height: h * k + 'px' }); };
       hot('roster', 2, 18, P.bar - 4, P.wall - 14); hot('tree', P.pos.board - 18, 18, 36, 34); if (P.pos.win) hot('recruit', P.pos.win - 16, 16, 32, 32); else hot('recruit', 2, P.wall + 2, P.bar - 4, 26); if (P.pos.fire) hot('stash', P.pos.fire - 20, 18, 40, P.wall - 20); else hot('stash', P.door - 40, P.wall + 2, 34, 26); hot('dex', P.pos.shelf - 17, 16, 34, P.wall - 16); hot('disp', P.pos.map - 16, 18, 32, 28); hot('go', P.door - 4, P.wall - 48, 36, 50); };
