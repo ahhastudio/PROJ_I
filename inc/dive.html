@@ -42,5 +42,6 @@
 </script>
 <!-- 파일 사이에서 최상위 이름을 공유한다: 순서가 곧 의존 순서. MANIFEST.fixed의 큰 정적 파일은 캐시를 쓴다 -->
 <script>for (const p of [...MANIFEST.game, ...MANIFEST.explore.filter(p => !p.endsWith('/ui')), ...MANIFEST.render]) document.write(`<script src="${p}.js${MANIFEST.fixed.includes(p) ? '' : `?v=${VER}`}"><\/script>`);</script>
+<script>if (new URLSearchParams(location.search).get('r3d') === '1') document.write(`<script type="importmap">{ "imports": { "three": "./pix3d/lib/three.module.js" } }<\/script><script type="module" src="js/r3d/r3d.js?v=${typeof VER !== 'undefined' ? VER : 0}"><\/script>`); /* three.js 툰 화면 (js/r3d) */</script>
 </body>
 </html>
