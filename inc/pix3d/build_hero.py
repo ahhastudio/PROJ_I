@@ -9,7 +9,8 @@ HAIR = BASE + 'Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/'
 WPN = Q + 'lowpoly-medieval-weapons/FBX/'
 args = sys.argv[sys.argv.index('--') + 1:]; OUT, SEX = args[0], args[1]
 KEEP = {'Idle_Loop': 'Idle', 'Sword_Idle': 'Idle_Weapon', 'Walk_Loop': 'Walk', 'Jog_Fwd_Loop': 'Run', 'Sword_Attack': 'Sword_Attack',
-        'Spell_Simple_Shoot': 'Spell', 'Spell_Simple_Idle_Loop': 'Spell_Idle', 'Hit_Chest': 'Hit', 'Death01': 'Death'}
+        'Spell_Simple_Shoot': 'Spell', 'Spell_Simple_Idle_Loop': 'Spell_Idle', 'Hit_Chest': 'Hit', 'Death01': 'Death',
+        'Pistol_Shoot': 'Bow_Shoot', 'Pistol_Aim_Neutral': 'Bow_Idle', 'Punch_Jab': 'Punch'}  # 활: UAL에 활 동작이 없어 팔을 뻗는 사격 동작으로
 HAIRS = ['Hair_Buns', 'Hair_Buzzed', 'Hair_BuzzedFemale', 'Hair_Long', 'Hair_SimpleParted'] + (['Hair_Beard'] if SEX == 'Male' else [])
 TEX = 512
 
@@ -60,6 +61,15 @@ for o in sw: o.data.transform(o.matrix_world); o.matrix_world = Matrix(); o.data
 for o in list(bpy.data.objects):
     if o.type != 'MESH' and o is not arm: bpy.data.objects.remove(o)
 sword = join(sw, 'W_Sword')
+# 다른 무기 (같은 팩 · 같은 배율): 손잡이 쪽(아래 grip 비율)을 손에. 활은 가운데를 쥔다
+def weapon(fbx, name, grip=0.12, k=.19):
+    obs = [o for o in imp(WPN + fbx) if o.type == 'MESH']
+    for o in obs: o.data.transform(o.matrix_world); o.matrix_world = Matrix(); o.data.transform(Matrix.Scale(k, 4))
+    for o in list(bpy.data.objects):
+        if o.type != 'MESH' and o is not arm: bpy.data.objects.remove(o)
+    w = join(obs, name); zs = [v.co.z for v in w.data.vertices]; z0, z1 = min(zs), max(zs)
+    w.data.transform(Matrix.Translation((0, 0, -(z0 + (z1 - z0) * grip)))); return w
+extra = [weapon('Bow_Wooden.fbx', 'W_Bow', 0.5), weapon('Dagger.fbx', 'W_Dagger'), weapon('Spear.fbx', 'W_Spear', 0.3), weapon('Axe.fbx', 'W_Axe'), weapon('Hammer_Small.fbx', 'W_Hammer')]
 T = Matrix.Translation; wood = mat('staff_wood', (.42, .27, .14))
 st = [prim('cyl', wood, T((0, 0, -.75)), r0=.024, r1=.02, h=1.8), prim('sph', mat('staff_gem', (.55, .85, 1.0)), T((0, 0, 1.13)), s=(.055, .055, .085), n=6, v=4)]
 for i in range(3):
@@ -71,7 +81,7 @@ HM = arm.matrix_world @ arm.pose.bones['hand_r'].matrix
 F = (HM.to_3x3() @ Vector((0, 1, 0))).normalized(); grip = HM.translation + F * .08 + Vector((0, 0, -.02))
 D = Vector((0, -1, 0)); D = (D - F * D.dot(F)).normalized(); X = F.cross(D).normalized()
 GW = Matrix(((X.x, F.x, D.x, grip.x), (X.y, F.y, D.y, grip.y), (X.z, F.z, D.z, grip.z), (0, 0, 0, 1)))
-for o in (sword, staff):
+for o in (sword, staff, *extra):
     o.parent = arm; o.parent_type = 'BONE'; o.parent_bone = 'hand_r'; o.matrix_parent_inverse.identity(); bpy.context.view_layer.update(); o.matrix_world = GW
 arm.data.pose_position = 'POSE'
 

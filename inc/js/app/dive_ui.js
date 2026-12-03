@@ -916,12 +916,12 @@ const DIVEUI = (() => {
       if (o.k === 'gear') { const card = () => { if (el.querySelector('.l3-card')) return; const x = D.xInfo(o.e.x), c = document.createElement('div'); c.className = 'l3-card'; c.innerHTML = `<b class="r${o.r || 0}">${esc(o.e.n)}</b><small>${D.RARITY[o.r || 0]} · ${esc(x.slotN || '')}</small>${x.lines?.length ? `<ul>${x.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}`; el.append(c); };
         el.querySelector('.l3-inf').onclick = ev => { ev.stopPropagation(); card(); }; // 터치: 「i」로 연다 (마우스는 올리면 열리고 떠나면 닫힌다)
         el.onmouseenter = card; el.onmouseleave = () => el.querySelector('.l3-card')?.remove(); }
-      return { el, x: cx, y: cy, d: i - (offer.length - 1) / 2 }; }); // 쓰러진 자리를 가운데로 화면 가로로 늘어선다 (l3Tick)
+      return { el, x: cx, y: cy, d: i - (offer.length - 1) / 2 }; }); // 화면 가운데에 가로로 늘어선다 (l3Tick)
     l3Tick();
     if ((run.over || S.autoOn || q.get('fork') === '0') && !q.get('lhold')) tm = setTimeout(() => take(D.lootAuto(st, offer)), L3_WAIT / Math.max(1, spd()));
   }
   function l3Tick() { if (!l3.length) return; const sg = $('stage'), W = sg.clientWidth, H = sg.clientHeight, [ct, cb] = cover(), h = l3[0].el.offsetHeight || 76, y0 = ct + h * 0.7 + 14, y1 = Math.max(y0, H - cb - h * 0.3 - 8); // 위 막대 · 파티 칸에 가리지 않게 (가리면 못 누른다)
-    const w = (l3[0].el.offsetWidth || 76) + 10, half = w * (l3.length - 1) / 2 + w / 2, [X0, Y0] = UI.toStage(l3[0].x, l3[0].y, 0), X = Math.max(half, Math.min(W - half, X0)), Y = Math.max(y0, Math.min(y1, Y0));
+    const w = (l3[0].el.offsetWidth || 76) + 10, half = w * (l3.length - 1) / 2 + w / 2, [X0, Y0] = UI.toStage(l3[0].x, l3[0].y, 0), X = W / 2, Y = Math.max(y0, Math.min(y1, (ct + H - cb) / 2 + h * 0.2)); // 화면 가운데 (2026-12-03 사용자: 「방 클리어시 카드 뜨는게 화면 정중앙이 아닌거같아」 — 예전엔 쓰러진 자리) · 위 막대 · 파티 칸 사이
     for (const q of l3) q.el.style.transform = `translate(${Math.round(X + q.d * w)}px,${Math.round(Y)}px) translate(-50%,-70%)`; }
   // 축복 표시: 든 것(다음 전투에 걸린다) · 걸린 것(이 전투) — 파티 칸 위 왼쪽에 아이콘 + 수치
   let boonK = '';

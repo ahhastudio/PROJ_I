@@ -26,11 +26,15 @@ export function heroLook(seed, cls) {
     parts: { Body: body, Arms: arms, Legs: slot(), Feet: slot() }, pauld: r() < (cls === 'war' ? 0.7 : 0.15), bracer: arms === 'Ranger' && r() < 0.6, belt: body === 'Ranger' ? 1 + (r() * 2 | 0) : 0,
     tint: { cloth_p: pick(r, CLOTH[cls]) ?? 0xb0a080, cloth_r: pick(r, CLOTH[cls]) ?? 0x6a5a3a } };
 }
-function buildHero(src, look) {
+// 든 무기 (엔티티 e.wpn — 게임 그림 열쇠) → 영웅 모델의 무기 조각. 없으면 계열로 (주문 = 지팡이 · 근접 = 칼 · 몽크 = 맨손)
+const WMAP = { w_bow: 'W_Bow', w_knife: 'W_Dagger', w_spear: 'W_Spear', w_axe: 'W_Axe', w_waraxe: 'W_Axe', w_cleaver: 'W_Axe', w_hammer: 'W_Hammer', w_mace: 'W_Hammer', w_holymace: 'W_Hammer',
+  w_staff: 'W_Staff', w_arcstaff: 'W_Staff', w_gstaff: 'W_Staff', w_sword: 'W_Sword', w_board: 'W_Sword' };
+export const weaponOf = (e, cls) => WMAP[e?.wpn] || (/monk/.test(e?.merc?.cls || '') ? null : cls === 'wiz' ? 'W_Staff' : 'W_Sword');
+function buildHero(src, look, wk) {
   const o = skClone(src.scene), P = look.parts;
-  const on = new Set(['Skin_Head', 'Eyes', 'Eyebrows', look.cls === 'war' ? 'W_Sword' : 'W_Staff', look.hair, look.beard && 'Hair_Beard', look.hood && 'Ranger_Head_Hood', look.pauld && 'Ranger_Acc_Pauldron',
+  const on = new Set(['Skin_Head', 'Eyes', 'Eyebrows', wk, look.hair, look.beard && 'Hair_Beard', look.hood && 'Ranger_Head_Hood', look.pauld && 'Ranger_Acc_Pauldron',
     look.bracer && 'Ranger_Arms_Bracer', look.belt && 'Ranger_Body_Belt_' + look.belt, ...Object.entries(P).map(([k, v]) => v + '_' + k)]);
-  const PART = /^(Skin_Head|Eyes|Eyebrows|W_Sword|W_Staff|Hair_|Peasant_|Ranger_)/, drop = [];
+  const PART = /^(Skin_Head|Eyes|Eyebrows|W_|Hair_|Peasant_|Ranger_)/, drop = [];
   o.traverse(m => { if (!m.isBone && PART.test(m.name) && !PART.test(m.parent?.name || '') && !on.has(m.name)) drop.push(m); });
   for (const m of drop) m.removeFromParent();
   o.getObjectByName('W_Staff')?.rotateX(Math.PI);
@@ -54,7 +58,7 @@ const TY = { undead: ['Ghost_Skull.glb', 1.3, 0xffffff], fiend: ['Demon.glb', 1.
   giant: ['Yeti.glb', 2.3, 0xc0a080], elemental: ['Hywirl.glb', 1.6, 0xffb070], plant: ['MushroomKing.glb', 1.5, 0xffffff], humanoid: ['Rogue.glb', 1.45, 0xffffff], monstrosity: ['Orc_Skull.glb', 1.7, 0xffffff] };
 const monArt = e => { const n = e.n || e.t || ''; for (const [re, f, h, c] of MON) if (re.test(n)) return [f, h, c]; return TY[e.ty] || ['Orc.glb', 1.3, 0xffffff]; };
 const CLIP = { idle: ['Idle_Weapon', 'Idle', 'Flying_Idle', 'Idle_2', 'Spell_Idle'], move: ['Run', 'Walk', 'Fast_Flying', 'Gallop'], atk: ['Sword_Attack', 'Weapon', 'Dagger_Attack', 'Staff_Attack', 'Attack', 'Headbutt', 'Bite_Front', 'Punch'],
-  cast: ['Spell', 'Spell1', 'Staff_Attack', 'Weapon', 'Punch', 'Headbutt'], hit: ['Hit', 'HitReact', 'RecieveHit', 'HitRecieve', 'Idle_HitReact1'], death: ['Death'] };
+  bow: ['Bow_Shoot'], punch: ['Punch'], cast: ['Spell', 'Spell1', 'Staff_Attack', 'Weapon', 'Punch', 'Headbutt'], hit: ['Hit', 'HitReact', 'RecieveHit', 'HitRecieve', 'Idle_HitReact1'], death: ['Death'] };
 
 // 영웅 씨앗: 영웅 번호(h12 …)는 글자라 해시로 (길드 · 원정 · 초상이 같은 모습)
 export const seedOf = m => { const k = String(m?.hid || m?.name || m?.uid || m?.cls || 'x'); let h = 2166136261; for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619); return (h >>> 0) || 1; };
@@ -62,9 +66,9 @@ const BLACK0 = new THREE.Color(0, 0, 0);
 // 모델 하나 (배우 · 초상 공용): e = 엔티티(kind 'mon' 이면 몬스터, 아니면 e.merc가 영웅 기록). 모델이 아직 안 왔으면 null
 export function buildModel(e) {
     const mon = e.kind === 'mon';
-    let gltf, obj, H, tint = 0xffffff, look = null;
+    let gltf, obj, H, tint = 0xffffff, look = null, wk = null;
     if (mon) { const [f, h, c] = monArt(e); gltf = want(f); if (!gltf) return null; obj = skClone(gltf.scene); const cells = G.Dnd?.cells ? G.Dnd.cells(e) : 1; H = h * (cells > 1 ? 1 + (cells - 1) * 0.55 : 1); tint = c; }
-    else { const cls = CASTER.test(e.merc?.cls || '') ? 'wiz' : 'war'; look = heroLook(seedOf(e.merc || e), cls); gltf = want(look.sex === 'm' ? 'hero_m.glb' : 'hero_f.glb'); if (!gltf) return null; obj = buildHero(gltf, look); H = 1.5 * (look.sex === 'f' ? 0.96 : 1); }
+    else { const cls = CASTER.test(e.merc?.cls || '') ? 'wiz' : 'war'; look = heroLook(seedOf(e.merc || e), cls); gltf = want(look.sex === 'm' ? 'hero_m.glb' : 'hero_f.glb'); if (!gltf) return null; wk = weaponOf(e, cls); obj = buildHero(gltf, look, wk); H = 1.5 * (look.sex === 'f' ? 0.96 : 1); }
     const mats = [];
     obj.traverse(m => { if (!m.isMesh) return; m.castShadow = false; m.frustumCulled = false;
       const cv = s => { const role = (s.name || '').split('.')[0];
@@ -79,7 +83,7 @@ export function buildModel(e) {
     const idle = A[clip('idle')]; idle?.play(); mix.update(0); obj.updateMatrixWorld(true); let top = 0; const v = new THREE.Vector3();
     obj.traverse(b => { if (b.isBone) top = Math.max(top, b.getWorldPosition(v).y); }); idle?.stop();
     obj.scale.multiplyScalar(H * 0.9 / (top || 1));
-    return { obj, mix, A, clip, H, mats, mon, look };
+    return { obj, mix, A, clip, H, mats, mon, look, wk };
 }
 
 export function makeActors(scene) {
@@ -87,9 +91,9 @@ export function makeActors(scene) {
   const WHITE = new THREE.Color(1.4, 1.4, 1.4), BLACK = new THREE.Color(0, 0, 0);
   const shadowG = new THREE.CircleGeometry(0.42, 20).rotateX(-Math.PI / 2), shadowM = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
   function make(e) {
-    const M = buildModel(e); if (!M) return null; const { obj, mix, A, clip, H, mats, mon, look } = M;
+    const M = buildModel(e); if (!M) return null; const { obj, mix, A, clip, H, mats, mon, look, wk } = M;
     const root = new THREE.Group(); root.add(obj); const sh = new THREE.Mesh(shadowG, shadowM); sh.scale.setScalar(Math.min(2.5, H / 1.5)); sh.position.y = 0.01; root.add(sh); scene.add(root);
-    const me = { e, root, obj, mix, A, clip, cur: null, H, mats, mon, look, flash: 0, lu: e._lu, hit: e._hit, dieT: 0, px: e._dx ?? e.x, pz: e._dy ?? e.y, face: 0, lock: 0 };
+    const me = { e, root, obj, mix, A, clip, cur: null, H, mats, mon, look, wk, flash: 0, lu: e._lu, hit: e._hit, dieT: 0, px: e._dx ?? e.x, pz: e._dy ?? e.y, face: 0, lock: 0 };
     me.play = (k, once, dur) => { const n = clip(k), a = A[n]; if (!a) return; if (me.cur === a && !once) return; a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = !!once; a.timeScale = dur ? a.getClip().duration / dur : 1; a.play(); if (me.cur && me.cur !== a) me.cur.crossFadeTo(a, 0.12, false); me.cur = a; if (once && k !== 'death') me.lock = dur || a.getClip().duration; };
     return me;
   }
@@ -112,7 +116,7 @@ export function makeActors(scene) {
       a.obj.rotation.y = a.face;
       // 동작: 공격 · 맞음은 한 번(잠금), 아니면 걷기 · 서기
       a.lock = Math.max(0, a.lock - dt);
-      if (e._lu && e._lu !== a.lu) { a.lu = e._lu; const ranged = e._mel === false || /mage|wiz|sorc|warlock|cleric|druid|archer|bard/.test(e.merc?.cls || ''); a.play(ranged && !mon ? 'cast' : 'atk', true, 0.62); }
+      if (e._lu && e._lu !== a.lu) { a.lu = e._lu; const ranged = e._mel === false || /mage|wiz|sorc|warlock|cleric|druid|archer|bard/.test(e.merc?.cls || ''); a.play(mon ? 'atk' : a.wk === 'W_Bow' ? 'bow' : !a.wk ? 'punch' : ranged && a.wk === 'W_Staff' ? 'cast' : 'atk', true, 0.62); }
       else if (e._hit && e._hit !== a.hit) { a.hit = e._hit; a.flash = 0.09; if (!a.lock) a.play('hit', true, 0.35); }
       if (!a.lock) a.play(moving ? 'move' : 'idle');
       a.mix.update(dt);

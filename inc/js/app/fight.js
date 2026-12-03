@@ -23,7 +23,8 @@ const FIGHT = (() => {
   const TICK = () => G.Battle.TUNE.TICK, BASIC_FX = { fx_holy: 'sr_sflame', fx_zap: 'sr_eb' }; // 기본 공격 소마법의 이펙트 (fantasy.js allyAttack0과 같은 표)
   const all = () => R.party.concat(R.mons, R.sums || []), bodyOf = id => F.ids.get(id) || null; // F.ids: 사건의 id → 몸 (죽어 목록에서 빠진 몸도 이름을 읽게 틱마다 적어 둔다)
   const note = () => { for (const e of all()) if (e.bid != null) F.ids.set(e.bid, e); };
-  const rtX = () => (typeof DIVEUI !== 'undefined' && DIVEUI.on ? (G.S.w.fantasy.turnX || 2) / 2 : G.Turn.speed(G.S.w.fantasy)); // 원정의 turnX는 2 · 4 · 8 (옛 화면은 1 · 2 · 4)
+  const TEMPO = +(typeof q !== 'undefined' && q.get('tempo')) || 1.2; // 원정 전투 기본 빠르기 (2026-12-03 사용자: 「전투 템포를 약간 빠르게」) — 걷기 · 휘두름 · 스킬 간격이 같이 빨라진다 (규칙 수치는 그대로)
+  const rtX = () => (typeof DIVEUI !== 'undefined' && DIVEUI.on ? (G.S.w.fantasy.turnX || 2) / 2 * TEMPO : G.Turn.speed(G.S.w.fantasy)); // 원정의 turnX는 2 · 4 · 8 (옛 화면은 1 · 2 · 4)
   function startRT() {
     G.Dice.end(); F.rt = true; F.quiet = true; F.over = null; G.Feed.clear(); F.ids = new Map(); rtSel = null; rtHov = null; rtPv = null; rtNoAt = null;
     if (!F.intro) begin();

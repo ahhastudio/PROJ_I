@@ -19,15 +19,17 @@ const R3D = window.R3D = { on: true, ready: false };
 // ── 화면: 3D 캔버스를 #c 아래에, #c는 투명 (입력은 #c가 받는다)
 const stage = document.getElementById('stage'), c0 = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.35;
 const cv = renderer.domElement; cv.id = 'c3'; cv.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:0;';
 c0.before(cv); c0.style.opacity = '0'; c0.style.position = 'relative'; c0.style.zIndex = '1';
 const ui = document.createElement('canvas'); ui.id = 'c3ui'; ui.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:1;'; c0.after(ui);
 const ux = ui.getContext('2d');
 
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0a0912);
-scene.add(new THREE.HemisphereLight(0x7080c8, 0x1c1628, 0.6));
-const sun = new THREE.DirectionalLight(0xa0b0ff, 0.4); sun.position.set(5, 14, 9); scene.add(sun, sun.target);
+// 바탕 밝기: 횃불 · 등불과 따로 판 전체가 읽히게 (몬스터가 어둠에 묻히던 것) — ?amb= 배수
+const AMB = num0('amb', 1);
+scene.add(new THREE.HemisphereLight(0x98a0d0, 0x3a3048, 1.25 * AMB));
+const sun = new THREE.DirectionalLight(0xc0c8ff, 0.75 * AMB); sun.position.set(5, 14, 9); scene.add(sun, sun.target);
 // 횃불 빛: 미리 만든 PointLight를 카메라 가까운 횃불에 옮겨 단다 (빛 개수가 바뀌면 셰이더를 다시 짓는다)
 const TL = Array.from({ length: 6 }, () => { const L = new THREE.PointLight(0xff9a40, 0, 6, 2); scene.add(L); return L; });
 // 들고 다니는 등불: 파티 가운데 위
@@ -88,10 +90,11 @@ R3D.draw = (r, dt) => {
   if (typeof settle === 'function') settle(r, dt); // 표시 위치(_dx · _dy)를 걸음에 맞춰 (쿼터뷰가 하던 일)
   if (r.map !== lastMap) { lastMap = r.map; actors.clear(); fx.clear(); camReady = false; }
   if (window.DEP_DRAW) DEP_DRAW(); // 배치 칸 (main.js가 쿼터뷰 그리기 전에 하던 일)
-  level.build(r); frameCam(r, dt); lights(r, t); actors.update(r, dt); props.sync(r, t);
+  // 한 부분이 터져도 화면은 돈다 (그 부분만 콘솔에)
+  for (const [n, f] of [['level', () => level.build(r)], ['cam', () => frameCam(r, dt)], ['light', () => lights(r, t)], ['actors', () => actors.update(r, dt)], ['props', () => props.sync(r, t)]]) try { f(); } catch (err) { if (!R3D['e_' + n]) { R3D['e_' + n] = 1; console.error('r3d', n, err); } }
   try { if (typeof runVis === 'function') runVis(r); } catch (err) { /* 2D 연출 대기열 비우기 */ }
   { const [jx, jy] = JU.step(dt); const tr = Math.abs(jx) + Math.abs(jy) > .3 ? `translate(${(jx / 3).toFixed(1)}px,${(jy / 3).toFixed(1)}px)` : ''; cv.style.transform = tr; }
-  fx.queue(r); fx.tick(dt);
+  try { fx.queue(r); fx.tick(dt); } catch (err) { if (!R3D.e_fx) { R3D.e_fx = 1; console.error('r3d fx', err); } }
   ux.setTransform(1, 0, 0, 1, 0, 0); ux.clearRect(0, 0, CW, CH); fx.overlay(r, CW, CH, DPR, actors);
   post.render(dt);
   document.body.dataset.floor = 'ready';

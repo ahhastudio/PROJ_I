@@ -13,7 +13,7 @@ export function makeProps(scene, DG) {
   const rock = (s, col = 0x5a5f70) => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0), toon(new THREE.MeshLambertMaterial({ color: col, flatShading: true }), false)); m.position.y = s * 0.6; m.rotation.set(s * 7, s * 13, 0); return m; };
   // 장식 이름 → 만들기 (x, z = 가운데 타일)
   const DEC = {
-    pillar: (x, z) => piece('Column', x, z, 0, 0.32, 0.5), brokenpillar: (x, z) => { const g = new THREE.Group(); g.add(piece('Column', 0, 0, 0, 0.32, 0.18), Object.assign(rock(0.16), { position: new THREE.Vector3(0.45, 0.1, 0.2) })); g.position.set(x, 0, z); return g; },
+    pillar: (x, z) => piece('Column', x, z, 0, 0.32, 0.5), brokenpillar: (x, z) => { const g = new THREE.Group(), r = rock(0.16); r.position.set(0.45, 0.1, 0.2); g.add(piece('Column', 0, 0, 0, 0.32, 0.18), r); g.position.set(x, 0, z); return g; },
     boulder: (x, z) => { const m = rock(0.55); m.position.set(x, 0.33, z); return m; }, rubble: (x, z) => { const g = new THREE.Group(); for (let i = 0; i < 6; i++) { const r = rock(0.07 + hs(x * 9 + i, z) * 0.1); r.position.set((hs(i, x) - .5) * 0.9, 0.05, (hs(z, i) - .5) * 0.9); g.add(r); } g.position.set(x, 0, z); return g; },
     debris: (x, z) => DEC.rubble(x, z), bones: (x, z) => piece('Skull', x, z, hs(x, z) * 6, 0.45), web: (x, z) => piece('Cobweb', x, z, hs(x, z) * 6, 0.45),
     crate: (x, z) => piece('Crate', x, z, hs(x, z) * 3, 0.45), barrel: (x, z) => piece(hs(x, z) < .5 ? 'Barrel' : 'Barrel2', x, z, hs(z, x) * 6, 0.45), urn: (x, z) => piece('Vase', x, z, hs(x, z) * 6, 0.5),
@@ -47,7 +47,7 @@ export function makeProps(scene, DG) {
   function sync(r, t) {
     const m = r.map;
     const dk = (m.ver || 0) + ':' + (r.seenVer || 0) + ':' + m.w;
-    if (dk !== decKey || gDec?.userData.map !== m) { decKey = dk; gDec = rebuild(gDec, decorOf(m).filter(([, x, y]) => seenAt(r, x, y)).map(([o, x, y]) => DEC[o.k]?.(x, y, o) || null)); gDec.userData.map = m; }
+    if (dk !== decKey || gDec?.userData.map !== m) { decKey = dk; gDec = rebuild(gDec, decorOf(m).filter(([, x, y]) => seenAt(r, x, y)).map(([o, x, y]) => { try { return DEC[o.k]?.(x, y, o) || null; } catch (err) { console.error('r3d 장식', o.k, err); return null; } })); gDec.userData.map = m; }
     const ch = (r.chests || []).filter(c => seenAt(r, c.x, c.y)), pr = (m.props || []).filter(P => seenAt(r, P.fx ?? P.x, P.fy ?? P.y)), tr = (r.ex && r.ex.map === m && r.ex.traps || []).filter(T0 => !T0.hidden), gv = (G.iso?.graves || []).filter(g => g.map === m && seenAt(r, g.x, g.y));
     const yk = [ch.map(c => c.x + ',' + c.y).join(';'), pr.map(P => P.x + ',' + P.y + P.sc + P.state).join(';'), tr.map(T0 => T0.x + ',' + T0.y).join(';'), gv.length, r.seenVer].join('|');
     if (yk !== dynKey) { dynKey = yk; const L = [];
