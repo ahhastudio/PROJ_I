@@ -12,7 +12,7 @@ import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from './lib/postprocessing/OutputPass.js';
 
 const Q = new URLSearchParams(location.search), num0 = (k, d) => Q.has(k) ? +Q.get(k) : d;
-const SEED0 = +Q.get('seed') || 1, JUICE = Q.get('juice') !== '0', BLOOM = num0('bloom', 0.55), FXK = num0('fxk', 1.15), ZM = Math.max(1, +Q.get('zm') || 1.45);
+const SEED0 = +Q.get('seed') || 1, JUICE = Q.get('juice') !== '0', BLOOM = num0('bloom', 0.55), FXK = num0('fxk', 1.15), ZM = Math.max(0.4, +Q.get('zm') || 1);
 const BAND = num0('band', 3), SHADE = num0('shade', 1), RIM = num0('rim', 1), INK = num0('ink', 1), CR = num0('cr', 0.5), RECOL = Q.get('recol') !== '0';
 const CELL = 2;
 
