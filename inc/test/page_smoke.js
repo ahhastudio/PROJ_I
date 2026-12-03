@@ -81,7 +81,9 @@ function serve() {
 // 매 프레임 그리는 페이지(px_lab)에서 헤드리스 크롬이 가끔 가상 시간을 못 끝내고 멈춘다 — 45초에 끊고, 빈 DOM이면 한 번 더.
 const dump1 = (chrome, url) => new Promise(ok => execFile(chrome, ['--no-sandbox', '--headless', '--disable-gpu', '--hide-scrollbars', `--window-size=${/phone=1/.test(url) ? '412,900' : '1100,900'}`, '--virtual-time-budget=8000', '--dump-dom', url],
   { maxBuffer: 64 << 20, timeout: 45000 }, (e, out) => ok(out || '')));
-const dump = async (chrome, url) => (LIVE.some(re => re.test(url)) ? live(chrome, url) : (await dump1(chrome, url)) || (await dump1(chrome, url)) || dump1(chrome, url)); // 전투 장면도 매 프레임 그린다 — 두 번까지 더
+// 3D 화면(js/r3d — 기본)은 소프트웨어 WebGL로 프레임마다 무거워 가상 시간이 끝나지 않는다: 가상 시간 페이지는 옛 쿼터뷰(r3d=0)로 보고, 진짜 시간으로 보는 원정 출발 페이지(LIVE)가 3D를 덮는다
+const r3d0 = url => /\.html/.test(url) && /index\.html|dive\.html/.test(url) ? url + (url.includes('?') ? '&' : '?') + 'r3d=0' : url;
+const dump = async (chrome, url) => (LIVE.some(re => re.test(url)) ? live(chrome, url) : (await dump1(chrome, r3d0(url))) || (await dump1(chrome, r3d0(url))) || dump1(chrome, r3d0(url))); // 전투 장면도 매 프레임 그린다 — 두 번까지 더
 // 진짜 시간으로 보는 페이지 (원정 출발 — 탐험 · 전투가 프레임마다 흐른다): 가상 시간 예산은 프레임 수와 따로 흘러 전투가 어디까지 갔는지가 판마다 달랐다.
 //   디버깅 포트로 열고 표지(UNTIL)가 뜰 때까지(최대 LIVE_MS) html · body 태그를 다시 읽는다
 const LIVE = [/dive\.html\?.*go=1/], UNTIL = /data-fights="\d+[wl]"|data-err="/, LIVE_MS = 90000;

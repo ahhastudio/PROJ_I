@@ -11,6 +11,7 @@ const UI = (() => {
   // 초상: 게임 안 픽셀 인형(MD.pix — js/render/qpx.js)의 윗몸을 작은 캔버스에 그린다. 그림이 아직 안 왔으면 false (다음 틱에 다시). m = 용병 기록 또는 몬스터(kind 'mon' — 인형으로 그리는 것만)
   const bmp = new WeakMap();
   function face(cv, m) {
+    if (window.R3D_WANT && !window.R3D?.face) return false; // 3D 초상(js/r3d/portrait3d.js)이 아직 안 실렸다 — 도트 얼굴로 굳지 않게 잠깐 뒤 다시
     const sp = typeof MD !== 'undefined' && MD.pix ? (m.kind === 'mon' ? MD.pixMon(m) : MD.pix(m, 0.2)) : null; if (!sp || !cv) return false;
     let c = bmp.get(sp); if (!c) { c = document.createElement('canvas'); c.width = sp.w; c.height = sp.h; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(sp.px.buffer.slice(0)), sp.w, sp.h), 0, 0); bmp.set(sp, c); }
     const x = cv.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, cv.width, cv.height); x.drawImage(c, Math.floor(cv.width / 2 - sp.w / 2), Math.floor(cv.height - (sp.foot - sp.top) * 0.62 - sp.top) - 2); return true;

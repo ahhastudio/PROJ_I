@@ -56,15 +56,15 @@ const monArt = e => { const n = e.n || e.t || ''; for (const [re, f, h, c] of MO
 const CLIP = { idle: ['Idle_Weapon', 'Idle', 'Flying_Idle', 'Idle_2', 'Spell_Idle'], move: ['Run', 'Walk', 'Fast_Flying', 'Gallop'], atk: ['Sword_Attack', 'Weapon', 'Dagger_Attack', 'Staff_Attack', 'Attack', 'Headbutt', 'Bite_Front', 'Punch'],
   cast: ['Spell', 'Spell1', 'Staff_Attack', 'Weapon', 'Punch', 'Headbutt'], hit: ['Hit', 'HitReact', 'RecieveHit', 'HitRecieve', 'Idle_HitReact1'], death: ['Death'] };
 
-export function makeActors(scene) {
-  const map = new Map(); // 엔티티 → 배우
-  const WHITE = new THREE.Color(1.4, 1.4, 1.4), BLACK = new THREE.Color(0, 0, 0);
-  const shadowG = new THREE.CircleGeometry(0.42, 20).rotateX(-Math.PI / 2), shadowM = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
-  function make(e) {
+// 영웅 씨앗: 영웅 번호(h12 …)는 글자라 해시로 (길드 · 원정 · 초상이 같은 모습)
+export const seedOf = m => { const k = String(m?.hid || m?.name || m?.uid || m?.cls || 'x'); let h = 2166136261; for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619); return (h >>> 0) || 1; };
+const BLACK0 = new THREE.Color(0, 0, 0);
+// 모델 하나 (배우 · 초상 공용): e = 엔티티(kind 'mon' 이면 몬스터, 아니면 e.merc가 영웅 기록). 모델이 아직 안 왔으면 null
+export function buildModel(e) {
     const mon = e.kind === 'mon';
     let gltf, obj, H, tint = 0xffffff, look = null;
     if (mon) { const [f, h, c] = monArt(e); gltf = want(f); if (!gltf) return null; obj = skClone(gltf.scene); const cells = G.Dnd?.cells ? G.Dnd.cells(e) : 1; H = h * (cells > 1 ? 1 + (cells - 1) * 0.55 : 1); tint = c; }
-    else { const cls = CASTER.test(e.merc?.cls || '') ? 'wiz' : 'war', seed = (e.merc?.hid || e.merc?.uid || e.uid || 1) | 0; look = heroLook(seed || 1, cls); gltf = want(look.sex === 'm' ? 'hero_m.glb' : 'hero_f.glb'); if (!gltf) return null; obj = buildHero(gltf, look); H = 1.5 * (look.sex === 'f' ? 0.96 : 1); }
+    else { const cls = CASTER.test(e.merc?.cls || '') ? 'wiz' : 'war'; look = heroLook(seedOf(e.merc || e), cls); gltf = want(look.sex === 'm' ? 'hero_m.glb' : 'hero_f.glb'); if (!gltf) return null; obj = buildHero(gltf, look); H = 1.5 * (look.sex === 'f' ? 0.96 : 1); }
     const mats = [];
     obj.traverse(m => { if (!m.isMesh) return; m.castShadow = false; m.frustumCulled = false;
       const cv = s => { const role = (s.name || '').split('.')[0];
@@ -72,13 +72,22 @@ export function makeActors(scene) {
         if (look && (role === 'skin' || role === 'hair')) { c.color.multiply(new THREE.Color(role === 'skin' ? look.skin : look.hairC)); if (role === 'hair') c.color.multiplyScalar(1.6); }
         if (look && look.tint[role]) clothTint(c, look.tint[role]);
         if (mon && tint !== 0xffffff) c.color.multiply(new THREE.Color(tint));
-        c.emissive = BLACK.clone(); mats.push({ m: c, em: c.map }); return c; };
+        c.emissive = BLACK0.clone(); mats.push({ m: c, em: c.map }); return c; };
       m.material = Array.isArray(m.material) ? m.material.map(cv) : cv(m.material); });
     const mix = new THREE.AnimationMixer(obj), A = {}; for (const c of gltf.animations) A[c.name] = mix.clipAction(c);
     const clip = k => CLIP[k].find(n => A[n]);
     const idle = A[clip('idle')]; idle?.play(); mix.update(0); obj.updateMatrixWorld(true); let top = 0; const v = new THREE.Vector3();
     obj.traverse(b => { if (b.isBone) top = Math.max(top, b.getWorldPosition(v).y); }); idle?.stop();
     obj.scale.multiplyScalar(H * 0.9 / (top || 1));
+    return { obj, mix, A, clip, H, mats, mon, look };
+}
+
+export function makeActors(scene) {
+  const map = new Map(); // 엔티티 → 배우
+  const WHITE = new THREE.Color(1.4, 1.4, 1.4), BLACK = new THREE.Color(0, 0, 0);
+  const shadowG = new THREE.CircleGeometry(0.42, 20).rotateX(-Math.PI / 2), shadowM = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
+  function make(e) {
+    const M = buildModel(e); if (!M) return null; const { obj, mix, A, clip, H, mats, mon, look } = M;
     const root = new THREE.Group(); root.add(obj); const sh = new THREE.Mesh(shadowG, shadowM); sh.scale.setScalar(Math.min(2.5, H / 1.5)); sh.position.y = 0.01; root.add(sh); scene.add(root);
     const me = { e, root, obj, mix, A, clip, cur: null, H, mats, mon, look, flash: 0, lu: e._lu, hit: e._hit, dieT: 0, px: e._dx ?? e.x, pz: e._dy ?? e.y, face: 0, lock: 0 };
     me.play = (k, once, dur) => { const n = clip(k), a = A[n]; if (!a) return; if (me.cur === a && !once) return; a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = !!once; a.timeScale = dur ? a.getClip().duration / dur : 1; a.play(); if (me.cur && me.cur !== a) me.cur.crossFadeTo(a, 0.12, false); me.cur = a; if (once && k !== 'death') me.lock = dur || a.getClip().duration; };

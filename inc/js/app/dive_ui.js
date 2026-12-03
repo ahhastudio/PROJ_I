@@ -312,6 +312,7 @@ const DIVEUI = (() => {
   //   증명사진 + 별(테두리 재질 = 성급) · 직업 · 계열 · 경험치 / 이름 · Lv 지금/최대 · 수치 넷 · 스킬 여섯 칸(잠긴 칸은 흐리게 + 여는 성급) · 탐험 재주 · 장비 다섯 칸(낀 물건의 타일 + 이름). 카드 아래 띠: 고를 것 · 계승 (지원서는 고용 단추). 설명 문장 없이 수치만
   const RANK = { 1: ['#a8784a', '#5a3c22'], 2: ['#a8a8b0', '#4a4a52'], 3: ['#d08a42', '#5a2e10'], 4: ['#c4cee2', '#4a5470'], 5: ['#f0c040', '#6a4508'] };
   function photo(cv, m, k = 3) { // 증명사진: 머리 쪽 가운데 · 위에서 조금 띄워 k배 (등록증 3 · 명단 책 2)
+    if (window.R3D?.face) return R3D.face(cv, m); if (window.R3D_WANT) return false; // 3D 초상 (js/r3d/portrait3d.js)
     const sp = MD.pix ? MD.pix(m, 0.3, 'Idle') : null; if (!sp) return false; const u8 = new Uint8ClampedArray(sp.px.buffer, sp.px.byteOffset, sp.w * sp.h * 4), A = (X, Y) => u8[(Y * sp.w + X) * 4 + 3] > 40;
     let y1 = 0, y0 = sp.h, sx = 0, n = 0; for (let Y = 0; Y < sp.h; Y++) for (let X = 0; X < sp.w; X++) if (A(X, Y)) { if (Y > y1) y1 = Y; if (Y < y0) y0 = Y; }
     for (let Y = y0; Y <= y0 + (y1 - y0) * 0.5; Y++) for (let X = 0; X < sp.w; X++) if (A(X, Y)) { sx += X; n++; } const mx = n ? sx / n : sp.w / 2, x = cv.getContext('2d');

@@ -1,5 +1,5 @@
 // r3d: 원정 화면을 three.js 툰으로 (?r3d=1). 규칙 · DOM UI는 그대로 두고 게임 상태(rt())를 읽어 그린다.
-// main.js frame()이 R3D.ready이면 쿼터뷰 그리기 대신 R3D.draw(r, dt)를 부른다(탑뷰 TOP과 같은 자리).
+// 기본으로 켜진다 (?r3d=0이면 옛 쿼터뷰). main.js frame()이 R3D.ready이면 쿼터뷰 그리기 대신 R3D.draw(r, dt)를 부른다(탑뷰 TOP과 같은 자리).
 // #c는 투명하게 남겨 입력(탭 · 배치 끌기 · 겨누기)을 그대로 받고, 3D 캔버스는 그 아래. UI.toStage · place · tileAt는 3D 투영으로 바꿔 끼운다.
 import * as THREE from 'three';
 import { GLTFLoader } from '../../pix3d/lib/loaders/GLTFLoader.js';
@@ -12,6 +12,7 @@ import { makeLevel } from './level.js';
 import { makeActors, preload } from './actors3d.js';
 import { makeFx } from './fx3d.js';
 import { makeProps } from './props3d.js';
+import { face } from './portrait3d.js';
 
 const Q = new URLSearchParams(location.search), num0 = (k, d) => Q.has(k) ? +Q.get(k) : d;
 const INK = num0('ink', 1), CR = num0('cr', 0.5), BLOOM = num0('bloom', 0.55);
@@ -86,7 +87,7 @@ function frameCam(r, dt) {
 const _v = new THREE.Vector3(), _r = new THREE.Raycaster(), _pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hit = new THREE.Vector3();
 const toStage = (tx, ty, z = 0) => { _v.set(tx, z / 2, ty).project(cam); return [(_v.x + 1) / 2 * SW, (1 - _v.y) / 2 * SH]; };
 function hookUI() {
-  UI.toStage = toStage;
+  UI.toStage = toStage; UI.face = face; R3D.face = face;
   UI.place = (el, tx, ty, z = 0) => { const [X, Y] = toStage(tx, ty, z); el.style.transform = `translate(${Math.round(X)}px,${Math.round(Y)}px) translate(-50%,-100%)`; };
   UI.tileAt = (clientX, clientY) => { const b = cv.getBoundingClientRect(); _r.setFromCamera(new THREE.Vector2((clientX - b.left) / b.width * 2 - 1, -((clientY - b.top) / b.height) * 2 + 1), cam); return _r.ray.intersectPlane(_pl, _hit) ? [_hit.x, _hit.z] : [look.x, look.z]; };
 }
