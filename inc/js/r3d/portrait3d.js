@@ -18,13 +18,15 @@ export function portrait(m) {
   const k = keyOf(m); if (cache.has(k)) return cache.get(k);
   const M = buildModel(m.kind === 'mon' ? m : { kind: 'hero', merc: m }); if (!M) return null;
   const { obj, mix, A, clip, H } = M;
-  const a = A[clip('idle')]; if (a) { a.play(); mix.update(0.3); }
-  obj.rotation.y = 0.38; scene.add(obj); obj.updateMatrixWorld(true);
+  // 포즈 없이: 무기 안 든 대기(Idle)의 첫 자세 · 무기는 숨김
+  const a = A.Idle || A[clip('idle')]; if (a) { a.play(); mix.update(0); }
+  for (const n of ['W_Sword', 'W_Staff']) { const w = obj.getObjectByName(n); if (w) w.visible = false; }
+  obj.rotation.y = 0.25; scene.add(obj); obj.updateMatrixWorld(true);
   // 틀: 뼈 위치로 몸 상자 (스킨 메시 상자는 묶기 자세라 어긋난다) — 영웅은 머리 · 어깨, 몬스터는 몸의 윗부분
   const bb = new THREE.Box3(), v = new THREE.Vector3(); obj.traverse(b => { if (b.isBone) bb.expandByPoint(b.getWorldPosition(v)); });
   if (bb.isEmpty()) bb.setFromCenterAndSize(new THREE.Vector3(0, H / 2, 0), new THREE.Vector3(H / 2, H, H / 2));
-  const hero = !M.mon, top = hero ? H : bb.max.y + (bb.max.y - bb.min.y) * 0.12, w = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), c = bb.getCenter(new THREE.Vector3());
-  const view = hero ? H * 0.52 : Math.max(top * 0.62, w * 0.9), cy = hero ? H * 0.8 : top - view * 0.5;
+  const hero = !M.mon, top = bb.max.y + (bb.max.y - bb.min.y) * (hero ? 0.07 : 0.12), w = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), c = bb.getCenter(new THREE.Vector3());
+  const view = hero ? top * 0.56 : Math.max(top * 0.7, w * 1.0), cy = top - view * 0.47; // 영웅: 머리 꼭대기(뼈 + 여유)부터 가슴 아래까지
   const dist = view / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
   cam.position.set(c.x + dist * 0.12, cy + view * 0.04, c.z + dist); cam.lookAt(c.x, cy, c.z); cam.updateMatrixWorld();
   rnd.render(scene, cam);
@@ -37,6 +39,6 @@ export function face(cv, m) {
   if (!cv || !m) return false; const p = portrait(m); if (!p) return false;
   // 작은 칸(도트 얼굴용 낮은 해상도 · pixelated)은 보이는 크기 × 화면 배율로 키운다 — 보이는 크기는 그대로
   if (!cv.dataset.r3 && cv.clientWidth) { const d = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; cv.style.width = w + 'px'; cv.style.height = h + 'px'; cv.width = Math.round(w * d); cv.height = Math.round(h * d); cv.style.imageRendering = 'auto'; cv.dataset.r3 = '1'; }
-  const x = cv.getContext('2d'), s = Math.min(Math.max(cv.width, cv.height), cv.height * 1.1); // 넓은 칸(큰 그림)은 높이에 맞춰 가운데 x.imageSmoothingEnabled = true; x.clearRect(0, 0, cv.width, cv.height);
+  const x = cv.getContext('2d'), s = Math.min(Math.max(cv.width, cv.height), cv.height * 1.1); // 넓은 칸은 높이에 맞춰 가운데 x.imageSmoothingEnabled = true; x.clearRect(0, 0, cv.width, cv.height);
   x.drawImage(p, (cv.width - s) / 2, cv.height - s, s, s); return true;
 }

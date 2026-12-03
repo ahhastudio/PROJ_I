@@ -15,6 +15,9 @@ const GACHA = (() => {
       // ── 무대: 가운데 큰 문 · 벽 · 바닥 · 카펫 · 횃불 ──
       const DX = Math.round(W / 2), DW = 52, DH = 66, DB = Math.round(Math.max(DH + 18, H * 0.48)), DT = DB - DH;
       const n = list.length, two = n > 5, fy = H - 16, by = H - 46, gap = Math.min(46, (W - 30) / 5);
+      // 3D 무대 (js/r3d/gacha3d.js — 원정 · 길드와 같은 툰): 시간표 · 자리는 아래 그대로, 그림만 3D. 이 캔버스는 별 · 도장 · 번쩍임 층으로 (선명하게)
+      const S3 = window.R3D?.gachaStage ? window.R3D.gachaStage(el, { DX, DB, fy, gap }) : null;
+      if (S3) { cv.width = Math.round(W * k * dpr); cv.height = Math.round(H * k * dpr); cv.style.cssText += ';position:absolute;left:0;top:0;'; }
       // 자리: 앞줄 가운데부터 높은 성급, 나머지는 뒷줄 → 앞줄 남는 곳
       const front = [2, 1, 3, 0, 4].map(i => ({ x: Math.round(DX + (i - 2) * gap), y: fy })), back = [2, 1, 3, 0, 4].map(i => ({ x: Math.round(DX + (i - 2) * gap + gap / 2 * (i < 2 ? -0.3 : i > 2 ? 0.3 : 0)), y: by }));
       const ord = list.map((m, i) => ({ m, i, star: Math.min(5, m.star || 1) })).sort((a, b) => b.star - a.star);
@@ -38,7 +41,7 @@ const GACHA = (() => {
       const parts = [], start = performance.now(); let skipAt = 0, closed = false, lastT = 0, shake = 0;
       const now = () => (performance.now() - start) / 1000 + skipAt;
       const sil = new WeakMap(), silOf = (c, col) => { const key = c, m0 = sil.get(key) || {}; if (m0[col]) return m0[col]; const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const ox = o.getContext('2d'); ox.drawImage(c, 0, 0); ox.globalCompositeOperation = 'source-in'; ox.fillStyle = col; ox.fillRect(0, 0, o.width, o.height); m0[col] = o; sil.set(key, m0); return o; };
-      const puff = (px, py, c, nP = 6, up = 0) => { for (let i = 0; i < nP; i++) parts.push({ x: px + (Math.random() - 0.5) * 8, y: py, vx: (Math.random() - 0.5) * 40, vy: -Math.random() * 18 - up, life: 0.5 + Math.random() * 0.4, t: 0, c, s: 1 + (Math.random() < 0.3) }); };
+      const puff = (px, py, c, nP = 6, up = 0) => { if (S3) return S3.puff(px, py, c, Math.ceil(nP * 0.6), up); for (let i = 0; i < nP; i++) parts.push({ x: px + (Math.random() - 0.5) * 8, y: py, vx: (Math.random() - 0.5) * 40, vy: -Math.random() * 18 - up, life: 0.5 + Math.random() * 0.4, t: 0, c, s: 1 + (Math.random() < 0.3) }); };
       const R = (c, a, b, w, h) => { x.fillStyle = c; x.fillRect(Math.round(a), Math.round(b), Math.round(w), Math.round(h)); };
       function stage(t, beam) {
         // 벽 (어두운 돌) · 바닥
@@ -80,30 +83,33 @@ const GACHA = (() => {
       const mid = (a, u) => { const e = u, sx = DX + a.lane * Math.sin(Math.PI * Math.min(1, e)) * 0.6; return { x: sx + (a.tx - DX) * e, y: DB - 1 + (a.ty - DB + 1) * e }; };
       function frame() {
         if (closed) return; const t = now(), dt = Math.max(0, Math.min(0.05, t - lastT)); lastT = t;
-        x.imageSmoothingEnabled = false;
+        if (S3) { x.setTransform(k * dpr, 0, 0, k * dpr, 0, 0); x.imageSmoothingEnabled = true; x.clearRect(0, 0, W, H); } else x.imageSmoothingEnabled = false;
         const curSp = spIn.find(a => t >= a.t0 - 0.6 && t < a.arr + 0.2), beam = special && t > T_SPLIT ? (curSp || spIn[spIn.length - 1]).star : 0;
         if (shake > 0) shake = Math.max(0, shake - dt);
         x.save(); if (shake > 0) x.translate(Math.round((Math.random() - 0.5) * 6 * shake / 0.3), Math.round((Math.random() - 0.5) * 4 * shake / 0.3));
-        const op = stage(t, beam);
+        const op = S3 ? ease((t - T_OPEN * 0.6) / 0.45) : stage(t, beam);
+        if (S3) { S3.door(op, beam ? COL[beam] : '#fff4c8', curSp && t > T_SPLIT + 0.3 ? COL[curSp.star] : null, t); if (el.firstChild) el.firstChild.style.transform = shake > 0 ? `translate(${((Math.random() - 0.5) * 10 * shake / 0.3).toFixed(1)}px,${((Math.random() - 0.5) * 7 * shake / 0.3).toFixed(1)}px)` : ''; }
         // 문에서 쏟아지는 빛
-        if (op > 0) { const c = beam ? COL[beam] : '#fff0c0', [cr, cg, cb] = RGB(c); x.globalCompositeOperation = 'screen'; const g = x.createLinearGradient(0, DB, 0, H); g.addColorStop(0, `rgba(${cr},${cg},${cb},${0.38 * op})`); g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`); x.fillStyle = g; x.beginPath(); x.moveTo(DX - DW / 2, DB); x.lineTo(DX + DW / 2, DB); x.lineTo(DX + DW * 1.4, H); x.lineTo(DX - DW * 1.4, H); x.closePath(); x.fill(); glow(DX, DB - DH / 2, DW * 1.2, c, 0.35 * op); x.globalCompositeOperation = 'source-over'; }
+        if (op > 0 && !S3) { const c = beam ? COL[beam] : '#fff0c0', [cr, cg, cb] = RGB(c); x.globalCompositeOperation = 'screen'; const g = x.createLinearGradient(0, DB, 0, H); g.addColorStop(0, `rgba(${cr},${cg},${cb},${0.38 * op})`); g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`); x.fillStyle = g; x.beginPath(); x.moveTo(DX - DW / 2, DB); x.lineTo(DX + DW / 2, DB); x.lineTo(DX + DW * 1.4, H); x.lineTo(DX - DW * 1.4, H); x.closePath(); x.fill(); glow(DX, DB - DH / 2, DW * 1.2, c, 0.35 * op); x.globalCompositeOperation = 'source-over'; }
         // 빛기둥 (높은 성급이 들어오는 동안)
-        if (curSp && t > T_SPLIT + 0.3) { const c = COL[curSp.star], [cr, cg, cb] = RGB(c), pul = 0.75 + 0.25 * Math.sin(t * 9); x.globalCompositeOperation = 'screen'; const g = x.createLinearGradient(DX - DW / 2, 0, DX + DW / 2, 0); g.addColorStop(0, `rgba(${cr},${cg},${cb},0)`); g.addColorStop(0.5, `rgba(${cr},${cg},${cb},${0.55 * pul})`); g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`); x.fillStyle = g; x.fillRect(DX - DW / 2, 0, DW, DB); x.globalCompositeOperation = 'source-over';
+        if (curSp && t > T_SPLIT + 0.3 && !S3) { const c = COL[curSp.star], [cr, cg, cb] = RGB(c), pul = 0.75 + 0.25 * Math.sin(t * 9); x.globalCompositeOperation = 'screen'; const g = x.createLinearGradient(DX - DW / 2, 0, DX + DW / 2, 0); g.addColorStop(0, `rgba(${cr},${cg},${cb},0)`); g.addColorStop(0.5, `rgba(${cr},${cg},${cb},${0.55 * pul})`); g.addColorStop(1, `rgba(${cr},${cg},${cb},0)`); x.fillStyle = g; x.fillRect(DX - DW / 2, 0, DW, DB); x.globalCompositeOperation = 'source-over';
           if (Math.random() < 0.6) parts.push({ x: DX + (Math.random() - 0.5) * DW, y: DB - Math.random() * 10, vx: 0, vy: -30 - Math.random() * 30, life: 1, t: 0, c, s: 1 }); }
         // 사람들 (y 순서)
         const Q = [];
         for (const a of ord) { const p = posOf(a, t); if (!p) continue; a.moving = p.mv;
           if (!a.out && p) { a.out = true; puff(DX, DB, '#8a7a70', a.star >= SP ? 10 : 4); }
-          if (a.star < SP && p.mv && Math.random() < dt * 14) puff(p.x, p.y, '#6a5a52', 1);
+          if (a.star < SP && p.mv && !S3 && Math.random() < dt * 14) puff(p.x, p.y, '#6a5a52', 1);
           const shown = t >= a.rev; if (shown && !a.shownOnce) { a.shownOnce = true; a.flashT = t; if (a.star >= SP && !a.low) { shake = 0.3; a.stampT = t; puff(p.x, p.y - 10, COL[a.star], 22, 30); } else if (a.low) { shake = Math.max(shake, 0.12); puff(p.x, p.y - 10, COL[a.star], 12, 24); } else if (a.star >= 3) puff(p.x, p.y - 8, COL[3], 8, 20); }
+          if (S3) { S3.person(a, p.x, p.y, p.mv, a.flashT != null && t - a.flashT < 0.1 ? 'white' : shown ? 'on' : a.star >= SP ? 'glow' : 'sil', COL[a.star]); const hd = S3.head(a, k); if (hd) { a.hx = hd[0]; a.top = hd[1]; } continue; }
           Q.push({ y: p.y, f: () => draw(a, p.x, p.y, p.dir, t, shown ? 'on' : a.star >= SP ? 'glow' : 'sil', COL[a.star]) }); }
         Q.sort((a, b) => a.y - b.y).forEach(q => q.f());
         // 별 (공개된 사람 머리 위)
-        for (const a of ord) { if (!a.shownOnce || a.top == null) continue; const p = posOf(a, t); if (!p) continue; const u = ease((t - a.rev) / 0.25), c = COL[a.star], nS = a.star, w0 = nS * 5; x.globalAlpha = u; for (let i = 0; i < nS; i++) star(p.x - w0 / 2 + i * 5 + 2, a.top - 4 - (1 - u) * 6, c); x.globalAlpha = 1; }
+        for (const a of ord) { if (!a.shownOnce || a.top == null) continue; const p = posOf(a, t); if (!p) continue; const u = ease((t - a.rev) / 0.25), c = COL[a.star], nS = a.star, w0 = nS * (S3 ? 8 : 5), sx0 = S3 && a.hx != null ? a.hx : p.x; x.globalAlpha = u; for (let i = 0; i < nS; i++) star(sx0 - w0 / 2 + i * (S3 ? 8 : 5) + (S3 ? 4 : 2), a.top - 4 - (1 - u) * 6, c); x.globalAlpha = 1; }
         // 파편
         for (const q of parts) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 30 * dt; } for (let i = parts.length - 1; i >= 0; i--) if (parts[i].t > parts[i].life) parts.splice(i, 1);
         for (const q of parts) { x.globalAlpha = Math.max(0, 1 - q.t / q.life); R(q.c, q.x, q.y, q.s, q.s); } x.globalAlpha = 1;
         x.restore();
+        if (S3) S3.render(dt);
         // 어둠 (처음) · 멈칫할 때 어두워짐 · 번쩍
         const dark = Math.max(0, 0.7 * (1 - t / T_OPEN)) + (special && t > T_SPLIT && t < T_SPLIT + 0.9 ? 0.45 * Math.sin(Math.PI * (t - T_SPLIT) / 0.9) : 0);
         if (dark > 0) R(`rgba(0,0,0,${dark.toFixed(3)})`, 0, 0, W, H);
@@ -112,14 +118,14 @@ const GACHA = (() => {
         if (t >= T_END) { const b = 0.5 + 0.5 * Math.sin(t * 5); x.globalAlpha = b; R('#f0dcae', DX - 3, H - 6, 7, 1); R('#f0dcae', DX - 2, H - 5, 5, 1); R('#f0dcae', DX - 1, H - 4, 3, 1); R('#f0dcae', DX, H - 3, 1, 1); x.globalAlpha = 1; }
         requestAnimationFrame(frame);
       }
-      function star(a, b, c) { R('#120c08', a - 2, b - 1, 5, 3); R('#120c08', a - 1, b - 2, 3, 5); R(c, a - 1, b, 3, 1); R(c, a, b - 1, 1, 3); }
+      function star(a, b, c) { if (S3) { x.save(); x.translate(a, b); x.scale(1.6, 1.6); x.translate(-a, -b); } R('#120c08', a - 2, b - 1, 5, 3); R('#120c08', a - 1, b - 2, 3, 5); R(c, a - 1, b, 3, 1); R(c, a, b - 1, 1, 3); if (S3) x.restore(); }
       function stamp(nS, u) { // 별 도장: 크게 떨어져 쾅
         const s = u < 0.18 ? 3 - 2 * (u / 0.18) : 1, al = u > 0.85 ? 1 - (u - 0.85) / 0.25 : 1, c = COL[nS], cy = Math.round(H * 0.3), sz = Math.round(9 * s), step = sz + 3;
         x.globalAlpha = Math.max(0, al); for (let i = 0; i < nS; i++) { const a = DX + (i - (nS - 1) / 2) * step; big(a, cy, sz, c); } x.globalAlpha = 1;
       }
       function big(a, b, r, c) { x.fillStyle = '#120c08'; poly(a, b, r + 2); x.fill(); x.fillStyle = c; poly(a, b, r); x.fill(); x.fillStyle = 'rgba(255,255,255,.55)'; poly(a - r * 0.15, b - r * 0.2, r * 0.35); x.fill(); }
       function poly(a, b, r) { x.beginPath(); for (let i = 0; i < 10; i++) { const ang = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; x.lineTo(a + Math.cos(ang) * rr, b + Math.sin(ang) * rr); } x.closePath(); }
-      const close = () => { closed = true; el.remove(); done(); };
+      const close = () => { closed = true; S3?.dispose(); el.remove(); done(); };
       el.onclick = ev => { ev.stopPropagation(); if (now() < T_END) { skipAt += T_END - now(); for (const a of ord) { a.out = true; a.shownOnce = true; a.flashT = null; } return; } close(); }; // 건너뛰기: 끝 장면 (번쩍 · 도장 없이) → 한 번 더 누르면 닫힘
       el.onpointerup = ev => ev.stopPropagation();
       requestAnimationFrame(frame);

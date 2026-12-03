@@ -1,5 +1,6 @@
 /* 픽셀 글꼴: Galmuri11 (OFL · assets/fonts) — 12px의 배수에서 가장 또렷하다 */
 @font-face { font-family:"Galmuri11"; src:url("assets/fonts/Galmuri11.woff2") format("woff2"); font-weight:400; font-display:swap; }
+@font-face { font-family:"Jua"; src:url("assets/fonts/Jua.woff2") format("woff2"); font-weight:400 900; font-display:swap; } /* 카툰풍 둥근 글꼴 (OFL, assets/fonts/Jua-OFL.txt) — 영웅 카드 */
 @font-face { font-family:"Galmuri11"; src:url("assets/fonts/Galmuri11-Bold.woff2") format("woff2"); font-weight:700 900; font-display:swap; }
 :root { --bg:#efe7d6; --ink:#2a2420; --dim:#857a6c; --line:#d8cdb8; --card:#f7f1e4; --ok:#3f7d4a; --no:#b5392b; --gold:#a8761c; }
   body.dark { --bg:#17151c; --ink:#ece4d4; --dim:#8d8577; --line:#35303d; --card:#211e28; --ok:#7fc98a; --no:#e8695a; --gold:#e3b34d; }

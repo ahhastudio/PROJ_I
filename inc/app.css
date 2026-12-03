@@ -1368,3 +1368,39 @@ body.dv-pc #dv-dep .pk-bar { height:4px; bottom:4px; left:10px; width:calc(100% 
 #tu-skip { position:fixed; left:50%; transform:translateX(-50%); top:calc(6px + var(--safe-t, 0px)); z-index:67; min-height:0; padding:5px 10px; font:700 12px "Galmuri11",sans-serif; color:#f0dcae; background:#1c120c; border:2px solid #0e0806; box-shadow:inset 0 0 0 1px #8a7050; cursor:pointer; opacity:.85; }
 /* 틸트 시프트 (2026-11-30): 게임 판 위아래 끝만 약하게 흐림 — 판 위 층(그림 · 인형 · 이펙트)만 흐리고 HUD · 지도 · 창은 그 위 */
 #stage::after { content:''; position:absolute; inset:0; z-index:1; pointer-events:none; -webkit-backdrop-filter:blur(1.6px); backdrop-filter:blur(1.6px); -webkit-mask-image:linear-gradient(#000, transparent 13%, transparent 87%, #000); mask-image:linear-gradient(#000, transparent 13%, transparent 87%, #000); }
+
+/* ── 영웅 카드 카툰풍 (2026-12-03 — 3D 툰 그림에 맞춤): 굵은 잉크 테두리 · 둥근 모서리 · 아래로 떨어지는 단단한 그림자 · 둥근 글꼴(Jua) · 칸은 알약 모양 ── */
+#dv-lic, #dv-book .bk-c { --ink:#22150f; --paper:#fff4dc; --paper2:#f6e2b8; }
+#dv-lic { font-family:"Jua","Galmuri11",sans-serif; }
+#dv-lic .lc { padding:8px; border-radius:22px; border:3px solid var(--ink); background:linear-gradient(160deg, color-mix(in srgb, var(--r) 55%, #fff), var(--r) 45%, color-mix(in srgb, var(--r) 70%, var(--rd))); box-shadow:0 8px 0 rgba(0,0,0,.45), 0 22px 44px rgba(0,0,0,.5), inset 0 3px 0 rgba(255,255,255,.45); }
+#dv-lic .lc-in { border-radius:15px; border:3px solid var(--ink); background:var(--paper); background-image:linear-gradient(175deg, var(--paper), var(--paper2)); box-shadow:inset 0 -4px 0 rgba(120,80,30,.12); }
+#dv-lic .lc-hd { height:32px; background:var(--rd); color:#fff; border-bottom:3px solid var(--ink); letter-spacing:0; font-size:13px; }
+#dv-lic .lc-hd b { font-size:16px; letter-spacing:0; text-shadow:0 2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink); }
+#dv-lic .lc-hd span { color:#fff; opacity:.85; font-size:12px; } #dv-lic .lc-x { color:#fff; font-size:16px; }
+#dv-lic .lc-ph { border-radius:14px; border:3px solid var(--ink); background:radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--r) 45%, #fff), color-mix(in srgb, var(--r) 70%, var(--rd))); box-shadow:0 4px 0 rgba(0,0,0,.25); }
+#dv-lic .lc-ph canvas { image-rendering:auto; }
+#dv-lic .lc-rar { font-size:15px; letter-spacing:0; text-shadow:0 2px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); background:none; padding-bottom:3px; }
+#dv-lic .lc-cls { font-size:15px; font-weight:400; } #dv-lic .lc-cls small { font-size:12px; color:#7a5a3a; }
+#dv-lic .lc-xp i { height:9px; border:2px solid var(--ink); border-radius:6px; background:#e8d4a8; overflow:hidden; } #dv-lic .lc-xp em { border-radius:4px; }
+#dv-lic .lc-name { border-bottom:3px solid var(--ink); } #dv-lic .lc-name b { font-size:28px; font-weight:400; } #dv-lic .lc-name em { font-size:15px; }
+#dv-lic .lc-st { gap:4px; border:0; } #dv-lic .lc-st span { border:2px solid var(--ink); border-radius:10px; background:#fff; padding:2px 6px; font-size:10px; box-shadow:0 2px 0 rgba(0,0,0,.18); }
+#dv-lic .lc-st span b { font-size:17px; font-weight:400; }
+#dv-lic .lc-sk > div { border:2px solid var(--ink); border-radius:12px; background:#fff; box-shadow:0 2px 0 rgba(0,0,0,.18); }
+#dv-lic .lc-sk img, #dv-lic .lc-sk canvas, #dv-lic .lc-nok { border-radius:8px; border:2px solid var(--ink); }
+#dv-lic .lc-sk b { font-size:12px; font-weight:400; } #dv-lic .lc-sk small { font-size:10px; }
+#dv-lic .lc-kn span, #dv-lic .lc-eq span, #dv-lic .lc-ft span { border:2px solid var(--ink); border-radius:10px; background:#fff; }
+#dv-lic .lc-eq span { font-size:11px; } #dv-lic .lc-eq small { font-size:9px; }
+#dv-lic .lc-sig { border-top:2px solid var(--ink); font-size:10px; }
+#dv-book .bk-c { padding:5px; border-radius:18px; border:3px solid var(--ink); background:linear-gradient(160deg, color-mix(in srgb, var(--r) 55%, #fff), var(--r) 45%, color-mix(in srgb, var(--r) 70%, var(--rd))); box-shadow:0 5px 0 rgba(0,0,0,.35); font-family:"Jua","Galmuri11",sans-serif; }
+#dv-book .bk-c.on { box-shadow:0 0 0 3px #ffd45a, 0 5px 0 rgba(0,0,0,.35); }
+#dv-book .bk-in { border-radius:12px; border:2px solid var(--ink); background:linear-gradient(175deg, var(--paper), var(--paper2)); box-shadow:none; }
+#dv-book .bk-ph { border-radius:11px; border:2px solid var(--ink); box-shadow:none; background:radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--r) 45%, #fff), color-mix(in srgb, var(--r) 70%, var(--rd))); }
+#dv-book .bk-ph canvas { image-rendering:auto; }
+#dv-book .bk-ph i { font-size:12px; letter-spacing:0; background:none; text-shadow:0 2px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); }
+#dv-book .bk-tx b { font-size:18px; font-weight:400; border-bottom:2px solid var(--ink); } #dv-book .bk-tx small { font-size:12px; } #dv-book .bk-tx em { font-size:14px; }
+.inn .in-big { width:150px; height:150px; margin:6px auto 2px; image-rendering:auto; border:3px solid #22150f; border-radius:18px; background:radial-gradient(circle at 50% 35%, #f3d9a6, #b07a44); box-shadow:0 5px 0 rgba(0,0,0,.35); filter:none; } /* 3D 초상 (작게 · 카툰 테) */
+#dv-lic .lc-name b { font-size:24px; } #dv-lic .lc-name em { font-size:13px; }
+#dv-lic .lc-st { margin-top:5px; } #dv-lic .lc-st span { padding:1px 5px; font-size:9px; line-height:1.15; } #dv-lic .lc-st span b { font-size:14px; }
+#dv-lic .lc-sk { gap:3px; margin-top:5px; } #dv-lic .lc-sk > div { padding:1px 4px; } #dv-lic .lc-sk b { font-size:11px; } #dv-lic .lc-sk small { font-size:9px; }
+#dv-lic .lc-sk img, #dv-lic .lc-sk canvas, #dv-lic .lc-nok { width:20px; height:20px; }
+#dv-lic .lc-kn { margin-top:4px; } #dv-lic .lc-eq { margin-top:4px; } #dv-lic .lc-eq span { padding:0 4px 1px; font-size:10px; line-height:1.2; } #dv-lic .lc-eq small { font-size:8px; }

@@ -10,6 +10,7 @@ import { makeFx } from './fx3d.js';
 import { makeProps } from './props3d.js';
 import { face } from './portrait3d.js';
 import { hall } from './hall3d.js';
+import { gachaStage } from './gacha3d.js';
 
 const Q = new URLSearchParams(location.search), num0 = (k, d) => Q.has(k) ? +Q.get(k) : d;
 const INK = num0('ink', 1), CR = num0('cr', 0.5), BLOOM = num0('bloom', 0.55);
@@ -97,4 +98,4 @@ R3D.draw = (r, dt) => {
 };
 R3D.ready = true;
 window.__r3d = { scene, cam, level, look, actors, fx, DG };
-R3D.hall = hall;
+R3D.hall = hall; R3D.gachaStage = gachaStage;
