@@ -9,6 +9,7 @@ import { ShaderPass } from '../../pix3d/lib/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from '../../pix3d/lib/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../../pix3d/lib/postprocessing/OutputPass.js';
 import { makeLevel } from './level.js';
+import { makeActors } from './actors3d.js';
 
 const Q = new URLSearchParams(location.search), num0 = (k, d) => Q.has(k) ? +Q.get(k) : d;
 const INK = num0('ink', 1), CR = num0('cr', 0.5), BLOOM = num0('bloom', 0.55);
@@ -91,7 +92,8 @@ function hookUI() {
 // ── 불러오기
 const loader = new GLTFLoader(), load = f => new Promise((ok, no) => loader.load('assets/q3d/' + f, ok, undefined, no));
 const [DG] = await Promise.all(['dungeon.glb'].map(load));
-const level = makeLevel(scene, DG);
+const level = makeLevel(scene, DG), actors = makeActors(scene);
+let lastMap = null;
 hookUI();
 
 function lights(r, t) {
@@ -105,7 +107,8 @@ function lights(r, t) {
 R3D.draw = (r, dt) => {
   resize(); const t = performance.now() / 1000;
   if (typeof settle === 'function') settle(r, dt); // 표시 위치(_dx · _dy)를 걸음에 맞춰 (쿼터뷰가 하던 일)
-  level.build(r); frameCam(r, dt); lights(r, t);
+  if (r.map !== lastMap) { lastMap = r.map; actors.clear(); camReady = false; }
+  level.build(r); frameCam(r, dt); lights(r, t); actors.update(r, dt);
   { const [jx, jy] = JU.step(dt); const tr = Math.abs(jx) + Math.abs(jy) > .3 ? `translate(${(jx / 3).toFixed(1)}px,${(jy / 3).toFixed(1)}px)` : ''; cv.style.transform = tr; }
   ux.setTransform(1, 0, 0, 1, 0, 0); ux.clearRect(0, 0, CW, CH);
   if (INK > 0) { scene.overrideMaterial = normMat; const bg = scene.background; scene.background = null; renderer.setClearColor(0x8080ff, 1);
@@ -115,4 +118,4 @@ R3D.draw = (r, dt) => {
   document.body.dataset.floor = 'ready';
 };
 R3D.ready = true;
-window.__r3d = { scene, cam, level, look };
+window.__r3d = { scene, cam, level, look, actors };
