@@ -11,7 +11,7 @@
   #fps { position: fixed; left: 6px; top: 4px; font: 11px monospace; color: #8a8; pointer-events: none; z-index: 2; }
 </style>
 <!-- 시험 페이지 (버리기 쉬움): Quaternius 로우폴리 툰. ?band= 빛 단계(0 끔) · ?shade= 그림자 색 틀기 · ?rim= 가장자리 빛 · ?ink= 외곽선(0 끔) · ?cr= 접힘선 · ?recol=0 원래 색 · ?bloom= · ?juice=0 · ?hero= · ?seed= · ?zm= -->
-<script>globalThis.G = globalThis.G || {}; var q = new URLSearchParams(location.search); /* vfx.js가 읽는 전역 */</script>
+<script>globalThis.G = globalThis.G || {};</script>
 <script src="js/explore/core.js"></script>
 <script src="js/explore/data.js"></script>
 <script src="js/explore/rooms.js"></script>
@@ -24,7 +24,6 @@
 <body>
 <div id="fps"></div>
 <canvas id="ui"></canvas>
-<script src="js/render/vfx.js"></script>
 <script type="module" src="pix3d/toon_main.js"></script>
 </body>
 </html>

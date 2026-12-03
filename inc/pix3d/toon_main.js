@@ -197,7 +197,7 @@ if (wiz.A.Spell) wiz.A.Spell.timeScale = 0.55;
 const mid = W((X0 + X1) / 2, (Y0 + Y1) / 2), span = (X1 - X0) * CELL;
 const P = { war0: mid.clone().add(new THREE.Vector3(-span / 2 + 0.4, 0, 0.6)), wiz0: mid.clone().add(new THREE.Vector3(-span / 2 + 0.2, 0, -0.9)), orc: mid.clone().add(new THREE.Vector3(span / 2 - 1.2, 0, 0)) };
 
-// ── 카메라 + 합성: 장면 → 외곽선 → 이펙트 빛 더하기 → 블룸 → 출력
+// ── 카메라 + 합성: 장면 → 외곽선 → 블룸 → 출력
 let VIEW_H = 10;
 const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
 const camDir = new THREE.Vector3(1, 1.15, 1.25).normalize(), CAM_D = 30;
@@ -221,11 +221,6 @@ const inkPass = new ShaderPass({ uniforms: { tDiffuse: { value: null }, tN: { va
       gl_FragColor = c;
     }` });
 if (INK > 0) composer.addPass(inkPass);
-const glowCv = document.createElement('canvas'), gx = glowCv.getContext('2d'), glowTex = new THREE.CanvasTexture(glowCv); glowTex.colorSpace = THREE.SRGBColorSpace;
-const addGlow = new ShaderPass({ uniforms: { tDiffuse: { value: null }, tG: { value: glowTex }, gain: { value: 1.5 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: 'uniform sampler2D tDiffuse, tG; uniform float gain; varying vec2 vUv; void main(){ vec4 b = texture2D(tDiffuse, vUv), g = texture2D(tG, vUv); gl_FragColor = vec4(b.rgb + g.rgb * g.a * gain, b.a); }' });
-addGlow.uniforms.tG.value = glowTex; composer.addPass(addGlow);
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), BLOOM, 0.4, 0.9));
 composer.addPass(new OutputPass());
 
@@ -234,7 +229,7 @@ let CW = 1, CH = 1, DPR = 1;
 function resize() {
   DPR = devicePixelRatio || 1; const w = innerWidth, h = innerHeight; CW = Math.round(w * DPR); CH = Math.round(h * DPR);
   renderer.setPixelRatio(DPR); renderer.setSize(w, h); composer.setPixelRatio(DPR); composer.setSize(w, h);
-  ui.width = CW; ui.height = CH; glowCv.width = CW >> 1; glowCv.height = CH >> 1; glowTex.dispose();
+  ui.width = CW; ui.height = CH;
   rtN?.dispose(); rtN = new THREE.WebGLRenderTarget(CW, CH, { depthTexture: new THREE.DepthTexture(CW, CH) });
   const U = inkPass.uniforms; U.tN.value = rtN.texture; U.tD.value = rtN.depthTexture; U.px.value.set(Math.max(1, Math.round(DPR * 1.3)) / CW, Math.max(1, Math.round(DPR * 1.3)) / CH);
   const asp = w / h; VIEW_H = Math.min(14, Math.max(7, (X1 - X0 + Y1 - Y0 + 2) * CELL * 1.05 / asp)) / ZM;
@@ -256,39 +251,74 @@ const _v = new THREE.Vector3();
 const scr = (p, y = 0) => { _v.copy(p); _v.y += y; _v.project(cam); return [(_v.x + 1) / 2 * CW, (1 - _v.y) / 2 * CH]; };
 const pxH = (p, h) => scr(p)[1] - scr(p, h)[1];
 
-// ── 이펙트 (hd_main.js 그대로): vfx.js VEC + 빛 고리 · 섬광 · 파편
-const VEC = VFX.VEC, fxs = [];
-const U = () => pxH(war.pos, war.h) / 38 * FXK;
-function fx(id, at, o = {}) { const V = VEC[id] || CUSTOM[id]; if (!V) return null; const r = { id, V, at, t: 0, dur: o.dur || V.dur, k: o.k || 1, sc: o.sc || 1, ang: o.ang || 0, flip: !!o.flip, seed: Math.random() * 6.283, z: 0, ...o }; fxs.push(r); return r; }
-const posOf = at => typeof at === 'function' ? at() : at;
-const CUSTOM = {
-  ring: { dur: 0.55, draw(c, u, q) { const g = 1 - (1 - u) ** 3, rx = 8 + g * 46, a = u > .5 ? (1 - u) / .5 : 1; c.globalAlpha = a; c.lineWidth = 7 * (1 - u) + 1.5; c.strokeStyle = q.col2 || '#fff1c0'; c.beginPath(); c.ellipse(0, 0, rx, rx * .42, 0, 0, 6.283); c.stroke(); c.lineWidth *= .45; c.strokeStyle = '#ffffff'; c.stroke(); c.globalAlpha = 1; },
-    glow(c, u, q) { const g = 1 - (1 - u) ** 3, rx = 8 + g * 46; c.strokeStyle = q.col || 'rgba(255,190,70,1)'; c.globalAlpha = 1 - u; c.lineWidth = 16; c.beginPath(); c.ellipse(0, 0, rx, rx * .42, 0, 0, 6.283); c.stroke(); c.globalAlpha = 1; } },
-  flare: { dur: 0.3, draw(c, u) { const s = (1 - u) * 1.2, a = 1 - u; c.globalAlpha = a; c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(0, -16, 40 * s + 4, 2.2 * s + .3, 0, 0, 6.283); c.fill(); c.beginPath(); c.ellipse(0, -16, 2.2 * s + .3, 22 * s + 2, 0, 0, 6.283); c.fill(); c.globalAlpha = 1; },
-    glow(c, u) { c.fillStyle = `rgba(255,236,190,${(1 - u).toFixed(2)})`; c.beginPath(); c.arc(0, -16, 26, 0, 6.283); c.fill(); } },
-  spark: { dur: 0.3, glow(c, u, q) { c.fillStyle = q.col || `rgba(255,220,150,${(1 - u).toFixed(2)})`; c.globalAlpha = 1 - u; c.beginPath(); c.arc(0, -16, 12, 0, 6.283); c.fill(); c.globalAlpha = 1; }, draw() {} },
-};
-const shards = [];
-function burst(x, y, n, cols, sp) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = sp * (.4 + Math.random() * .9); shards.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * .7 - sp * .5, t: .35 + Math.random() * .35, c: cols[i % cols.length], s: 2 + Math.random() * 3 }); } }
-function drawFx(dt) {
-  const u0 = U();
-  gx.setTransform(1, 0, 0, 1, 0, 0); gx.clearRect(0, 0, glowCv.width, glowCv.height);
-  for (let i = fxs.length - 1; i >= 0; i--) {
-    const q = fxs[i]; q.t += dt * q.k;
-    if (q.then && q.t >= q.thenAt) { const g = q.then; q.then = null; g(); }
-    if (q.t >= q.dur) { fxs.splice(i, 1); continue; }
-    const [x, y] = posOf(q.at), u = Math.min(1, q.t / q.dur), s = u0 * q.sc;
-    if (q.V.glow) { gx.save(); gx.translate(x / 2, y / 2); gx.scale(s / 2, s / 2); if (q.ang) gx.rotate(q.ang); if (q.flip) gx.scale(-1, 1); gx.filter = `blur(${Math.round(s * 1.5)}px)`; try { q.V.glow(gx, u, q); } catch (e) {} gx.restore(); }
-    ux.save(); ux.translate(x, y); ux.scale(s, s); if (q.ang) ux.rotate(q.ang); if (q.flip) ux.scale(-1, 1); ux.lineJoin = 'round'; ux.lineCap = 'round';
-    try { q.V.draw(ux, u, q, q.t); } catch (e) { console.error(q.id, e); fxs.splice(i, 1); } ux.restore();
+// ── 3D 이펙트: 장면 안의 물체라 툰 외곽선(깊이 · 노멀 패스)을 같이 받는다. 투명도로 사라지지 않고 줄어들며 사라짐(딱 끊기는 면)
+// 빛나는 것은 단색 MeshBasic(HDR 배수 → 블룸), 연기는 툰 램버트. 맞는 순간 빛은 미리 만든 PointLight 셋을 돌려 쓴다(빛 개수가 바뀌면 셰이더를 다시 짓기 때문)
+const FX3 = [], glow = (c, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide });
+const LPOOL = Array.from({ length: 3 }, () => { const L = new THREE.PointLight(0xffffff, 0, 4.5, 2); scene.add(L); return { L, t: 1, dur: 1, k: 0 }; });
+let lpi = 0;
+function flash(p, col, k, dur = 0.18) { const q = LPOOL[lpi++ % LPOOL.length]; q.L.position.copy(p); q.L.color.set(col); Object.assign(q, { t: 0, dur, k }); return q; }
+function addFx(obj, dur, upd) { scene.add(obj); const q = { obj, t: 0, dur, upd }; FX3.push(q); upd(0, 0, q); return q; }
+function tickFx(dt) {
+  for (let i = FX3.length - 1; i >= 0; i--) { const q = FX3[i]; q.t += dt; const u = q.t / q.dur;
+    if (u >= 1) { scene.remove(q.obj); q.obj.traverse(m => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose?.(); } }); FX3.splice(i, 1); continue; }
+    q.upd(u, dt, q); }
+  for (const q of LPOOL) { q.t += dt; const u = Math.min(1, q.t / q.dur); q.L.intensity = q.k * (1 - u) * (1 - u); }
+}
+const ease = u => 1 - (1 - u) ** 3;
+// 칼질: 공격자 가슴 높이의 초승달 띠 — 앞에서부터 펼쳐지고(0~35%) 얇아지며 사라짐. 바깥 색 띠 + 안쪽 흰 띠
+function arcGeo(R, w, span, rev, thin) {
+  const N = 28, pos = [], idx = [], n = Math.max(1, Math.round(N * rev));
+  for (let i = 0; i <= n; i++) { const t = i / N, a = -span / 2 + span * t, ww = w * Math.sin(Math.PI * t) ** 0.7 * thin + 0.004;
+    pos.push(Math.cos(a) * R, 0, Math.sin(a) * R, Math.cos(a) * (R - ww), 0, Math.sin(a) * (R - ww)); if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+}
+function slash(from, to, o = {}) {
+  const grp = new THREE.Group(), d = to.pos.clone().sub(from.pos), big = o.big ? 1.3 : 1;
+  grp.position.copy(from.pos).addScaledVector(d.clone().setY(0).normalize(), 0.25 * big); grp.position.y = from.h * 0.5;
+  grp.rotation.order = 'YXZ'; grp.rotation.y = Math.atan2(-d.z, d.x); grp.rotation.x = o.tilt ?? 0.45;
+  const outer = new THREE.Mesh(new THREE.BufferGeometry(), glow(o.col || 0x8ad4ff, 2.2)), inner = new THREE.Mesh(new THREE.BufferGeometry(), glow(o.core || 0xffffff, 3));
+  inner.position.y = 0.012; grp.add(outer, inner);
+  addFx(grp, 0.3, u => { const rev = u < .35 ? ease(u / .35) : 1, thin = u < .35 ? 1 : 1 - ease((u - .35) / .65);
+    outer.geometry.dispose(); outer.geometry = arcGeo(1.05 * big, 0.42 * big, 2.3, rev, thin);
+    inner.geometry.dispose(); inner.geometry = arcGeo(0.98 * big, 0.2 * big, 2.3, rev, thin); });
+}
+// 별 섬광: 카메라를 보는 4각(치명타 8각) 별 — 0.04초에 커지고 줄어들며 돈다
+function starGeo(n, inner) { const sh = new THREE.Shape(); for (let i = 0; i < n * 2; i++) { const a = i / (n * 2) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? inner : 1; i ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); } return new THREE.ShapeGeometry(sh); }
+function star(p, sz, col, n = 4) {
+  const grp = new THREE.Group(), back = new THREE.Mesh(starGeo(n, 0.3), glow(col, 2.2)), front = new THREE.Mesh(starGeo(n, 0.22), glow(0xffffff, 3.2));
+  front.scale.setScalar(0.6); front.position.z = 0.01; grp.add(back, front); grp.position.copy(p); const r0 = Math.random() * 0.6;
+  addFx(grp, 0.18, u => { grp.quaternion.copy(cam.quaternion); grp.rotateZ(r0 + u * 0.8); grp.scale.setScalar(sz * (u < .2 ? ease(u / .2) : 1 - ease((u - .2) / .8)) + 1e-3); });
+}
+// 조각: 길쭉한 팔면체가 튀고 떨어지며 줄어듦
+const OCT = new THREE.OctahedronGeometry(1, 0);
+function shards(p, n, cols, sp, away) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(OCT.clone(), glow(cols[i % cols.length], 2.4)), v = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 1.2 + 0.2, Math.random() * 2 - 1).normalize();
+    if (away) v.addScaledVector(away, 0.9).normalize(); v.multiplyScalar(sp * (0.45 + Math.random() * 0.8)); m.position.copy(p); const s0 = 0.035 + Math.random() * 0.03;
+    addFx(m, 0.32 + Math.random() * 0.25, (u, dt) => { m.position.addScaledVector(v, dt); v.y -= 14 * dt; m.lookAt(m.position.clone().add(v)); const s = s0 * (1 - u); m.scale.set(s, s, s * 3.2); });
   }
-  ux.save(); gx.save(); gx.filter = 'blur(4px)';
-  for (let i = shards.length - 1; i >= 0; i--) { const p = shards[i]; p.t -= dt; if (p.t <= 0) { shards.splice(i, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 900 * dt * DPR; const s = p.s * DPR * Math.min(1, p.t / .2);
-    ux.fillStyle = '#1d1418'; ux.beginPath(); ux.arc(p.x, p.y, s + 1.5 * DPR, 0, 6.283); ux.fill(); ux.fillStyle = p.c; ux.beginPath(); ux.arc(p.x, p.y, s, 0, 6.283); ux.fill();
-    gx.fillStyle = p.c; gx.beginPath(); gx.arc(p.x / 2, p.y / 2, s * 1.5, 0, 6.283); gx.fill(); }
-  ux.restore(); gx.restore();
-  glowTex.needsUpdate = true;
-  ux.save(); ux.globalCompositeOperation = 'lighter'; ux.globalAlpha = 0.3; ux.drawImage(glowCv, 0, 0, CW, CH); ux.restore();
+}
+// 바닥 고리: 넓어지며 얇아짐
+function ring(at, r1, col, k = 2.4, dur = 0.45) {
+  const m = new THREE.Mesh(new THREE.BufferGeometry(), glow(col, k)); m.rotation.x = -Math.PI / 2; m.position.set(at.x, 0.06, at.z);
+  addFx(m, dur, u => { const r = 0.2 + ease(u) * r1, w = 0.16 * (1 - u) + 0.01; m.geometry.dispose(); m.geometry = new THREE.RingGeometry(Math.max(0.01, r - w), r, 40); });
+}
+// 연기: 툰 음영을 받는 낮은 다면체 덩어리 — 부풀었다 줄어들며 떠오름
+const smokeMat = toon(new THREE.MeshLambertMaterial({ color: 0x5a5470 }), false);
+function smoke(at, n, rad) {
+  for (let i = 0; i < n; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), smokeMat), a = i / n * 6.283 + Math.random(), r = rad * (0.4 + Math.random() * 0.6), s0 = 0.22 + Math.random() * 0.2;
+    m.position.set(at.x + Math.cos(a) * r * 0.4, 0.2, at.z + Math.sin(a) * r * 0.4); const v = new THREE.Vector3(Math.cos(a) * r, 0.5 + Math.random() * 0.6, Math.sin(a) * r);
+    m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+    addFx(m, 0.7 + Math.random() * 0.3, (u, dt) => { m.position.addScaledVector(v, dt * (1 - u)); m.scale.setScalar(s0 * (u < .25 ? ease(u / .25) : 1 - ease((u - .25) / .75) * 0.999)); }); }
+}
+smokeMat.dispose = () => {}; // 공용 재질은 버리지 않는다
+// 마법 탄: 흰 속 + 보라 껍질 구슬, 꼬리 방울을 떨구며 날아가고 보라 빛이 따라감
+function missile(from, to, fly, then) {
+  const grp = new THREE.Group(), core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 1), glow(0xffffff, 3)), shell = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 0), glow(0x9a6cff, 2.2));
+  grp.add(core, shell); const a = from.pos.clone().setY(from.h * 0.6), b = to.pos.clone().setY(to.h * 0.55), L = flash(a, 0x9a6cff, 9, fly + 0.1); let tr = 0;
+  addFx(grp, fly, (u, dt) => { grp.position.lerpVectors(a, b, u); grp.position.y += Math.sin(u * Math.PI) * 0.5; shell.rotation.set(u * 9, u * 7, 0); L.L.position.copy(grp.position); L.t = 0; L.dur = 0.25;
+    if ((tr += dt) > 0.025) { tr = 0; const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), glow(0x7a50e8, 2)), p = grp.position.clone(), s0 = 0.09; m.position.copy(p); addFx(m, 0.22, uu => m.scale.setScalar(s0 * (1 - uu) + 1e-3)); }
+    if (u > 0.97 && then) { const f = then; then = null; f(); } });
 }
 
 // ── 데미지 숫자 (hd_main.js 그대로)
@@ -311,20 +341,18 @@ function drawNums(dt) {
   }
 }
 
-// ── 맞음: 이펙트 + 파편 + 깜빡임 + 숫자, 치명타는 히트 스톱 · 흔들림 · 확대
-const footOf = a => () => scr(a.pos);
-function hit(tg, from, dmg, crit) {
-  const [fx0] = scr(from.pos), [tx] = scr(tg.pos), flip = fx0 > tx, at = footOf(tg), isOrc = tg === orc;
-  fx(crit ? 'impacts/crit-hit' : 'impacts/hit-spark', at, { flip, sc: crit ? 1.25 : 1.1 });
-  fx('spark', at, { sc: crit ? 1.6 : 1.1 });
-  const [cx, cy] = scr(tg.pos, tg.h * 0.55);
-  burst(cx, cy, crit ? 26 : 12, isOrc ? ['#fffbe0', '#ffd25a', '#ff9a3a'] : ['#ff5a4a', '#ffb0a0', '#ffffff'], (crit ? 520 : 340) * DPR);
-  if (crit) { fx('ring', at, { sc: 1.15 }); fx('flare', at, { sc: 1.3 }); fx('holy/sunburst', at, { sc: 0.75, k: 1.4 }); }
+// ── 맞음: 별 섬광 + 조각 + 순간 빛 + 깜빡임 + 숫자, 치명타는 바닥 고리 · 8각 별 + 히트 스톱 · 흔들림 · 확대
+function hit(tg, from, dmg, crit, col) {
+  const isOrc = tg === orc, away = tg.pos.clone().sub(from.pos).setY(0).normalize(), p = tg.pos.clone().setY(tg.h * 0.55).addScaledVector(away, -0.25);
+  const cols = isOrc ? [0xfff4c0, 0xffc040, 0xff8a30] : [0xff4a3a, 0xffa090, 0xffffff];
+  star(p, crit ? 0.75 : 0.45, col || (isOrc ? 0xffc850 : 0xff5040), crit ? 8 : 4);
+  shards(p, crit ? 16 : 7, cols, crit ? 5 : 3.4, away);
+  flash(p, col || (isOrc ? 0xffb050 : 0xff5040), crit ? 30 : 14);
+  if (crit) ring(tg.pos, 1.5, 0xffc850, 2.6);
   tg.flash = 0.1;
   num(tg.pos, tg.h, crit ? dmg + '!' : '' + dmg, isOrc ? (crit ? 'crit' : 'hit') : 'hurt');
   if (crit && JUICE) { JU.stop = 0.06; JU.shake = 0.25; JU.zt = 0; JU.at.copy(tg.pos); }
 }
-
 // ── 장면 흐름 (main.js stage + EV): 달려가서 → 싸움 → 오크 쓰러짐
 const PERIOD = 8, FIGHT0 = 2.2, FIGHT1 = 6.2;
 let swings = 0, crit = false, dead = false;
@@ -337,16 +365,13 @@ function stage(t) {
   if (t < FIGHT0) { war.play('Run'); wiz.play(go * 1.4 < 1 ? 'Walk' : 'Spell_Idle'); orc.play('Walk'); }
   else if (t < FIGHT1) { war.play('Sword_Attack'); wiz.play('Spell'); orc.play('Weapon'); }
   else { war.play('Idle_Weapon'); wiz.play('Spell_Idle'); orc.play('Death', true);
-    if (!dead) { dead = true; const at = footOf(orc); fx('explosions/small-explosion', at, { sc: 2.2 }); fx('ring', at, { sc: 2, col: 'rgba(255,140,60,1)' }); if (JUICE) JU.shake = 0.2; } }
+    if (!dead) { dead = true; const p = orc.pos.clone().setY(0.7); shards(p, 26, [0x9adc5a, 0xffb040, 0xffffff], 5.5); smoke(orc.pos, 9, 1.2); ring(orc.pos, 2.2, 0xff8a3a, 2.4, 0.6); flash(p, 0xff9a40, 40, 0.35); if (JUICE) JU.shake = 0.2; } }
 }
 const EV = [ // [배우, 동작, 비율, 할 일]
-  [war, 'Sword_Attack', 0.36, () => { crit = ++swings % 3 === 2; const [ax] = scr(war.pos), [bx] = scr(orc.pos); fx(crit ? 'melee/heavy-cleave' : 'melee/sword-slash', footOf(war), { flip: bx < ax, sc: crit ? 1.5 : 1.25 }); }],
+  [war, 'Sword_Attack', 0.36, () => { crit = ++swings % 3 === 2; slash(war, orc, crit ? { big: true, col: 0xffc850, core: 0xfff6d0 } : {}); }],
   [war, 'Sword_Attack', 0.46, () => hit(orc, war, crit ? 24 + (Math.random() * 6 | 0) : 9 + (Math.random() * 6 | 0), crit)],
-  [wiz, 'Spell', 0.5, () => { const [ax, ay] = scr(wiz.pos, wiz.h * .55), [bx, by] = scr(orc.pos, orc.h * .55), s = U() * 1.3, FLY = .42;
-    fx('spark', [ax, ay + 16 * s], { sc: 1.6, col: 'rgba(170,140,255,1)' });
-    fx('projectiles/magic-missile', [ax, ay], { ang: Math.atan2(by - ay, bx - ax), reach: Math.hypot(bx - ax, by - ay) / s, sc: 1.3, dur: .6, k: .82 * .6 / FLY,
-      then: () => { const at = footOf(orc); fx('arcane/mana-burst', at, { sc: 1.3 }); fx('ring', at, { sc: 1.1, col: 'rgba(170,130,255,1)', col2: '#e8dcff' }); hit(orc, wiz, 6 + (Math.random() * 5 | 0), false); }, thenAt: .82 * .6 }); }],
-  [orc, 'Weapon', 0.38, () => { const [ax] = scr(orc.pos), [bx] = scr(war.pos); fx('melee/sword-slash', footOf(orc), { flip: bx < ax, sc: 1.5, pal: true }); }],
+  [wiz, 'Spell', 0.5, () => { star(wiz.pos.clone().setY(wiz.h * 0.6), 0.35, 0x9a6cff); missile(wiz, orc, 0.42, () => { ring(orc.pos, 1.0, 0x9a6cff, 2.4, 0.35); hit(orc, wiz, 6 + (Math.random() * 5 | 0), false, 0xb08cff); }); }],
+  [orc, 'Weapon', 0.38, () => slash(orc, war, { col: 0xff4a30, core: 0xffd0a0, tilt: -0.5 })],
   [orc, 'Weapon', 0.5, () => hit(war, orc, 5 + (Math.random() * 5 | 0), false)],
 ];
 const prevT = new Map();
@@ -370,7 +395,7 @@ function frame() {
   if (tLoop < dt) { swings = 0; dead = false; orc.cur = null; orc.mix.stopAllAction(); }
   stage(tLoop); for (const a of ACT) { a.mix.update(dt); applyFlash(a, dt); } flicker(T); camera(rdt); events(tLoop);
   ux.setTransform(1, 0, 0, 1, 0, 0); ux.clearRect(0, 0, CW, CH);
-  drawFx(dt); drawNums(rdt);
+  tickFx(dt); drawNums(rdt);
   if (INK > 0) { scene.overrideMaterial = normMat; const bg = scene.background; scene.background = null; renderer.setClearColor(0x8080ff, 1);
     renderer.setRenderTarget(rtN); renderer.render(scene, cam); renderer.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; }
   composer.render(rdt);
@@ -378,5 +403,5 @@ function frame() {
   if (acc > 500) { fpsEl.textContent = `${Math.round(nF * 1000 / acc)} · ${(acc / nF).toFixed(1)}ms · ${CW}×${CH}`; acc = 0; nF = 0; }
   requestAnimationFrame(frame);
 }
-window.__toon = { war, wiz, orc, fxs, nums, JU };
+window.__toon = { war, wiz, orc, FX3, nums, JU };
 requestAnimationFrame(frame);
