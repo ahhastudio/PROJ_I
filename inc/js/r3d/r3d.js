@@ -10,6 +10,7 @@ import { UnrealBloomPass } from '../../pix3d/lib/postprocessing/UnrealBloomPass.
 import { OutputPass } from '../../pix3d/lib/postprocessing/OutputPass.js';
 import { makeLevel } from './level.js';
 import { makeActors } from './actors3d.js';
+import { makeFx } from './fx3d.js';
 
 const Q = new URLSearchParams(location.search), num0 = (k, d) => Q.has(k) ? +Q.get(k) : d;
 const INK = num0('ink', 1), CR = num0('cr', 0.5), BLOOM = num0('bloom', 0.55);
@@ -92,7 +93,8 @@ function hookUI() {
 // ── 불러오기
 const loader = new GLTFLoader(), load = f => new Promise((ok, no) => loader.load('assets/q3d/' + f, ok, undefined, no));
 const [DG] = await Promise.all(['dungeon.glb'].map(load));
-const level = makeLevel(scene, DG), actors = makeActors(scene);
+const level = makeLevel(scene, DG), actors = makeActors(scene), fx = makeFx(scene, cam, ux, () => SH);
+actors.onDie = e => fx.onDeath(e);
 let lastMap = null;
 hookUI();
 
@@ -107,15 +109,15 @@ function lights(r, t) {
 R3D.draw = (r, dt) => {
   resize(); const t = performance.now() / 1000;
   if (typeof settle === 'function') settle(r, dt); // 표시 위치(_dx · _dy)를 걸음에 맞춰 (쿼터뷰가 하던 일)
-  if (r.map !== lastMap) { lastMap = r.map; actors.clear(); camReady = false; }
+  if (r.map !== lastMap) { lastMap = r.map; actors.clear(); fx.clear(); camReady = false; }
   level.build(r); frameCam(r, dt); lights(r, t); actors.update(r, dt);
   { const [jx, jy] = JU.step(dt); const tr = Math.abs(jx) + Math.abs(jy) > .3 ? `translate(${(jx / 3).toFixed(1)}px,${(jy / 3).toFixed(1)}px)` : ''; cv.style.transform = tr; }
-  ux.setTransform(1, 0, 0, 1, 0, 0); ux.clearRect(0, 0, CW, CH);
+  fx.queue(r); fx.tick(dt);
+  ux.setTransform(1, 0, 0, 1, 0, 0); ux.clearRect(0, 0, CW, CH); fx.overlay(r, CW, CH, DPR, actors);
   if (INK > 0) { scene.overrideMaterial = normMat; const bg = scene.background; scene.background = null; renderer.setClearColor(0x8080ff, 1);
     renderer.setRenderTarget(rtN); renderer.render(scene, cam); renderer.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; }
   composer.render(dt);
-  for (const o of r.fx || []) o._seen = 1; // 이펙트 대기열을 흘려보낸다 (이펙트는 다음 단계)
   document.body.dataset.floor = 'ready';
 };
 R3D.ready = true;
-window.__r3d = { scene, cam, level, look, actors };
+window.__r3d = { scene, cam, level, look, actors, fx };

@@ -109,10 +109,10 @@ export function makeActors(scene) {
     }
     for (const [e, a] of map) {
       if (live.has(e)) continue;
-      if (a.mon && e.hp <= 0) { if (!a.dieT) { a.dieT = now; a.play('death', true); a.flash = 0; } a.mix.update(dt); if (now - a.dieT > 1800) kill(a); else if (now - a.dieT > 1400) a.root.position.y = -(now - a.dieT - 1400) / 400 * 0.6; }
+      if (a.mon && e.hp <= 0) { if (!a.dieT) { a.dieT = now; a.play('death', true); a.flash = 0; api.onDie?.(e); } a.mix.update(dt); if (now - a.dieT > 1800) kill(a); else if (now - a.dieT > 1400) a.root.position.y = -(now - a.dieT - 1400) / 400 * 0.6; }
       else kill(a);
     }
   }
   function clear() { for (const a of [...map.values()]) kill(a); }
-  return { update, clear, map };
+  const api = { update, clear, map, onDie: null }; return api;
 }
