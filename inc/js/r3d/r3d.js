@@ -9,8 +9,9 @@ import { ShaderPass } from '../../pix3d/lib/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from '../../pix3d/lib/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../../pix3d/lib/postprocessing/OutputPass.js';
 import { makeLevel } from './level.js';
-import { makeActors } from './actors3d.js';
+import { makeActors, preload } from './actors3d.js';
 import { makeFx } from './fx3d.js';
+import { makeProps } from './props3d.js';
 
 const Q = new URLSearchParams(location.search), num0 = (k, d) => Q.has(k) ? +Q.get(k) : d;
 const INK = num0('ink', 1), CR = num0('cr', 0.5), BLOOM = num0('bloom', 0.55);
@@ -92,9 +93,10 @@ function hookUI() {
 
 // ── 불러오기
 const loader = new GLTFLoader(), load = f => new Promise((ok, no) => loader.load('assets/q3d/' + f, ok, undefined, no));
-const [DG] = await Promise.all(['dungeon.glb'].map(load));
+const [DG] = await Promise.all([load('dungeon.glb'), preload()]);
 const level = makeLevel(scene, DG), actors = makeActors(scene), fx = makeFx(scene, cam, ux, () => SH);
 actors.onDie = e => fx.onDeath(e);
+const props = makeProps(scene, DG);
 let lastMap = null;
 hookUI();
 
@@ -110,7 +112,9 @@ R3D.draw = (r, dt) => {
   resize(); const t = performance.now() / 1000;
   if (typeof settle === 'function') settle(r, dt); // 표시 위치(_dx · _dy)를 걸음에 맞춰 (쿼터뷰가 하던 일)
   if (r.map !== lastMap) { lastMap = r.map; actors.clear(); fx.clear(); camReady = false; }
-  level.build(r); frameCam(r, dt); lights(r, t); actors.update(r, dt);
+  if (window.DEP_DRAW) DEP_DRAW(); // 배치 칸 (main.js가 쿼터뷰 그리기 전에 하던 일)
+  level.build(r); frameCam(r, dt); lights(r, t); actors.update(r, dt); props.sync(r, t);
+  try { if (typeof runVis === 'function') runVis(r); } catch (err) { /* 2D 연출 대기열 비우기 */ }
   { const [jx, jy] = JU.step(dt); const tr = Math.abs(jx) + Math.abs(jy) > .3 ? `translate(${(jx / 3).toFixed(1)}px,${(jy / 3).toFixed(1)}px)` : ''; cv.style.transform = tr; }
   fx.queue(r); fx.tick(dt);
   ux.setTransform(1, 0, 0, 1, 0, 0); ux.clearRect(0, 0, CW, CH); fx.overlay(r, CW, CH, DPR, actors);

@@ -8,7 +8,7 @@ import { toon, v3 } from './toon.js';
 const loader = new GLTFLoader(), cache = new Map();
 const load = f => { if (!cache.has(f)) cache.set(f, new Promise((ok, no) => loader.load('assets/q3d/' + f, ok, undefined, no))); return cache.get(f); };
 const got = new Map(); // 불러온 것 (바로 쓰기)
-const want = f => { if (got.has(f)) return got.get(f); got.set(f, null); load(f).then(g => got.set(f, g), () => {}); return null; };
+const want = f => { if (got.has(f)) return got.get(f); got.set(f, null); load(f).then(g => got.set(f, g), err => { console.error('r3d 모델', f, err); window.__r3dErr = String(err?.message || err); cache.delete(f); setTimeout(() => got.delete(f), 500); }); return null; };
 
 // ── 영웅 모습 (pix3d 그대로): 씨앗 + 계열(war 근접 · wiz 주문) → 성별 · 피부 · 머리 · 옷 부위 · 옷 색
 const rngOf = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -16,6 +16,8 @@ const pick = (r, a) => a[Math.floor(r() * a.length)];
 const SKIN = [0xfff0e4, 0xf2d6c0, 0xd9a882, 0xa8714e, 0x6e4630], HAIRC = [0x1c1612, 0x3a2416, 0x6a4022, 0x9a4a22, 0xd8b060, 0xb8b0a8, 0xf0ece4];
 const CLOTH = { war: [null, 0x9a2a22, 0x2c4a8a, 0x4a5a2a, 0x6a6a72, 0xb06a2a], wiz: [null, 0x2a2a8a, 0x5a2a8a, 0x8a1a2a, 0xd8d0c0, 0x1a5a5a] };
 const CASTER = /mage|wiz|sorc|warlock|cleric|druid|necro|priest|shaman|bard/;
+// 처음에 영웅 몸 둘은 미리 (화면이 뜬 뒤 한참 빈 판으로 걷던 것)
+export const preload = () => Promise.all(['hero_m.glb', 'hero_f.glb'].map(f => load(f).then(g => got.set(f, g)))).catch(() => {});
 export function heroLook(seed, cls) {
   const r0 = rngOf(Math.imul(seed ^ (cls === 'war' ? 0x9e3779b9 : 0x7f4a7c15), 0x85ebca6b) ^ seed >>> 3); r0(); r0(); const r = rngOf(r0() * 4294967296 | 0), sex = r() < 0.5 ? 'm' : 'f', hood = cls === 'wiz' ? r() < 0.45 : r() < 0.12;
   const hair = pick(r, sex === 'm' ? ['Hair_Buzzed', 'Hair_SimpleParted', 'Hair_Long', null] : ['Hair_Buns', 'Hair_Long', 'Hair_BuzzedFemale', 'Hair_SimpleParted']);
