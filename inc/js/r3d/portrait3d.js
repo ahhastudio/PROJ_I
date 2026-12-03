@@ -25,8 +25,8 @@ export function portrait(m) {
   // 틀: 뼈 위치로 몸 상자 (스킨 메시 상자는 묶기 자세라 어긋난다) — 영웅은 머리 · 어깨, 몬스터는 몸의 윗부분
   const bb = new THREE.Box3(), v = new THREE.Vector3(); obj.traverse(b => { if (b.isBone) bb.expandByPoint(b.getWorldPosition(v)); });
   if (bb.isEmpty()) bb.setFromCenterAndSize(new THREE.Vector3(0, H / 2, 0), new THREE.Vector3(H / 2, H, H / 2));
-  const hero = !M.mon, top = bb.max.y + (bb.max.y - bb.min.y) * (hero ? 0.07 : 0.12), w = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), c = bb.getCenter(new THREE.Vector3());
-  const view = hero ? top * 0.56 : Math.max(top * 0.7, w * 1.0), cy = top - view * 0.47; // 영웅: 머리 꼭대기(뼈 + 여유)부터 가슴 아래까지
+  const hero = !M.mon, top = bb.max.y + (bb.max.y - bb.min.y) * (hero ? 0.17 : 0.12), w = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), c = bb.getCenter(new THREE.Vector3());
+  const view = hero ? top * 0.46 : Math.max(top * 0.7, w * 1.0), cy = top - view * 0.5; // 영웅: 머리 위 여유부터 배꼽 위까지
   const dist = view / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
   cam.position.set(c.x + dist * 0.12, cy + view * 0.04, c.z + dist); cam.lookAt(c.x, cy, c.z); cam.updateMatrixWorld();
   rnd.render(scene, cam);
