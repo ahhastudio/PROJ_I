@@ -7,6 +7,8 @@ import { ShaderPass } from '../../pix3d/lib/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from '../../pix3d/lib/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../../pix3d/lib/postprocessing/OutputPass.js';
 
+// 화면 배율 상한: 휴대폰은 1.5 · 그 밖은 2 (아이폰 3배 화면에서 합성 버퍼가 커져 페이지가 죽던 것)
+export const dprCap = () => Math.min(devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
 export function makePost(renderer, scene, cam, { ink = 1, cr = 0.5, bloom = 0.55, lin = false } = {}) {
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, cam));

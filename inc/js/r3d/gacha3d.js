@@ -3,12 +3,12 @@
 import * as THREE from 'three';
 import { toon, roomMat } from './toon.js';
 import { buildModel } from './actors3d.js';
-import { makePost } from './post.js';
+import { makePost, dprCap } from './post.js';
 
 export function gachaStage(el, geo) {
   // geo: 2D 논리 좌표 → 월드 { DX, DB, fy, gap }
   const W2 = (px, py) => new THREE.Vector3((px - geo.DX) / geo.gap * 1.35, 0, (py - geo.DB) / (geo.fy - geo.DB) * 4.4);
-  const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2;
+  const renderer = new THREE.WebGLRenderer({ antialias: false }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2;
   const gl = renderer.domElement; gl.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;'; el.prepend(gl);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0c0810);
   scene.add(new THREE.HemisphereLight(0x8070b0, 0x1a1018, 0.45));
@@ -54,7 +54,7 @@ export function gachaStage(el, geo) {
   const FX = [], OCT = new THREE.OctahedronGeometry(1, 0);
   function puff(px, py, col, n = 8, up = 0) { const c = W2(px, py); for (let i = 0; i < n; i++) { const m = new THREE.Mesh(OCT, glowM(col, 2.2)), v = new THREE.Vector3(Math.random() * 2 - 1, 0.6 + Math.random() + up / 20, Math.random() * 2 - 1).normalize().multiplyScalar(2 + Math.random() * 2.5); m.position.copy(c).setY(0.9); const s0 = 0.04 + Math.random() * 0.04; scene.add(m); FX.push({ m, v, t: 0, life: 0.45 + Math.random() * 0.35, s0 }); } }
   let SW = 0, SH = 0;
-  function fit() { const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight; if (w === SW && h === SH) return; SW = w; SH = h; post.resize(w, h, devicePixelRatio || 1); cam.aspect = w / h; cam.fov = w / h < 1.3 ? 48 : 34; cam.updateProjectionMatrix(); }
+  function fit() { const w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight; if (w === SW && h === SH) return; SW = w; SH = h; post.resize(w, h, dprCap()); cam.aspect = w / h; cam.fov = w / h < 1.3 ? 48 : 34; cam.updateProjectionMatrix(); }
   const _v = new THREE.Vector3();
   return {
     // 문 열림 0~1 · 빛 색 · 빛기둥 색(없으면 null) · 시간

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../pix3d/lib/loaders/GLTFLoader.js';
 import { makeLevel } from './level.js';
-import { makePost } from './post.js';
+import { makePost, dprCap } from './post.js';
 import { makeActors, preload } from './actors3d.js';
 import { makeFx } from './fx3d.js';
 import { makeProps } from './props3d.js';
@@ -18,7 +18,7 @@ const R3D = window.R3D = { on: true, ready: false };
 
 // ── 화면: 3D 캔버스를 #c 아래에, #c는 투명 (입력은 #c가 받는다)
 const stage = document.getElementById('stage'), c0 = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); // 합성 버퍼에 그리므로 화면 MSAA는 메모리만 먹는다
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.35;
 const cv = renderer.domElement; cv.id = 'c3'; cv.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:0;';
 c0.before(cv); c0.style.opacity = '0'; c0.style.position = 'relative'; c0.style.zIndex = '1';
@@ -46,8 +46,8 @@ const post = makePost(renderer, scene, cam, { ink: INK, cr: CR, bloom: BLOOM, li
 
 let CW = 1, CH = 1, DPR = 1, SW = 1, SH = 1;
 function resize() {
-  const w = stage.clientWidth, h = stage.clientHeight; DPR = devicePixelRatio || 1;
-  if (w === SW && h === SH) return; SW = w; SH = h; CW = Math.round(w * DPR); CH = Math.round(h * DPR);
+  const w = stage.clientWidth, h = stage.clientHeight; DPR = dprCap();
+  if (w === SW && h === SH && Math.round(w * DPR) === CW) return; SW = w; SH = h; CW = Math.round(w * DPR); CH = Math.round(h * DPR);
   post.resize(w, h, DPR); cv.style.width = w + 'px'; cv.style.height = h + 'px';
   ui.width = CW; ui.height = CH; ui.style.width = w + 'px'; ui.style.height = h + 'px';
 }
@@ -126,5 +126,7 @@ R3D.draw = (r, dt) => {
   document.body.dataset.floor = 'ready';
 };
 R3D.ready = true;
+// 죽음 감지: 불러오는 동안 표시를 남기고, 정상으로 떠날 때(pagehide) · 몇 초 잘 돈 뒤 지운다 — 페이지가 죽어 다시 열리면 head가 표시를 보고 옛 화면으로 연다
+try { sessionStorage.r3dBoot = '1'; addEventListener('pagehide', () => { try { delete sessionStorage.r3dBoot; } catch (e) {} }); setTimeout(() => { try { delete sessionStorage.r3dBoot; } catch (e) {} }, 15000); } catch (e) {}
 window.__r3d = { scene, cam, level, look, actors, fx, DG };
 R3D.hall = hall; R3D.gachaStage = gachaStage;

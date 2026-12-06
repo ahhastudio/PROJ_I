@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../../pix3d/lib/loaders/GLTFLoader.js';
 import { toon, roomMat } from './toon.js';
 import { buildModel } from './actors3d.js';
-import { makePost } from './post.js';
+import { makePost, dprCap } from './post.js';
 
 const PS = 0.82; // 소품(미터) → 월드(영웅 키 1.5)
 const NAMES = ['Table_Large', 'Chair_1', 'Stool', 'Bench', 'Bookcase_2', 'Shelf_Small_Bottles', 'Chest_Wood', 'Crate_Wooden', 'Barrel', 'Barrel_Apples', 'Mug', 'CandleStick_Triple', 'Candle_1', 'Chandelier', 'Lantern_Wall',
@@ -76,7 +76,7 @@ export function hall(o) {
   const { el, cv, guild, cs, team, btns, merc, cur, big } = o;
   if (!PR.Table_Large) { loadAll().then(() => el.isConnected && hall(o)); return; }
   cv.style.display = 'none';
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
   const gl = renderer.domElement; gl.className = 'in-3d'; gl.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;'; el.prepend(gl);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0x140c08);
   scene.add(new THREE.HemisphereLight(0xffe0c0, 0x3a2418, 0.55)); const sun = new THREE.DirectionalLight(0xffe8d0, 0.35); sun.position.set(4, 10, 8); scene.add(sun);
@@ -103,7 +103,7 @@ export function hall(o) {
     const w = el.clientWidth || 360, h = el.clientHeight || 240, info = guild.querySelector('.in-info'), bot = guild.querySelector('.in-bot'), land = w > h;
     const F = land ? w - (info?.offsetWidth || 0) : w, B = h - ((bot?.offsetHeight || 0) + (land ? 0 : info?.offsetHeight || 0) + 4), side = F * 1e4 + B;
     if (w === SW && h === SH && side === side0) return; SW = w; SH = h; side0 = side;
-    const d = devicePixelRatio || 1; post.resize(w, h, d); gl.style.width = w + 'px'; gl.style.height = h + 'px';
+    const d = dprCap(); post.resize(w, h, d); gl.style.width = w + 'px'; gl.style.height = h + 'px';
     const v = new THREE.Vector3(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of corners) { v.copy(p).applyMatrix4(cam.matrixWorldInverse); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
     const s = Math.min(F / (x1 - x0), B / (y1 - y0)) * 0.98, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     Object.assign(cam, { left: cx - (F / 2) / s, right: cx - (F / 2) / s + w / s, top: cy + (B / 2) / s, bottom: cy + (B / 2) / s - h / s }); cam.updateProjectionMatrix();
