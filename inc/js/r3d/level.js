@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { roomMat } from './toon.js';
 
 const S = 0.5; // 조각 배율: Floor_Modular 2×2 → 타일 1×1
+const SHOULDER = new URLSearchParams(location.search).get('cam') === 'shoulder'; // 숄더뷰: 사방 벽을 높게 (카메라 쪽 벽은 가까운 면 자르기로 뚫어 본다)
 const WALL_H = 1.0, LOW_H = 0.14; // Wall_Modular 높이 2 × 배율 (뒷벽 2 · 앞벽 0.28)
 const hs = (a, b) => { let h = Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177); return (h >>> 0) / 4294967296; };
 
@@ -46,10 +47,10 @@ export function makeLevel(scene, DG) {
       // 벽: 이웃이 막힌 쪽 변마다 — 북(-Z) · 서(-X)는 뒷벽(높게), 남 · 동은 낮게
       for (const [dx, dy, back] of [[0, -1, 1], [-1, 0, 1], [0, 1, 0], [1, 0, 0]]) {
         if (!solid(i + dx, j + dy)) continue;
-        const h = back ? WALL_H : LOW_H, ex = i + dx * 0.5, ez = j + dy * 0.5, ry = dx ? Math.PI / 2 : 0;
+        const hi = back || SHOULDER, h = hi ? WALL_H : LOW_H, ex = i + dx * 0.5, ez = j + dy * 0.5, ry = dx ? Math.PI / 2 : 0;
         add('Wall_Modular', mat4(ex, h, ez, ry, S, h, S));
-        for (const k of [-0.5, 0.5]) { const cx = dx ? ex : i + k, cz = dx ? j + k : ez, ck = cx + ',' + cz; if (!cols.has(ck)) { cols.add(ck); add(back ? '#colB' : '#colF', mat4(cx, 0, cz, 0, 0.2, back ? 0.5 : 0.08, 0.2)); } }
-        if (back && hs(i * 3 + dx, j * 7 + dy) < 0.22) { const nx = -dx, nz = -dy, tx = ex + nx * 0.14, tz = ez + nz * 0.14; add('#torch', mat4(tx, 0.85, tz, dx ? (dx < 0 ? -Math.PI / 2 : Math.PI / 2) : (dy < 0 ? Math.PI : 0), 0.55, 0.55, 0.55)); torches.push(new THREE.Vector3(tx + nx * 0.3, 1.3, tz + nz * 0.3)); }
+        for (const k of [-0.5, 0.5]) { const cx = dx ? ex : i + k, cz = dx ? j + k : ez, ck = cx + ',' + cz; if (!cols.has(ck)) { cols.add(ck); add(hi ? '#colB' : '#colF', mat4(cx, 0, cz, 0, 0.2, hi ? 0.5 : 0.08, 0.2)); } }
+        if (hi && hs(i * 3 + dx, j * 7 + dy) < 0.22) { const nx = -dx, nz = -dy, tx = ex + nx * 0.14, tz = ez + nz * 0.14; add('#torch', mat4(tx, 0.85, tz, dx ? (dx < 0 ? -Math.PI / 2 : Math.PI / 2) : (dy < 0 ? Math.PI : 0), 0.55, 0.55, 0.55)); torches.push(new THREE.Vector3(tx + nx * 0.3, 1.3, tz + nz * 0.3)); }
       }
     }
     // 기둥: 뒤 · 앞 같은 자리면 뒤(높은 것)만

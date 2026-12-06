@@ -36,11 +36,13 @@ const TL = Array.from({ length: 6 }, () => { const L = new THREE.PointLight(0xff
 const lamp = new THREE.PointLight(0xffc890, 14, 11, 1.4); scene.add(lamp);
 
 // ── 카메라: 직교 · 비스듬한 위 (pix3d와 같은 방향 — 남동쪽 위에서)
-const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
+// ?cam=shoulder: 원근 · 앞장선 영웅 어깨 뒤 (시험). 가까운 면(near)을 멀리 둬서 카메라와 영웅 사이 벽을 잘라 낸다
+const SHOULDER = Q.get('cam') === 'shoulder';
+const cam = SHOULDER ? new THREE.PerspectiveCamera(num0('fov', 52), 1, num0('near', 2.0), 90) : new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
 const camDir = new THREE.Vector3(1, 1.15, 1.25).normalize(), CAM_D = 50;
 const look = new THREE.Vector3(); let camReady = false;
 
-const post = makePost(renderer, scene, cam, { ink: INK, cr: CR, bloom: BLOOM });
+const post = makePost(renderer, scene, cam, { ink: INK, cr: CR, bloom: BLOOM, lin: SHOULDER });
 
 let CW = 1, CH = 1, DPR = 1, SW = 1, SH = 1;
 function resize() {
@@ -49,7 +51,31 @@ function resize() {
   post.resize(w, h, DPR); cv.style.width = w + 'px'; cv.style.height = h + 'px';
   ui.width = CW; ui.height = CH; ui.style.width = w + 'px'; ui.style.height = h + 'px';
 }
+// 숄더뷰: 바라볼 쪽 = 가까이 보이는 적이 있으면 그 가운데, 없으면 파티가 걷는 쪽. 앞장선 영웅 = 그쪽으로 가장 나간 사람
+const sh = { sp: 0, yaw: 0, ax: 0, az: 0, px: NaN, pz: 0, ok: false };
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+function shoulderCam(r, dt) {
+  cam.aspect = SW / SH; cam.updateProjectionMatrix();
+  const P = r.party.filter(p => !p.dead); if (!P.length) return;
+  const X = p => p._dx ?? p.x, Y = p => p._dy ?? p.y;
+  let cx = 0, cz = 0; for (const p of P) { cx += X(p); cz += Y(p); } cx /= P.length; cz /= P.length;
+  const seen = e => !r.seen || !!r.seen[Math.round(e.y) * r.map.w + Math.round(e.x)];
+  const M = (r.mons || []).filter(m => !m.dead && m.hp > 0 && seen(m) && Math.hypot(X(m) - cx, Y(m) - cz) < 10);
+  let want = null;
+  if (M.length) { let mx = 0, mz = 0; for (const m of M) { mx += X(m); mz += Y(m); } want = Math.atan2(mx / M.length - cx, mz / M.length - cz); }
+  else if (sh.px === sh.px) { const vx = cx - sh.px, vz = cz - sh.pz; if (vx * vx + vz * vz > 1e-6) want = Math.atan2(vx, vz); }
+  sh.px = cx; sh.pz = cz;
+  if (want != null) sh.yaw = sh.ok ? sh.yaw + wrap(want - sh.yaw) * (1 - Math.exp(-dt * 2.4)) : want;
+  const dx = Math.sin(sh.yaw), dz = Math.cos(sh.yaw);
+  let L = P[0], best = -1e9, rear = 1e9; for (const p of P) { const d = (X(p) - cx) * dx + (Y(p) - cz) * dz; if (d > best) { best = d; L = p; } rear = Math.min(rear, d); }
+  sh.sp = sh.ok ? sh.sp + (best - rear - sh.sp) * (1 - Math.exp(-dt * 2)) : best - rear; // 파티가 앞뒤로 퍼진 만큼 더 물러난다 (뒷사람이 카메라에 붙지 않게)
+  const k = sh.ok ? 1 - Math.exp(-dt * 4) : 1; sh.ax += (X(L) - sh.ax) * k; sh.az += (Y(L) - sh.az) * k; sh.ok = true;
+  const zk = (typeof DIVEUI !== 'undefined' && DIVEUI.zk) || 1, B = (num0('back', 3.2) + sh.sp) / zk, H = num0('ch', 1.9) / Math.sqrt(zk), SIDE = num0('side', 0.5);
+  cam.position.set(sh.ax - dx * B - dz * SIDE, H, sh.az - dz * B + dx * SIDE);
+  look.set(sh.ax + dx * 3, 0.55, sh.az + dz * 3); cam.lookAt(look); cam.updateMatrixWorld(); look.y = 0;
+}
 function frameCam(r, dt) {
+  if (SHOULDER) return shoulderCam(r, dt);
   const zk = (typeof DIVEUI !== 'undefined' && DIVEUI.zk) || 1, VIEW_H = num0('vh', 15) / zk, asp = SW / SH;
   Object.assign(cam, { left: -VIEW_H * asp / 2, right: VIEW_H * asp / 2, top: VIEW_H / 2, bottom: -VIEW_H / 2 }); cam.updateProjectionMatrix();
   // 보는 곳: 원정의 시점 규칙(방에 있으면 방 가운데 · 전투 시작은 싸우는 이들 가운데), 없으면 살아 있는 파티 가운데
@@ -61,7 +87,7 @@ function frameCam(r, dt) {
 
 // ── UI 좌표 바꿔 끼우기 (stage 기준 CSS px). z는 옛 쿼터뷰의 높이(월드 T=2 = 타일 1) → 3D 높이 z/2
 const _v = new THREE.Vector3(), _r = new THREE.Raycaster(), _pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hit = new THREE.Vector3();
-const toStage = (tx, ty, z = 0) => { _v.set(tx, z / 2, ty).project(cam); return [(_v.x + 1) / 2 * SW, (1 - _v.y) / 2 * SH]; };
+const toStage = (tx, ty, z = 0) => { _v.set(tx, z / 2, ty).project(cam); if (_v.z > 1) return [-9999, -9999]; return [(_v.x + 1) / 2 * SW, (1 - _v.y) / 2 * SH]; };
 function hookUI() {
   UI.toStage = toStage; UI.face = face; R3D.face = face;
   UI.place = (el, tx, ty, z = 0) => { const [X, Y] = toStage(tx, ty, z); el.style.transform = `translate(${Math.round(X)}px,${Math.round(Y)}px) translate(-50%,-100%)`; };
@@ -82,13 +108,13 @@ function lights(r, t) {
   const ts = level.torches.slice().sort((a, b) => a.distanceToSquared(look) - b.distanceToSquared(look));
   TL.forEach((L, i) => { const p = ts[i]; if (!p || p.distanceTo(look) > 18) { L.intensity = 0; return; } L.position.copy(p); L.intensity = 10 * (1 + 0.05 * Math.sin(t * 8 + i * 2.1)); });
   let ax = 0, ay = 0, n = 0; for (const p of r.party) if (!p.dead) { ax += p._dx ?? p.x; ay += p._dy ?? p.y; n++; }
-  if (n) lamp.position.set(ax / n, 2.2, ay / n);
+  if (n) lamp.position.set(ax / n, 2.2, ay / n); if (SHOULDER) lamp.intensity = 6; // 카메라가 가까워 등불이 번쩍이던 것
 }
 
 R3D.draw = (r, dt) => {
   resize(); const t = performance.now() / 1000;
   if (typeof settle === 'function') settle(r, dt); // 표시 위치(_dx · _dy)를 걸음에 맞춰 (쿼터뷰가 하던 일)
-  if (r.map !== lastMap) { lastMap = r.map; actors.clear(); fx.clear(); camReady = false; }
+  if (r.map !== lastMap) { lastMap = r.map; actors.clear(); fx.clear(); camReady = false; sh.ok = false; sh.px = NaN; }
   if (window.DEP_DRAW) DEP_DRAW(); // 배치 칸 (main.js가 쿼터뷰 그리기 전에 하던 일)
   // 한 부분이 터져도 화면은 돈다 (그 부분만 콘솔에)
   for (const [n, f] of [['level', () => level.build(r)], ['cam', () => frameCam(r, dt)], ['light', () => lights(r, t)], ['actors', () => actors.update(r, dt)], ['props', () => props.sync(r, t)]]) try { f(); } catch (err) { if (!R3D['e_' + n]) { R3D['e_' + n] = 1; console.error('r3d', n, err); } }

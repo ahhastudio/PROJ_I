@@ -151,7 +151,7 @@ export function makeFx(scene, cam, ux, SH0) {
 
   // ── 2D 겹: 숫자 (HD 굵은 글자) · 말 · 체력 막대
   const NUMF = '"Arial Black","Segoe UI Black","Noto Sans KR","DejaVu Sans",sans-serif', _v = new THREE.Vector3();
-  const scr = (p, W, H) => { _v.copy(p).project(cam); return [(_v.x + 1) / 2 * W, (1 - _v.y) / 2 * H]; };
+  const scr = (p, W, H) => { _v.copy(p).project(cam); if (_v.z > 1) return [-9999, -9999]; return [(_v.x + 1) / 2 * W, (1 - _v.y) / 2 * H]; };
   function overlay(r, CW, CH, DPR, actors) {
     const n0 = performance.now(), base0 = Math.max(16, Math.min(30, SH0() / 22));
     // 체력 막대: 전투 중 다친 몬스터 · 쓰러질 듯한 영웅
