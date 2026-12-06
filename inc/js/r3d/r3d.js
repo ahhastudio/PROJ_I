@@ -39,7 +39,7 @@ const lamp = new THREE.PointLight(0xffc890, 14, 11, 1.4); scene.add(lamp);
 // ── 카메라: 직교 · 비스듬한 위 (pix3d와 같은 방향 — 남동쪽 위에서)
 // ?cam=shoulder: 원근 · 앞장선 영웅 어깨 뒤 (시험). 가까운 면(near)을 멀리 둬서 카메라와 영웅 사이 벽을 잘라 낸다
 const SHOULDER = Q.get('cam') === 'shoulder';
-const cam = SHOULDER ? new THREE.PerspectiveCamera(num0('fov', 52), 1, num0('near', 2.0), 90) : new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
+const cam = SHOULDER ? new THREE.PerspectiveCamera(num0('fov', 52), 1, num0('near', 2.0), 120) : new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
 const camDir = new THREE.Vector3(1, 1.15, 1.25).normalize(), CAM_D = 50;
 const look = new THREE.Vector3(); let camReady = false;
 
@@ -54,7 +54,7 @@ function resize() {
 }
 // 숄더뷰: 바라볼 쪽 = 가까이 보이는 적이 있으면 그 가운데, 없으면 파티가 걷는 쪽. 앞장선 영웅 = 그쪽으로 가장 나간 사람
 const pilot = SHOULDER ? makePilot() : null;
-const sh = { off: 0, sp: 0, yaw: 0, ax: 0, az: 0, px: NaN, pz: 0, ok: false };
+const sh = { bd: 0, off: 0, sp: 0, yaw: 0, ax: 0, az: 0, px: NaN, pz: 0, ok: false };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 function shoulderCam(r, dt) {
   cam.aspect = SW / SH; cam.updateProjectionMatrix();
@@ -78,9 +78,18 @@ function shoulderCam(r, dt) {
   const spW = Math.max(0, best - rear); sh.sp = sh.ok ? sh.sp + (spW - sh.sp) * (1 - Math.exp(-dt * 2)) : spW; // 파티가 앞뒤로 퍼진 만큼 더 물러난다 (뒷사람이 카메라에 붙지 않게)
   const k = sh.ok ? 1 - Math.exp(-dt * 4) : 1; sh.ax += (X(L) - sh.ax) * k; sh.az += (Y(L) - sh.az) * k; sh.ok = true;
   const zk = (typeof DIVEUI !== 'undefined' && DIVEUI.zk) || 1, B = (num0('back', 3.2) + sh.sp) / zk, H = num0('ch', 1.9) / Math.sqrt(zk), SIDE = num0('side', 0.5);
-  cam.position.set(sh.ax - dx * B - dz * SIDE, H, sh.az - dz * B + dx * SIDE);
-  look.set(sh.ax + dx * 3, 0.55, sh.az + dz * 3); cam.lookAt(look); cam.updateMatrixWorld(); look.y = 0;
+  _sp.set(sh.ax - dx * B - dz * SIDE, H, sh.az - dz * B + dx * SIDE); _sl.set(sh.ax + dx * 3, 0.55, sh.az + dz * 3);
+  // 배치 중(DEP_GROUND)엔 대각선 위 체스판 시점: 원정의 시점 규칙(방 가운데 — DIVEUI.camAt)을 옛 쿼터뷰 방향에서 좁은 화각으로. 전투 시작을 누르면 어깨 뒤로 넘어간다
+  const dg = window.DEP_GROUND, dc = dg && typeof DIVEUI !== 'undefined' && DIVEUI.on ? DIVEUI.camAt(r) : null;
+  if (dg) { let bx = 0, bz = 0; if (dc) { bx = dc[0]; bz = dc[1]; } else if (dg.z.length) { for (const [x, y] of dg.z) { bx += x; bz += y; } bx /= dg.z.length; bz /= dg.z.length; } else { bx = cx; bz = cz; }
+    const VH = num0('vh', 15) / zk, d = VH / 2 / Math.tan(FOV_B / 2 * Math.PI / 180); sh.bl.set(bx, 0, bz); sh.bp.copy(camDir).multiplyScalar(d).add(sh.bl); }
+  const kb = 1 - Math.exp(-dt * 3); sh.bd += ((dg ? 1 : 0) - sh.bd) * (sh.bd === 0 && dg && !sh.seen ? 1 : kb); sh.seen = true; if (sh.bd < 1e-3) sh.bd = 0;
+  const u = sh.bd * sh.bd * (3 - 2 * sh.bd); // 부드럽게
+  level.setFront(1 - u);
+  cam.position.lerpVectors(_sp, sh.bp, u); look.lerpVectors(_sl, sh.bl, u);
+  cam.fov = FOV + (FOV_B - FOV) * u; cam.updateProjectionMatrix(); cam.lookAt(look); cam.updateMatrixWorld(); look.y = 0;
 }
+const FOV = num0('fov', 52), FOV_B = 30, _sp = new THREE.Vector3(), _sl = new THREE.Vector3(); sh.bp = new THREE.Vector3(); sh.bl = new THREE.Vector3();
 function frameCam(r, dt) {
   if (SHOULDER) return shoulderCam(r, dt);
   const zk = (typeof DIVEUI !== 'undefined' && DIVEUI.zk) || 1, VIEW_H = num0('vh', 15) / zk, asp = SW / SH;
@@ -121,7 +130,7 @@ function lights(r, t) {
 R3D.draw = (r, dt) => {
   resize(); const t = performance.now() / 1000;
   if (typeof settle === 'function') settle(r, dt); // 표시 위치(_dx · _dy)를 걸음에 맞춰 (쿼터뷰가 하던 일)
-  if (r.map !== lastMap) { lastMap = r.map; actors.clear(); fx.clear(); camReady = false; sh.ok = false; sh.px = NaN; }
+  if (r.map !== lastMap) { lastMap = r.map; actors.clear(); fx.clear(); camReady = false; sh.ok = false; sh.px = NaN; sh.seen = false; }
   if (window.DEP_DRAW) DEP_DRAW(); // 배치 칸 (main.js가 쿼터뷰 그리기 전에 하던 일)
   // 한 부분이 터져도 화면은 돈다 (그 부분만 콘솔에)
   for (const [n, f] of [['level', () => level.build(r)], ['cam', () => frameCam(r, dt)], ['light', () => lights(r, t)], ['actors', () => actors.update(r, dt)], ['props', () => props.sync(r, t)]]) try { f(); } catch (err) { if (!R3D['e_' + n]) { R3D['e_' + n] = 1; console.error('r3d', n, err); } }
