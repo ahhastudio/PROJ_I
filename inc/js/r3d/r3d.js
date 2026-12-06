@@ -11,6 +11,7 @@ import { makeProps } from './props3d.js';
 import { face } from './portrait3d.js';
 import { hall } from './hall3d.js';
 import { gachaStage } from './gacha3d.js';
+import { makePilot } from './pilot.js';
 
 const Q = new URLSearchParams(location.search), num0 = (k, d) => Q.has(k) ? +Q.get(k) : d;
 const INK = num0('ink', 1), CR = num0('cr', 0.5), BLOOM = num0('bloom', 0.55);
@@ -52,7 +53,8 @@ function resize() {
   ui.width = CW; ui.height = CH; ui.style.width = w + 'px'; ui.style.height = h + 'px';
 }
 // 숄더뷰: 바라볼 쪽 = 가까이 보이는 적이 있으면 그 가운데, 없으면 파티가 걷는 쪽. 앞장선 영웅 = 그쪽으로 가장 나간 사람
-const sh = { sp: 0, yaw: 0, ax: 0, az: 0, px: NaN, pz: 0, ok: false };
+const pilot = SHOULDER ? makePilot() : null;
+const sh = { off: 0, sp: 0, yaw: 0, ax: 0, az: 0, px: NaN, pz: 0, ok: false };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 function shoulderCam(r, dt) {
   cam.aspect = SW / SH; cam.updateProjectionMatrix();
@@ -60,15 +62,20 @@ function shoulderCam(r, dt) {
   const X = p => p._dx ?? p.x, Y = p => p._dy ?? p.y;
   let cx = 0, cz = 0; for (const p of P) { cx += X(p); cz += Y(p); } cx /= P.length; cz /= P.length;
   const seen = e => !r.seen || !!r.seen[Math.round(e.y) * r.map.w + Math.round(e.x)];
+  // 따라갈 사람: 직접 조종 영웅(전투 중 G.Battle.lead · 밖에서는 왕관 — 원정 정책 lead), 없으면 앞장선 사람
+  const pu = typeof CRAWL !== 'undefined' && CRAWL.policy?.lead?.(), me = (r.bt && G.Battle.lead(r)) || P.find(p => p.merc && p.merc.uid === pu) || null;
   const M = (r.mons || []).filter(m => !m.dead && m.hp > 0 && seen(m) && Math.hypot(X(m) - cx, Y(m) - cz) < 10);
   let want = null;
   if (M.length) { let mx = 0, mz = 0; for (const m of M) { mx += X(m); mz += Y(m); } want = Math.atan2(mx / M.length - cx, mz / M.length - cz); }
+  else if (me && pilot?.walking) { /* 직접 조종: 걷는 쪽으로 카메라를 돌리지 않는다 (자판이 카메라 기준이라 빙빙 돈다) */ }
   else if (sh.px === sh.px) { const vx = cx - sh.px, vz = cz - sh.pz; if (vx * vx + vz * vz > 1e-6) want = Math.atan2(vx, vz); }
   sh.px = cx; sh.pz = cz;
   if (want != null) sh.yaw = sh.ok ? sh.yaw + wrap(want - sh.yaw) * (1 - Math.exp(-dt * 2.4)) : want;
-  const dx = Math.sin(sh.yaw), dz = Math.cos(sh.yaw);
+  if (pilot) sh.off += pilot.tick(r, dt, sh.yaw + sh.off) * dt * 1.8;
+  const Y0 = sh.yaw + sh.off, dx = Math.sin(Y0), dz = Math.cos(Y0);
   let L = P[0], best = -1e9, rear = 1e9; for (const p of P) { const d = (X(p) - cx) * dx + (Y(p) - cz) * dz; if (d > best) { best = d; L = p; } rear = Math.min(rear, d); }
-  sh.sp = sh.ok ? sh.sp + (best - rear - sh.sp) * (1 - Math.exp(-dt * 2)) : best - rear; // 파티가 앞뒤로 퍼진 만큼 더 물러난다 (뒷사람이 카메라에 붙지 않게)
+  if (me && !me.dead) { L = me; best = (X(me) - cx) * dx + (Y(me) - cz) * dz; }
+  const spW = Math.max(0, best - rear); sh.sp = sh.ok ? sh.sp + (spW - sh.sp) * (1 - Math.exp(-dt * 2)) : spW; // 파티가 앞뒤로 퍼진 만큼 더 물러난다 (뒷사람이 카메라에 붙지 않게)
   const k = sh.ok ? 1 - Math.exp(-dt * 4) : 1; sh.ax += (X(L) - sh.ax) * k; sh.az += (Y(L) - sh.az) * k; sh.ok = true;
   const zk = (typeof DIVEUI !== 'undefined' && DIVEUI.zk) || 1, B = (num0('back', 3.2) + sh.sp) / zk, H = num0('ch', 1.9) / Math.sqrt(zk), SIDE = num0('side', 0.5);
   cam.position.set(sh.ax - dx * B - dz * SIDE, H, sh.az - dz * B + dx * SIDE);
