@@ -40,7 +40,7 @@ const lamp = new THREE.PointLight(0xffc890, 14, 11, 1.4); scene.add(lamp);
 // ── 카메라: 직교 · 비스듬한 위 (pix3d와 같은 방향 — 남동쪽 위에서)
 // ?cam=shoulder: 원근 · 앞장선 영웅 어깨 뒤 (시험). 가까운 면(near)을 멀리 둬서 카메라와 영웅 사이 벽을 잘라 낸다
 const SHOULDER = Q.get('cam') === 'shoulder';
-const cam = SHOULDER ? new THREE.PerspectiveCamera(num0('fov', 52), 1, num0('near', 2.0), 120) : new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
+const cam = SHOULDER ? new THREE.PerspectiveCamera(num0('fov', 55), 1, num0('near', 0.9), 120) : new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
 const camDir = new THREE.Vector3(1, 1.15, 1.25).normalize(), CAM_D = 50;
 const look = new THREE.Vector3(); let camReady = false;
 
@@ -55,7 +55,7 @@ function resize() {
 }
 // 숄더뷰: 바라볼 쪽 = 가까이 보이는 적이 있으면 그 가운데, 없으면 파티가 걷는 쪽. 앞장선 영웅 = 그쪽으로 가장 나간 사람
 const pilot = SHOULDER ? makePilot() : null, hud = SHOULDER ? makeHud() : null; // 숄더뷰: 직접 조종 · 화면 배치(동료 왼쪽 위 · 주인공 판 아래)
-if (pilot) pilot.cross = () => { const b = cv.getBoundingClientRect(), [x, y] = toStage(look.x, look.z, 1.1); return [b.left + x, b.top + y]; };
+if (pilot) pilot.toScreen = (x, z) => { const b = cv.getBoundingClientRect(), [sx, sy] = toStage(x, z, 0); return [b.left + sx, b.top + sy]; }; // 스킬 표적을 화면 좌표로 (잠긴 마우스)
 const sh = { bd: 0, off: 0, sp: 0, yaw: 0, ax: 0, az: 0, px: NaN, pz: 0, ok: false };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 function shoulderCam(r, dt) {
@@ -82,9 +82,10 @@ function shoulderCam(r, dt) {
   let L = P[0], best = -1e9, rear = 1e9; for (const p of P) { const d = (X(p) - cx) * dx + (Y(p) - cz) * dz; if (d > best) { best = d; L = p; } rear = Math.min(rear, d); }
   if (me && !me.dead) { L = me; best = (X(me) - cx) * dx + (Y(me) - cz) * dz; }
   const spW = Math.max(0, best - rear); sh.sp = sh.ok ? sh.sp + (spW - sh.sp) * (1 - Math.exp(-dt * 2)) : spW; // 파티가 앞뒤로 퍼진 만큼 더 물러난다 (뒷사람이 카메라에 붙지 않게)
-  const k = sh.ok ? 1 - Math.exp(-dt * 4) : 1; sh.ax += (X(L) - sh.ax) * k; sh.az += (Y(L) - sh.az) * k; sh.ok = true;
-  const zk = (typeof DIVEUI !== 'undefined' && DIVEUI.zk) || 1, B = (num0('back', 3.2) + sh.sp) / zk, H = num0('ch', 1.9) / Math.sqrt(zk), SIDE = num0('side', 0.5);
-  _sp.set(sh.ax - dx * B - dz * SIDE, H, sh.az - dz * B + dx * SIDE); _sl.set(sh.ax + dx * 3, 0.55, sh.az + dz * 3);
+  const k = sh.ok ? 1 - Math.exp(-dt * (me && r.bt ? 14 : 4)) : 1; sh.ax += (X(L) - sh.ax) * k; sh.az += (Y(L) - sh.az) * k; sh.ok = true; // 직접 조종 중엔 바짝 따라간다
+  // 어깨 너머: 카메라를 영웅 오른쪽 어깨 뒤에 두고 같은 옆 거리로 멀리 본다 — 영웅은 화면 왼쪽, 화면 가운데(조준점)는 비어 있다
+  const zk = (typeof DIVEUI !== 'undefined' && DIVEUI.zk) || 1, B = (num0('back', 2.3) + (sh.far = (sh.far || 0) + ((r.bt ? 0 : 1.2 + Math.min(2, sh.sp || 0)) - (sh.far || 0)) * (1 - Math.exp(-dt * 2)))) / zk, /* 전투 밖은 줄지어 걷는 동료가 카메라에 붙지 않게 더 뒤로 */ H = num0('ch', 1.6) / Math.sqrt(zk), SIDE = num0('side', 0.8) / Math.sqrt(zk), rx = -dz, rz = dx;
+  _sp.set(sh.ax - dx * B + rx * SIDE, H, sh.az - dz * B + rz * SIDE); _sl.set(sh.ax + dx * 12 + rx * SIDE, 0.85, sh.az + dz * 12 + rz * SIDE);
   // 배치 중(DEP_GROUND)엔 대각선 위 체스판 시점: 원정의 시점 규칙(방 가운데 — DIVEUI.camAt)을 옛 쿼터뷰 방향에서 좁은 화각으로. 전투 시작을 누르면 어깨 뒤로 넘어간다
   const dg = window.DEP_GROUND;
   if (dg) { // 배치 칸 · 보이는 적 · 파티가 다 들어오게 맞춘다 (아래 파티 칸에 가리지 않게 조금 위로)
@@ -101,7 +102,7 @@ function shoulderCam(r, dt) {
   cam.position.lerpVectors(_sp, sh.bp, u); look.lerpVectors(_sl, sh.bl, u);
   cam.fov = FOV + (FOV_B - FOV) * u; cam.updateProjectionMatrix(); cam.lookAt(look); cam.updateMatrixWorld(); look.y = 0;
 }
-const FOV = num0('fov', 52), FOV_B = 30, _sp = new THREE.Vector3(), _sl = new THREE.Vector3(); sh.bp = new THREE.Vector3(); sh.bl = new THREE.Vector3();
+const FOV = num0('fov', 55), FOV_B = 30, _sp = new THREE.Vector3(), _sl = new THREE.Vector3(); sh.bp = new THREE.Vector3(); sh.bl = new THREE.Vector3();
 function frameCam(r, dt) {
   if (SHOULDER) return shoulderCam(r, dt);
   const zk = (typeof DIVEUI !== 'undefined' && DIVEUI.zk) || 1, VIEW_H = num0('vh', 15) / zk, asp = SW / SH;
@@ -157,7 +158,7 @@ function drawAims(r) {
 // 조준점 (숄더뷰 · 전투 중 직접 조종): 화면의 보는 점에 작은 십자, Space가 칠 적(pilot.aim)의 몸 가운데에 꺾쇠 넷. 지금 지정한 적(공격 명령)이면 붉게
 function drawReticle(r) {
   const e = G.Battle.lead(r); if (!e || e.dead) return; const sz = DPR;
-  { const [x, y] = toStage(look.x, look.z, 1.1).map(v => v * DPR); ux.save(); ux.strokeStyle = 'rgba(255,240,210,.8)'; ux.lineWidth = 1.5 * sz; ux.beginPath();
+  { const x = CW / 2, y = CH / 2; // 조준점 = 화면 한가운데 (어깨 너머 시점이 보는 점) ux.save(); ux.strokeStyle = 'rgba(255,244,220,.95)'; ux.lineWidth = 2 * sz; ux.shadowColor = 'rgba(0,0,0,.9)'; ux.shadowBlur = 3 * sz; ux.beginPath(); ux.arc(x, y, 1.6 * sz, 0, Math.PI * 2);
     for (const [a, b, c, d] of [[-9, 0, -3, 0], [3, 0, 9, 0], [0, -9, 0, -3], [0, 3, 0, 9]]) { ux.moveTo(x + a * sz, y + b * sz); ux.lineTo(x + c * sz, y + d * sz); } ux.stroke(); ux.restore(); }
   const m = pilot.aim(); if (!m) return; const A = actors.map.get(m), h = A ? A.H : 1, c = G.Battle.cmd(r), set = c && c.k === 'atk' && c.tg === m.bid;
   const [x, y] = toStage(A ? A.px : m._dx ?? m.x, A ? A.pz : m._dy ?? m.y, h * 1.1).map(v => v * DPR), w = Math.max(14, 34 / Math.max(1, Math.hypot(cam.position.x - m.x, cam.position.z - m.y) / 4)) * sz, L = w * 0.4;

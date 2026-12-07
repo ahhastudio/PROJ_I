@@ -4,7 +4,7 @@
 const MOVE = new Set(['w', 'a', 's', 'd']);
 const ASSIST = 0.16; // 조준 보정 (라디안 ≈ 9°): 조준점 쪽으로 이만큼 안에 든 적이 있으면 그 몸 가운데로 쏜다
 export function makePilot() {
-  const keys = new Set(); let r = null, yaw = 0, acc = 0, look = { x: 0, z: 0 }, drag = null, turnM = 0, cross = null;
+  const keys = new Set(); let r = null, yaw = 0, acc = 0, look = { x: 0, z: 0 }, drag = null, turnM = 0, toScreen = null;
   const stage = document.getElementById('stage'), locked = () => document.pointerLockElement === stage;
   const SENS = 0.0035; // 마우스 감도 (라디안 / px)
   const lead = () => r && r.bt && G.Battle.lead(r);
@@ -44,7 +44,7 @@ export function makePilot() {
   // 왼쪽 누르기: 전투 바닥 누르기(FIGHT.tap)를 가로챈다 — 스킬을 고른 동안만 예전대로
   //   잠긴 동안 스킬 표적은 조준점 자리로 (잠긴 마우스의 좌표는 멈춰 있다)
   if (typeof FIGHT !== 'undefined') { const tap0 = FIGHT.tap; FIGHT.tap = ev => { if (ev.button === 2) return; if (lead() && !skillPicked() && fire()) return;
-    if (locked() && cross) { const c = cross(); return tap0({ clientX: c[0], clientY: c[1], pointerType: 'mouse', button: 0, target: ev.target }); } tap0(ev); }; }
+    if (locked() && toScreen) { const e = lead(), p = aimPt(), q = p?.m ? [p.m.x, p.m.y] : e ? [e.x + Math.sin(yaw) * 5, e.y + Math.cos(yaw) * 5] : null; if (q) { const c = toScreen(q[0], q[1]); return tap0({ clientX: c[0], clientY: c[1], pointerType: 'mouse', button: 0, target: ev.target }); } } tap0(ev); }; } // 조준한 적, 없으면 앞 5칸
   return {
     // 매 프레임: 걷기 명령 · 카메라 돌림 몫(라디안)을 돌려준다. lk = 조준점(보는 점 { x, z })
     tick(rt, dt, camYaw, lk) {
@@ -59,7 +59,7 @@ export function makePilot() {
     // 꺾쇠를 붙일 적: 원거리는 쏠 곳의 적(보정 안에 든 적 — 없으면 null), 근접은 칠 적
     aim: () => (lead() ? (ranged() ? aimPt()?.m || null : near()) : null),
     fire, locked,
-    set cross(f) { cross = f; }, // 조준점의 화면 좌표(client px)를 돌려주는 함수 — r3d가 준다
+    set toScreen(f) { toScreen = f; }, // 바닥 (x, z) → 화면 좌표(client px) — r3d가 준다
     get walking() { return ['w', 'a', 's', 'd'].some(k => keys.has(k)); },
   };
 }
