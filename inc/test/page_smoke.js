@@ -48,7 +48,7 @@ const PAGES = {
     count(d, /class="cand"/g) !== 5 && `후보 카드 ${count(d, /class="cand"/g)}장 (5장이어야)`,
   ].filter(Boolean),
   'px_lab.html': d => [
-    !/id="qC"/.test(d) && '인물 표(qC)가 없다',
+    !/id="mvC"/.test(d) && '동작 화면(mvC)이 없다',
     /불러오기 실패/.test(d) && '불러오기 실패 문구',
   ].filter(Boolean),
   'vfx.html': d => [
