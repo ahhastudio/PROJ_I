@@ -34,10 +34,13 @@ export function makeProps(scene, DG) {
   const tileG = new THREE.PlaneGeometry(0.92, 0.92).rotateX(-Math.PI / 2), mk = (c, op) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, depthWrite: false });
   const MAXT = 256, depZ = new THREE.InstancedMesh(tileG, mk(0x78c8ff, 0.22), MAXT), depMe = new THREE.InstancedMesh(tileG, mk(0x78c8ff, 0.5), 16), depTo = new THREE.Mesh(tileG, mk(0xffd45a, 0.55));
   for (const m of [depZ, depMe, depTo]) { m.position.y = 0.02; m.frustumCulled = false; m.renderOrder = 2; scene.add(m); }
+  const depFoe = new THREE.InstancedMesh(tileG, mk(0xff4a3a, 0.45), 64); depFoe.position.y = 0.021; depFoe.frustumCulled = false; depFoe.renderOrder = 2; scene.add(depFoe); // 배치 중 적 발밑의 붉은 칸
   const ringM = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48).rotateX(-Math.PI / 2), mk(0xffd45a, 0.85)); ringM.position.y = 0.025; ringM.renderOrder = 2; scene.add(ringM);
   const _m = new THREE.Matrix4();
-  function ground() {
+  function ground(r) {
     const dg = window.DEP_GROUND;
+    const fs = dg && r ? (r.mons || []).filter(m => m.hp > 0 && m.aggro && seenAt(r, m.x, m.y)).slice(0, 64) : []; depFoe.count = fs.length; depFoe.visible = fs.length > 0;
+    fs.forEach((m, i) => { const c = (G.Dnd?.cells ? G.Dnd.cells(m) : 1), o = (c - 1) / 2; depFoe.setMatrixAt(i, _m.makeScale(c, 1, c).setPosition(Math.round(m.x) + o, 0, Math.round(m.y) + o)); }); if (fs.length) depFoe.instanceMatrix.needsUpdate = true;
     if (dg) { depZ.count = Math.min(MAXT, dg.z.length); dg.z.slice(0, MAXT).forEach(([x, y], i) => depZ.setMatrixAt(i, _m.makeTranslation(x, 0, y))); depZ.instanceMatrix.needsUpdate = true;
       depMe.count = Math.min(16, dg.me.length); dg.me.slice(0, 16).forEach(([x, y], i) => depMe.setMatrixAt(i, _m.makeTranslation(x, 0.001, y))); depMe.instanceMatrix.needsUpdate = true;
       depTo.visible = !!dg.to; if (dg.to) depTo.position.set(dg.to[0], 0.022, dg.to[1]); depZ.visible = depMe.visible = true; }
@@ -58,7 +61,7 @@ export function makeProps(scene, DG) {
       for (const g of gv) { const o = piece('Skull', g.x, g.y, 0, 0.45); L.push(o); const f = flat(0x3a3028, 0.7, 0.9); f.position.set(g.x, 0.013, g.y); L.push(f); }
       gDyn = rebuild(gDyn, L); }
     // 경고 표시(!)가 붙은 상자는 흔들린다
-    ground();
+    ground(r);
   }
   return { sync };
 }
