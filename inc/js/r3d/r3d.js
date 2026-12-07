@@ -54,6 +54,7 @@ function resize() {
 }
 // 숄더뷰: 바라볼 쪽 = 가까이 보이는 적이 있으면 그 가운데, 없으면 파티가 걷는 쪽. 앞장선 영웅 = 그쪽으로 가장 나간 사람
 const pilot = SHOULDER ? makePilot() : null;
+if (pilot) pilot.cross = () => { const b = cv.getBoundingClientRect(), [x, y] = toStage(look.x, look.z, 1.1); return [b.left + x, b.top + y]; };
 const sh = { bd: 0, off: 0, sp: 0, yaw: 0, ax: 0, az: 0, px: NaN, pz: 0, ok: false };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 function shoulderCam(r, dt) {

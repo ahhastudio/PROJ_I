@@ -1,10 +1,12 @@
 // 숄더뷰 직접 조종 (?cam=shoulder): 왕관 영웅(직접 조종 — fight.js · G.Battle.lead) 하나를 FPS식으로.
-// 전투 중: WASD = 카메라 기준으로 걷기(짧은 이동 명령을 잇는다 — 손을 떼면 잠깐 서 있다가 AI로) · 오른쪽 끌기 · Q / E = 카메라 돌리기
+// 전투 중: WASD = 카메라 기준으로 걷기(짧은 이동 명령을 잇는다 — 손을 떼면 잠깐 서 있다가 AI로) · 마우스 움직임(화면을 눌러 잠근 뒤) = 시점, 잠그지 못하면 오른쪽 끌기 · Q / E = 카메라 돌리기 · 1~9 = 스킬
 //   왼쪽 누르기 · Space = 조준점으로 쏘기 (원거리 — G.Battle shoot: 처음 닿는 몸이 맞는다, 아군도) / 근접은 보는 쪽으로 휘두르기 (G.Battle swing: 부채꼴의 가장 가까운 몸 — 아군도). 스킬 단추를 고른 동안의 누르기는 예전대로 (fight.js)
 const MOVE = new Set(['w', 'a', 's', 'd']);
 const ASSIST = 0.16; // 조준 보정 (라디안 ≈ 9°): 조준점 쪽으로 이만큼 안에 든 적이 있으면 그 몸 가운데로 쏜다
 export function makePilot() {
-  const keys = new Set(); let r = null, yaw = 0, acc = 0, look = { x: 0, z: 0 }, drag = null, turnM = 0;
+  const keys = new Set(); let r = null, yaw = 0, acc = 0, look = { x: 0, z: 0 }, drag = null, turnM = 0, cross = null;
+  const stage = document.getElementById('stage'), locked = () => document.pointerLockElement === stage;
+  const SENS = 0.0035; // 마우스 감도 (라디안 / px)
   const lead = () => r && r.bt && G.Battle.lead(r);
   const order = c => G.Battle.order(G.S.w.fantasy, r, c);
   const typing = ev => /input|textarea|select/i.test(ev.target?.tagName || '');
@@ -26,22 +28,26 @@ export function makePilot() {
   addEventListener('keydown', ev => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey || typing(ev)) return; const k = ev.key.toLowerCase();
     if (MOVE.has(k) || k === 'q' || k === 'e') { keys.add(k); return; }
-    if (k === ' ' && !ev.repeat && lead() && fire()) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+    if (k === ' ' && !ev.repeat && lead() && fire()) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+    if (/^[1-9]$/.test(k) && !ev.repeat && lead()) { const b = document.querySelectorAll('#rtbar button[data-k]')[+k - 1]; if (b) { b.click(); ev.preventDefault(); ev.stopImmediatePropagation(); } } // 스킬 고르기 (잠긴 마우스로는 단추를 못 누른다)
   }, true);
   addEventListener('keyup', ev => keys.delete(ev.key.toLowerCase()), true);
   addEventListener('blur', () => { keys.clear(); drag = null; });
-  // 오른쪽 끌기 = 카메라 돌리기 (전투 중)
-  addEventListener('pointerdown', ev => { if (ev.button === 2 && lead()) { drag = ev.clientX; ev.preventDefault(); } }, true);
-  addEventListener('pointermove', ev => { if (drag == null) return; turnM -= (ev.clientX - drag) * 0.006; drag = ev.clientX; }, true);
+  // 시점: 전투 중 게임 화면을 누르면 마우스를 잠근다(포인터 잠금) — 그다음엔 마우스 움직임 = 시점 · Esc = 풀기 · 전투가 끝나면 풀린다. 잠그지 못하는 곳(터치)은 오른쪽 끌기
+  addEventListener('pointerdown', ev => { if (!lead()) return; if (ev.button === 2) { drag = ev.clientX; ev.preventDefault(); return; }
+    if (ev.button === 0 && !locked() && !window.DEP_GROUND && ev.pointerType === 'mouse' && stage.contains(ev.target) && !ev.target.closest('button, #rtbar, #dv-dep')) stage.requestPointerLock?.()?.catch?.(() => {}); }, true);
+  addEventListener('pointermove', ev => { if (locked()) { turnM -= ev.movementX * SENS; return; } if (drag == null) return; turnM -= (ev.clientX - drag) * 0.006; drag = ev.clientX; }, true);
   addEventListener('pointerup', ev => { if (ev.button === 2) drag = null; }, true);
   addEventListener('contextmenu', ev => { if (lead()) ev.preventDefault(); }, true);
   // 왼쪽 누르기: 전투 바닥 누르기(FIGHT.tap)를 가로챈다 — 스킬을 고른 동안만 예전대로
-  if (typeof FIGHT !== 'undefined') { const tap0 = FIGHT.tap; FIGHT.tap = ev => { if (ev.button === 2) return; if (lead() && !skillPicked() && fire()) return; tap0(ev); }; }
+  //   잠긴 동안 스킬 표적은 조준점 자리로 (잠긴 마우스의 좌표는 멈춰 있다)
+  if (typeof FIGHT !== 'undefined') { const tap0 = FIGHT.tap; FIGHT.tap = ev => { if (ev.button === 2) return; if (lead() && !skillPicked() && fire()) return;
+    if (locked() && cross) { const c = cross(); return tap0({ clientX: c[0], clientY: c[1], pointerType: 'mouse', button: 0, target: ev.target }); } tap0(ev); }; }
   return {
     // 매 프레임: 걷기 명령 · 카메라 돌림 몫(라디안)을 돌려준다. lk = 조준점(보는 점 { x, z })
     tick(rt, dt, camYaw, lk) {
       r = rt; yaw = camYaw; if (lk) look = lk; const turn = ((keys.has('q') ? 1 : 0) - (keys.has('e') ? 1 : 0)) * dt * 1.8 + turnM; turnM = 0;
-      const e = lead(); acc += dt; if (!e || e.dead) return turn;
+      const e = lead(); acc += dt; if (!r.bt && locked()) document.exitPointerLock?.(); if (!e || e.dead) return turn;
       const f = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), s = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
       if ((f || s) && acc > 0.09) { acc = 0;
         const dx = Math.sin(yaw), dz = Math.cos(yaw), rx = -dz, rz = dx; let mx = dx * f + rx * s, mz = dz * f + rz * s; const n = Math.hypot(mx, mz); mx /= n; mz /= n;
@@ -50,7 +56,8 @@ export function makePilot() {
     },
     // 꺾쇠를 붙일 적: 원거리는 쏠 곳의 적(보정 안에 든 적 — 없으면 null), 근접은 칠 적
     aim: () => (lead() ? (ranged() ? aimPt()?.m || null : near()) : null),
-    fire,
+    fire, locked,
+    set cross(f) { cross = f; }, // 조준점의 화면 좌표(client px)를 돌려주는 함수 — r3d가 준다
     get walking() { return ['w', 'a', 's', 'd'].some(k => keys.has(k)); },
   };
 }
