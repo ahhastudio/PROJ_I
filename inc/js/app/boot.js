@@ -61,7 +61,7 @@ const slashFx = (a, tg) => { const flip = (tg.x - tg.y) < (a.x - a.y), ax = wx(a
   const id2 = SWING[(a.merc || f.leader).cls] || 'melee/sword-slash'; return pfx(id2, ax, ay, 0, { flip, k: id2 === 'melee/heavy-cleave' ? 2.2 : 1.4 }); };
 // 실시간 전투의 휘두름 (fight.js swing 사건): 판정까지 ms — 근접은 모으기 동작이 그때 끝나 휘두름이 시작되게 늦춰 시작한다 · 원거리는 바로 (쏘는 자세)
 J.windup = (a, tg, ms, ranged) => {
-  a._wuT = now(); const dx = tg.x - a.x, dy = tg.y - a.y, l = Math.hypot(dx, dy) || 1, go = () => { a._lu = now(); a._lx = dx / l; a._ly = dy / l; };
+  a._wuT = now(); a._wuMs = ranged ? 0 : ms; const dx = tg.x - a.x, dy = tg.y - a.y, l = Math.hypot(dx, dy) || 1, go = () => { a._lu = now(); a._lx = dx / l; a._ly = dy / l; };
   if (ranged) return go();
   a._mel = now() + ms + 400; // 원거리 직업이 곁의 적을 무기로 친다: 그동안 그림도 근접 휘두름으로 (actors.js isRanged)
   const A = lungeT()[0]; setTimeout(() => { go(); setTimeout(() => slashFx(a, tg), A); }, Math.max(0, ms - A));

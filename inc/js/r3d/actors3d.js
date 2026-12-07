@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../../pix3d/lib/loaders/GLTFLoader.js';
 import { clone as skClone } from '../../pix3d/lib/utils/SkeletonUtils.js';
 import { toon, v3 } from './toon.js';
+import { buildMoves } from './moves3d.js';
+const MV = new WeakMap(); // 모델 파일(gltf) → 든 무기 → 손으로 짠 동작들
 
 const loader = new GLTFLoader(), cache = new Map();
 const load = f => { if (!cache.has(f)) cache.set(f, new Promise((ok, no) => loader.load('assets/q3d/' + f, ok, undefined, no))); return cache.get(f); };
@@ -80,10 +82,21 @@ export function buildModel(e) {
       m.material = Array.isArray(m.material) ? m.material.map(cv) : cv(m.material); });
     const mix = new THREE.AnimationMixer(obj), A = {}; for (const c of gltf.animations) A[c.name] = mix.clipAction(c);
     const clip = k => CLIP[k].find(n => A[n]);
+    if (!MV.has(gltf)) MV.set(gltf, new Map()); const mv = MV.get(gltf); // 손으로 짠 동작 (moves3d.js — mv_slash …): 모델 파일 · 든 무기마다 한 번 (무기 끝 방향이 무기마다 다르다)
+    if (!mv.has(wk)) mv.set(wk, buildMoves(obj, A[clip('idle')], mon && /^Orc/.test(monArt(e)[0]))); // 오크 무리는 무기를 왼손에 쥔다
+    for (const c of mv.get(wk)) A[c.name] = mix.clipAction(c);
     const idle = A[clip('idle')]; idle?.play(); mix.update(0); obj.updateMatrixWorld(true); let top = 0; const v = new THREE.Vector3();
     obj.traverse(b => { if (b.isBone) top = Math.max(top, b.getWorldPosition(v).y); }); idle?.stop();
     obj.scale.multiplyScalar(H * 0.9 / (top || 1));
-    return { obj, mix, A, clip, H, mats, mon, look, wk };
+    return { obj, mix, A, clip, H, mats, mon, look, wk, file: mon ? monArt(e)[0] : null };
+}
+// 근접 한 번에 쓸 손으로 짠 동작 (moves3d.js): 영웅은 든 무기 · 몬스터는 모델로. n = 몇 번째 휘두름 (번갈아 쓰기). 없으면 null (모델에 든 동작)
+const A_ = (a, k) => a.A['mv_' + k].getClip();
+function moveOf(a, n) {
+  if (!a.A.mv_slash) return null;
+  if (!a.mon) return { W_Dagger: 'stab2', W_Spear: 'thrust', W_Axe: 'heavy', W_Hammer: 'heavy', W_Staff: 'slash', W_Sword: n % 2 ? 'thrust' : 'slash' }[a.wk] || null;
+  if (a.H >= 2 || /Yeti/.test(a.file)) return 'heavy'; // 큰 몸: 늘 내려찍기
+  return /Rogue/.test(a.file) ? (n % 2 ? 'thrust' : 'stab2') : /Demon/.test(a.file) ? 'thrust' : n % 3 === 2 ? 'heavy' : 'slash';
 }
 
 export function makeActors(scene) {
@@ -91,10 +104,10 @@ export function makeActors(scene) {
   const WHITE = new THREE.Color(1.4, 1.4, 1.4), BLACK = new THREE.Color(0, 0, 0);
   const shadowG = new THREE.CircleGeometry(0.42, 20).rotateX(-Math.PI / 2), shadowM = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
   function make(e) {
-    const M = buildModel(e); if (!M) return null; const { obj, mix, A, clip, H, mats, mon, look, wk } = M;
+    const M = buildModel(e); if (!M) return null; const { obj, mix, A, clip, H, mats, mon, look, wk, file } = M;
     const root = new THREE.Group(); root.add(obj); const sh = new THREE.Mesh(shadowG, shadowM); sh.scale.setScalar(Math.min(2.5, H / 1.5)); sh.position.y = 0.01; root.add(sh); scene.add(root);
-    const me = { e, root, obj, mix, A, clip, cur: null, H, mats, mon, look, wk, flash: 0, lu: e._lu, hit: e._hit, dieT: 0, px: e._dx ?? e.x, pz: e._dy ?? e.y, face: 0, lock: 0 };
-    me.play = (k, once, dur) => { const n = clip(k), a = A[n]; if (!a) return; if (me.cur === a && !once) return; a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = !!once; a.timeScale = dur ? a.getClip().duration / dur : 1; a.play(); if (me.cur && me.cur !== a) me.cur.crossFadeTo(a, 0.12, false); me.cur = a; if (once && k !== 'death') me.lock = dur || a.getClip().duration; };
+    const me = { e, root, obj, mix, A, clip, cur: null, H, mats, mon, look, wk, file, wu: e._wuT, flash: 0, lu: e._lu, hit: e._hit, dieT: 0, px: e._dx ?? e.x, pz: e._dy ?? e.y, face: 0, lock: 0 };
+    me.play = (k, once, dur) => { const n = A[k] ? k : clip(k), a = A[n]; if (!a) return; if (me.cur === a && !once) return; a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = !!once; a.timeScale = dur ? a.getClip().duration / dur : 1; a.play(); if (me.cur && me.cur !== a) me.cur.crossFadeTo(a, 0.12, false); me.cur = a; if (once && k !== 'death') me.lock = dur || a.getClip().duration; };
     return me;
   }
   function kill(a) { scene.remove(a.root); a.mix.stopAllAction(); map.delete(a.e); }
@@ -116,6 +129,10 @@ export function makeActors(scene) {
       a.obj.rotation.y = a.face;
       // 동작: 공격 · 맞음은 한 번(잠금), 아니면 걷기 · 서기
       a.lock = Math.max(0, a.lock - dt);
+      // 근접 모으기 시작(J.windup — _wuT · 판정까지 _wuMs): 손으로 짠 동작을 그 동작의 맞는 순간이 판정 순간에 오게 빠르기를 맞춰 튼다
+      if (e._wuT && e._wuT !== a.wu && e._wuMs > 0) { a.wu = e._wuT; const k = moveOf(a, a.sw = (a.sw || 0) + 1);
+        if (k) { const c = A_(a, k), hit = c.userData.hit, left = Math.max(1, e._wuT + e._wuMs - now) / 1000, s = Math.min(3, Math.max(0.6, hit / left)); a.mvWu = e._wuT; a.play('mv_' + k, true, c.duration / s); } }
+      if (e._lu && e._lu !== a.lu && a.mvWu && a.mvWu === e._wuT) a.lu = e._lu; // 이 휘두름은 손으로 짠 동작이 맡았다
       if (e._lu && e._lu !== a.lu) { a.lu = e._lu; const ranged = e._mel === false || /mage|wiz|sorc|warlock|cleric|druid|archer|bard/.test(e.merc?.cls || ''); a.play(mon ? 'atk' : a.wk === 'W_Bow' ? 'bow' : !a.wk ? 'punch' : ranged && a.wk === 'W_Staff' ? 'cast' : 'atk', true, 0.62); }
       else if (e._hit && e._hit !== a.hit) { a.hit = e._hit; a.flash = 0.09; if (!a.lock) a.play('hit', true, 0.35); }
       if (!a.lock) a.play(moving ? 'move' : 'idle');
