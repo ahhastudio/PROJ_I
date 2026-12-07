@@ -77,8 +77,12 @@ function shoulderCam(r, dt) {
   else if (M.length) { let mx = 0, mz = 0; for (const m of M) { mx += X(m); mz += Y(m); } want = Math.atan2(mx / M.length - cx, mz / M.length - cz); }
   else if (me && pilot?.walking) { /* 직접 조종: 걷는 쪽으로 카메라를 돌리지 않는다 (자판이 카메라 기준이라 빙빙 돈다) */ }
   else if (sh.px === sh.px) { const vx = cx - sh.px, vz = cz - sh.pz; if (vx * vx + vz * vz > 1e-6) want = Math.atan2(vx, vz); }
+  // 방 사이를 걸어 들어갈 때(CRAWL.between): 늘 정면 — 앞장선 영웅이 걷는 쪽으로 빠르게 맞추고, 마우스로 돌려 둔 몫(sh.off)은 거둔다
+  const walkIn = typeof CRAWL !== 'undefined' && CRAWL.between && me;
+  if (walkIn) { const vx = X(me) - (sh.mx ?? X(me)), vz = Y(me) - (sh.mz ?? Y(me)); if (vx * vx + vz * vz > 1e-5) want = Math.atan2(vx, vz); sh.off = wrap(sh.off) * Math.exp(-dt * 8); }
+  if (me) { sh.mx = X(me); sh.mz = Y(me); }
   sh.px = cx; sh.pz = cz;
-  if (want != null) sh.yaw = sh.ok ? sh.yaw + wrap(want - sh.yaw) * (1 - Math.exp(-dt * 2.4)) : want;
+  if (want != null) sh.yaw = sh.ok ? sh.yaw + wrap(want - sh.yaw) * (1 - Math.exp(-dt * (walkIn ? 8 : 2.4))) : want;
   if (pilot) sh.off += pilot.tick(r, dt, sh.yaw + sh.off, { x: look.x, z: look.z });
   const Y0 = sh.yaw + sh.off, dx = Math.sin(Y0), dz = Math.cos(Y0);
   let L = P[0], best = -1e9, rear = 1e9; for (const p of P) { const d = (X(p) - cx) * dx + (Y(p) - cz) * dz; if (d > best) { best = d; L = p; } rear = Math.min(rear, d); }
