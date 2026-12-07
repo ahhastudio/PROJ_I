@@ -36,6 +36,8 @@ export function makePilot() {
   // 시점: 전투 중 게임 화면을 누르면 마우스를 잠근다(포인터 잠금) — 그다음엔 마우스 움직임 = 시점 · Esc = 풀기 · 전투가 끝나면 풀린다. 잠그지 못하는 곳(터치)은 오른쪽 끌기
   addEventListener('pointerdown', ev => { if (!lead()) return; if (ev.button === 2) { drag = ev.clientX; ev.preventDefault(); return; }
     if (ev.button === 0 && !locked() && !window.DEP_GROUND && ev.pointerType === 'mouse' && stage.contains(ev.target) && !ev.target.closest('button, #rtbar, #dv-dep')) stage.requestPointerLock?.()?.catch?.(() => {}); }, true);
+  // 전투 시작 단추를 누른 그 누르기로 잠근다 (브라우저는 사용자의 누르기 안에서만 잠금을 허락한다 — 따로 한 번 더 누르지 않게)
+  addEventListener('click', ev => { if (ev.target.closest?.('#dv-dep .dp-go') && !locked()) stage.requestPointerLock?.()?.catch?.(() => {}); }, true);
   addEventListener('pointermove', ev => { if (locked()) { turnM -= ev.movementX * SENS; return; } if (drag == null) return; turnM -= (ev.clientX - drag) * 0.006; drag = ev.clientX; }, true);
   addEventListener('pointerup', ev => { if (ev.button === 2) drag = null; }, true);
   addEventListener('contextmenu', ev => { if (lead()) ev.preventDefault(); }, true);
