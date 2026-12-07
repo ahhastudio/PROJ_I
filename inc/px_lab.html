@@ -10,9 +10,9 @@
   .bar b { width:44px; color:#b8aa90; font-weight:500; }
   .bar button { padding:5px 10px; border-radius:6px; border:1px solid #6d5a3c; background:#2a2018; color:#e8dcc4; cursor:pointer; font:inherit; }
   .bar button.on { background:#5a4020; border-color:#f0c070; }
-  #view { position:relative; width:960px; height:540px; max-width:100%; overflow:hidden; background:#0b0a10; border-radius:6px; margin-top:8px; touch-action:none; }
+  #view { position:relative; max-width:100%; overflow:hidden; background:#0b0a10; border-radius:6px; margin-top:8px; touch-action:none; }
   #mvC { position:absolute; left:0; top:0; display:block; image-rendering:pixelated; }
-  .tl { position:relative; width:960px; max-width:100%; margin-top:8px; display:flex; gap:10px; align-items:center; }
+  .tl { position:relative; max-width:100%; margin-top:8px; display:flex; gap:10px; align-items:center; }
   .tl input { flex:1; }
   #hitMk { position:absolute; top:-6px; width:2px; height:6px; background:#f05040; }
   #tt { width:110px; text-align:right; font-variant-numeric:tabular-nums; color:#b8aa90; }
@@ -28,6 +28,7 @@
 <div class="bar" id="bV"><b>시점</b></div>
 <div class="bar" id="bP"><b>픽셀</b></div>
 <div class="bar" id="bC"><b>카메라</b></div>
+<div class="bar" id="bZ"><b>화면</b></div>
 <div id="view"><canvas id="mvC"></canvas></div>
 <div class="tl"><div style="position:relative;flex:1;display:flex"><div id="hitMk"></div><input id="tl" type="range" min="0" max="1000" value="0" style="flex:1"></div><span id="tt"></span></div>
 <script type="module">
@@ -43,10 +44,11 @@ const MODELS = { sword: ['영웅 · 롱소드', { merc: { cls: 'fighter', hid: '
 const ACTS = { slash: '가로 베기', thrust: '찌르기', heavy: '내려찍기', stab2: '연속 찌르기', atk: '원래 공격' };
 const SPEEDS = { real: '실제', orig: '원래', slow: '¼' }, VIEWS = { side: '옆', front: '앞', back: '뒤', shoulder: '어깨 뒤' };
 const PXS = { 0: '끔', 2: '2', 3: '3', 4: '4', 6: '6' }, CAMS = { still: '멈춤', pan: '옆으로 이동', walk: '따라 걷기', turn: '돌기' };
-const st = { model: 'sword', act: 'slash', speed: 'real', view: 'side', px: 3, stab: true, cam: 'still', hold: false, loop: true };
+const SIZES = { s: '작게', m: '중간', l: '크게' }, SZ = { s: [480, 270], m: [720, 405], l: [960, 540] };
+const st = { model: 'sword', act: 'slash', speed: 'real', view: 'side', px: 3, stab: true, cam: 'still', hold: false, loop: true, size: 'm' };
 
 const view = document.getElementById('view'), cv = document.getElementById('mvC');
-const W = 960, H = 540;
+let [W, H] = SZ[st.size];
 const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false });
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b0a10);
 scene.add(new THREE.HemisphereLight(0x98a0d0, 0x3a3048, 1.25));
@@ -65,7 +67,7 @@ const post = makePost(renderer, scene, cam, { lin: true });
   for (const [x, z] of [[-3, 3], [3, 3], [-3, -3], [3, -3], [-6, 8], [6, 8], [0, 9], [-7, -2], [7, -2]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.7, 3.2, 0.7), pm); p.position.set(x, 1.6, z); scene.add(p); } }
 
 // 단추 줄
-const bars = { bM: [MODELS, 'model', v => v[0]], bA: [ACTS, 'act'], bS: [SPEEDS, 'speed'], bV: [VIEWS, 'view'], bP: [PXS, 'px'], bC: [CAMS, 'cam'] };
+const bars = { bM: [MODELS, 'model', v => v[0]], bA: [ACTS, 'act'], bS: [SPEEDS, 'speed'], bV: [VIEWS, 'view'], bP: [PXS, 'px'], bC: [CAMS, 'cam'], bZ: [SIZES, 'size'] };
 function drawBars() {
   for (const [id, [set, key, lab]] of Object.entries(bars)) { const el = document.getElementById(id); el.querySelectorAll('button').forEach(b => b.remove());
     for (const [k, v] of Object.entries(set)) { const b = document.createElement('button'); b.textContent = lab ? lab(v) : v; if (String(st[key]) === k) b.className = 'on'; b.onclick = () => { st[key] = key === 'px' ? +k : k; drawBars(); apply(key); }; el.appendChild(b); }
@@ -93,7 +95,7 @@ function setAct() {
   act.reset(); act.setLoop(THREE.LoopOnce); act.clampWhenFinished = true; act.timeScale = speedOf(); act.play(); gap = 0; holdT = 0;
   document.getElementById('hitMk').style.left = (hitOf() / act.getClip().duration * 100) + '%';
 }
-function apply(k) { if (k === 'model') setModel(); else if (k === 'act' || k === 'speed') setAct(); else if (k === 'px' || k === 'view') resize(); }
+function apply(k) { if (k === 'model') setModel(); else if (k === 'act' || k === 'speed') setAct(); else if (k === 'px' || k === 'view' || k === 'size') resize(); }
 
 // 시점: 몸 기준 (모델은 +Z를 본다 · 오른쪽 = −X)
 const VIEWP = { side: [[-5.6, 1.4, 0.7], [0, 0.9, 0.7], 35], front: [[0.8, 1.5, 5.6], [0, 0.9, 0], 35], back: [[1.2, 1.6, -4], [0, 0.85, 0.6], 35], shoulder: [[-0.8, 1.6, -2.3], [-0.8, 0.85, 12], 55] };
@@ -105,6 +107,7 @@ document.getElementById('bV').addEventListener('click', () => { orbit = null; },
 
 let LW = W, LH = H, P = 1;
 function resize() {
+  [W, H] = SZ[st.size]; view.style.width = W + 'px'; view.style.height = H + 'px'; document.querySelector('.tl').style.width = W + 'px';
   P = st.px || 1; const pad = st.px ? 2 : 0; LW = Math.ceil(W / P) + pad; LH = Math.ceil(H / P) + pad; // 픽셀화: 한 칸씩 여유를 두고 그려 밀어도 가장자리가 비지 않게
   cam.aspect = LW / LH; cam.updateProjectionMatrix();
   post.resize(LW, LH, st.px ? 1 : Math.min(2, devicePixelRatio || 1));
