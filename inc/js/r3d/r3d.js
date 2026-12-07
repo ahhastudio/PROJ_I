@@ -166,13 +166,27 @@ function drawReticle(r) {
   for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const cx = x + sx * w, cy = y + sy * w; ux.moveTo(cx, cy - sy * L); ux.lineTo(cx, cy); ux.lineTo(cx - sx * L, cy); }
   ux.stroke(); ux.restore();
 }
+// 숄더뷰: 카메라 가까이 · 화면 가운데를 가리는 동료는 반투명 (조종 영웅 · 몬스터는 그대로, 체스판 시점에선 없음)
+const _fv = new THREE.Vector3();
+function fadeNear(r, dt) {
+  const L = r.bt ? G.Battle.lead(r) : null, pu = typeof CRAWL !== 'undefined' ? CRAWL.policy?.lead?.() : null;
+  for (const a of actors.map.values()) {
+    if (a.mon) continue; let want = 1;
+    if (sh.bd === 0 && a.e !== L && !(a.e.merc && a.e.merc.uid === pu)) {
+      const d = Math.hypot(a.px - cam.position.x, a.pz - cam.position.z); _fv.set(a.px, a.H * 0.55, a.pz).project(cam);
+      if (d < 2.6 || (Math.abs(_fv.x) < 0.3 && Math.abs(_fv.y) < 0.45 && d < 7)) want = 0.28; }
+    a.fade = (a.fade ?? 1) + (want - (a.fade ?? 1)) * (1 - Math.exp(-dt * 10));
+    if (!a._fm) { a._fm = new Set(); a.obj.traverse(m => { if (m.isMesh) for (const q of [].concat(m.material)) a._fm.add(q); }); }
+    const tr = a.fade < 0.97; for (const q of a._fm) { if (q.transparent !== tr) { q.transparent = tr; q.depthWrite = !tr; q.needsUpdate = true; } q.opacity = tr ? a.fade : 1; }
+  }
+}
 R3D.draw = (r, dt) => {
   resize(); const t = performance.now() / 1000;
   if (typeof settle === 'function') settle(r, dt); // 표시 위치(_dx · _dy)를 걸음에 맞춰 (쿼터뷰가 하던 일)
   if (r.map !== lastMap) { lastMap = r.map; actors.clear(); fx.clear(); camReady = false; sh.ok = false; sh.px = NaN; sh.seen = false; }
   if (window.DEP_DRAW) DEP_DRAW(); // 배치 칸 (main.js가 쿼터뷰 그리기 전에 하던 일)
   // 한 부분이 터져도 화면은 돈다 (그 부분만 콘솔에)
-  for (const [n, f] of [['level', () => level.build(r)], ['cam', () => frameCam(r, dt)], ['light', () => lights(r, t)], ['actors', () => actors.update(r, dt)], ['props', () => props.sync(r, t)]]) try { f(); } catch (err) { if (!R3D['e_' + n]) { R3D['e_' + n] = 1; console.error('r3d', n, err); } }
+  for (const [n, f] of [['level', () => level.build(r)], ['cam', () => frameCam(r, dt)], ['light', () => lights(r, t)], ['actors', () => { actors.update(r, dt); if (SHOULDER) fadeNear(r, dt); }], ['props', () => props.sync(r, t)]]) try { f(); } catch (err) { if (!R3D['e_' + n]) { R3D['e_' + n] = 1; console.error('r3d', n, err); } }
   try { if (typeof runVis === 'function') runVis(r); } catch (err) { /* 2D 연출 대기열 비우기 */ }
   { const [jx, jy] = JU.step(dt); const tr = Math.abs(jx) + Math.abs(jy) > .3 ? `translate(${(jx / 3).toFixed(1)}px,${(jy / 3).toFixed(1)}px)` : ''; cv.style.transform = tr; }
   try { fx.queue(r); fx.tick(dt); } catch (err) { if (!R3D.e_fx) { R3D.e_fx = 1; console.error('r3d fx', err); } }
