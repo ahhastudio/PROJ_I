@@ -12,6 +12,7 @@ import { face } from './portrait3d.js';
 import { hall } from './hall3d.js';
 import { gachaStage } from './gacha3d.js';
 import { makePilot } from './pilot.js';
+import { makeHud } from './hud.js';
 
 const Q = new URLSearchParams(location.search), num0 = (k, d) => Q.has(k) ? +Q.get(k) : d;
 const INK = num0('ink', 1), CR = num0('cr', 0.5), BLOOM = num0('bloom', 0.55);
@@ -53,7 +54,7 @@ function resize() {
   ui.width = CW; ui.height = CH; ui.style.width = w + 'px'; ui.style.height = h + 'px';
 }
 // 숄더뷰: 바라볼 쪽 = 가까이 보이는 적이 있으면 그 가운데, 없으면 파티가 걷는 쪽. 앞장선 영웅 = 그쪽으로 가장 나간 사람
-const pilot = SHOULDER ? makePilot() : null;
+const pilot = SHOULDER ? makePilot() : null, hud = SHOULDER ? makeHud() : null; // 숄더뷰: 직접 조종 · 화면 배치(동료 왼쪽 위 · 주인공 판 아래)
 if (pilot) pilot.cross = () => { const b = cv.getBoundingClientRect(), [x, y] = toStage(look.x, look.z, 1.1); return [b.left + x, b.top + y]; };
 const sh = { bd: 0, off: 0, sp: 0, yaw: 0, ax: 0, az: 0, px: NaN, pz: 0, ok: false };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -175,6 +176,7 @@ R3D.draw = (r, dt) => {
   { const [jx, jy] = JU.step(dt); const tr = Math.abs(jx) + Math.abs(jy) > .3 ? `translate(${(jx / 3).toFixed(1)}px,${(jy / 3).toFixed(1)}px)` : ''; cv.style.transform = tr; }
   try { fx.queue(r); fx.tick(dt); } catch (err) { if (!R3D.e_fx) { R3D.e_fx = 1; console.error('r3d fx', err); } }
   ux.setTransform(1, 0, 0, 1, 0, 0); ux.clearRect(0, 0, CW, CH); fx.overlay(r, CW, CH, DPR, actors);
+  if (hud) try { hud.update(r, pilot && r.bt ? pilot.aim() : null); } catch (err) { if (!R3D.e_hud) { R3D.e_hud = 1; console.error('r3d hud', err); } }
   if (pilot && r.bt) try { drawReticle(r); } catch (err) { if (!R3D.e_ret) { R3D.e_ret = 1; console.error('r3d reticle', err); } }
   try { if (window.DEP_GROUND && !r.bt) drawAims(r); } catch (err) { if (!R3D.e_aim) { R3D.e_aim = 1; console.error('r3d aims', err); } }
   post.render(dt);
