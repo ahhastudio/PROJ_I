@@ -455,6 +455,7 @@ G.Battle = (() => {
     return S.free ? !!e.freeDone?.[k] : S.bonus ? e.lastBonus === k : e.lastSk === k;
   }
   // 조준 규칙 (FPS식 — 직접 조종 영웅): js/game/aim.js (G.Aim) — 이 루프의 안쪽 도구를 넘겨 만든다
+  const ORD = G.Order.make({ foes, canHit, route, go, walk, hold, idOf, lead: rt => B.lead(rt), TUNE }); // 짧은 명령 (js/game/orders.js — 가라 · 나에게 · 대기 · 도와줘)
   const AIM = G.Aim.make({ mid, rad, upright, foes, period, rem, hold, heroHit, blow, idOf, say, BODY, TUNE, MELEE_R, EPS, areaR, gone, loosen: () => { loose = true; } });
   // 조종 영웅의 경계 (decide 대신 — 명령이 있을 때)
   function obey(f, rt, bt, e, u) {
@@ -531,9 +532,10 @@ G.Battle = (() => {
   // 경계 (굳음이 풀린 틱): 스킬 → 표적 → 자리 옮기기 → 닿으면 휘두름 · 안 닿으면 한 걸음. 표적 · 스킬 AI · 길 찾기는 여기서만 부른다
   function decide(f, rt, bt, e, u) {
     if (e.merc && u.sk <= EPS && ai(bt, e)) { const k = cast(f, rt, e); u.sk = k ? TUNE.SK_GAP : TUNE.SK_RETRY; if (k) { e.acted = true; hold(u, TUNE.CAST); say({ k: 'cast', id: e.bid, sk: k, lock: TUNE.CAST }); return; } }
-    const tg = target(rt, e); u.tg = tg ? idOf(bt, tg) : null; e.longNow = false;
+    const od = e.merc ? ORD.steer(f, rt, bt, e, u) : null; if (od === true) return; // 짧은 명령이 걷기 · 서기를 정했다
+    const tg = od || target(rt, e); u.tg = tg ? idOf(bt, tg) : null; e.longNow = false;
     if (!tg || u.shy) return hold(u, TUNE.IDLE);
-    if (shift(f, rt, bt, e, u, tg)) return;
+    if (!(od && G.Order.of(rt) === 'wait') && shift(f, rt, bt, e, u, tg)) return;
     let at = canHit(rt.map, e, e.x, e.y, tg) ? tg : null;
     // 긴 사거리 · 투척 (SRD: 불리): 기본 사거리로는 못 치는데 공격 시계가 찼으면 그 자리에서 쏘고, 아니면 더 다가간다
     if (!at && u.atk <= EPS && !tg.down && (e.kind === 'mon' ? FO.reachL(e) : DN.rngL(e))) { e.longNow = true; if (canHit(rt.map, e, e.x, e.y, tg)) at = tg; else e.longNow = false; }
@@ -568,6 +570,7 @@ G.Battle = (() => {
         const tg = BODY.get(u.wind); u.wind = null;
         if (tg && !gone(rt, tg) && !tg.dead && lands(rt, e, tg)) strike(f, rt, bt, e, tg, u); else { u.atk = 0; e.longNow = false; }
       }
+      if (u.path && e.merc && e !== B.lead(rt) && G.Order.of(rt) === 'wait') u.path = null; // 대기 명령: 걷던 길도 멈춘다
       if (u.path && !gone(rt, e) && !e.dead) { // 걷는 중: 다가가던 표적이 사거리에 들면 그 자리에 선다 · STUCK초 동안 나아가지 못하면 길을 버리고 BLK초 동안 몸을 피하는 길로
         const tg = u.go ? BODY.get(u.tg) : null, near = () => (u.cmd?.k === 'sk' ? skNear(rt, e, u.cmd) : !!tg && !gone(rt, tg) && !tg.dead && canHit(rt.map, e, e.x, e.y, tg) && (u.go !== 2 || apart(e, tg) <= TOUCH * 1.5)); // 몸 붙이기(u.go = 2)는 틈이 TOUCH가 되면 선다 · 스킬 명령은 사거리에 들면
         if (near()) u.path = null; else { walk(f, rt, bt, e, u); if (u.path && near()) u.path = null; }

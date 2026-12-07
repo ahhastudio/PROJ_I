@@ -28,14 +28,20 @@ body.shd .dv-ps, body.shd #rtbar { display:none !important; }
 #shd .msk u { position:absolute; inset:0; z-index:2; display:grid; place-items:center; font-size:15px; text-decoration:none; z-index:1; text-shadow:0 1px 3px #000; }
 body.shd .dv-door.near .ds-card { outline:3px solid #ffd45a; box-shadow:0 0 18px rgba(255,212,90,.7); transform:scale(1.25); transform-origin:50% 100%; }
 body.shd .dv-door.near::after { content:"E"; position:absolute; left:50%; top:-26px; transform:translateX(-50%); width:22px; height:22px; border-radius:6px; background:#fff4e0; color:#1a1222; font:14px/22px "Jua",sans-serif; text-align:center; box-shadow:0 2px 0 rgba(0,0,0,.5); }
+#shd .od { position:absolute; left:14px; display:flex; gap:5px; pointer-events:auto; }
+#shd .od button { position:relative; height:24px; padding:0 9px 0 20px; border:0; border-radius:99px; background:rgba(14,10,20,.6); color:#fff4e0; font:12px "Jua",sans-serif; box-shadow:inset 0 0 0 1.5px rgba(255,240,220,.25); cursor:pointer; }
+#shd .od button i { position:absolute; left:5px; top:5px; width:13px; height:13px; border-radius:4px; background:rgba(255,240,220,.85); color:#1a1222; font:10px/13px "Jua",sans-serif; font-style:normal; text-align:center; }
+#shd .od button.on { background:rgba(255,212,90,.9); color:#1a1222; box-shadow:0 0 10px rgba(255,212,90,.6); } #shd .od button.on i { background:#1a1222; color:#ffe9a8; }
 `;
 export function makeHud() {
   const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
   document.body.classList.add('shd');
   const root = document.createElement('div'); root.id = 'shd';
-  root.innerHTML = '<div class="pt"></div><div class="tg"><b></b><div class="bar"><i></i></div></div><div class="me"><canvas width="108" height="108"></canvas><div><div class="mhp"><b></b><span></span><div class="bar"><i></i></div></div><div class="msk"></div></div></div>';
+  root.innerHTML = '<div class="od"></div><div class="pt"></div><div class="tg"><b></b><div class="bar"><i></i></div></div><div class="me"><canvas width="108" height="108"></canvas><div><div class="mhp"><b></b><span></span><div class="bar"><i></i></div></div><div class="msk"></div></div></div>';
   document.getElementById('stage').append(root);
-  const $ = s => root.querySelector(s), pt = $('.pt'), me = $('.me'), tg = $('.tg');
+  const $ = s => root.querySelector(s), pt = $('.pt'), me = $('.me'), tg = $('.tg'), od = $('.od');
+  od.innerHTML = [['go', 'Z'], ['me', 'X'], ['wait', 'C'], ['help', 'V']].map(([k, c]) => `<button data-o="${k}"><i>${c}</i>${G.Order?.N[k] || k}</button>`).join(''); // 짧은 명령 (G.Order)
+  let order3 = null; od.onpointerdown = ev => ev.stopPropagation(); od.onclick = ev => { const b = ev.target.closest('button'); if (b && order3) order3(b.dataset.o); };
   const stop = ev => ev.stopPropagation(); for (const el of [pt, me]) { el.onpointerdown = stop; el.onpointerup = stop; }
   pt.onclick = ev => { const row = ev.target.closest('.pm'); if (!row) return; const card = document.querySelectorAll('.dv-ps .dv-p')[+row.dataset.i]; card?.click(); };
   me.onclick = ev => { const b = ev.target.closest('.msk button'); if (b) { document.querySelector(`#rtbar button[data-k="${b.dataset.k}"]`)?.click(); return; } if (!ev.target.closest('.msk')) document.querySelectorAll('.dv-ps .dv-p')[+me.dataset.i]?.click(); };
@@ -43,12 +49,15 @@ export function makeHud() {
   const pct = (e) => Math.max(0, Math.min(1, (e.hp || 0) / Math.max(1, e.max || 1)));
   const face = (cv, m) => { if (!cv.dataset.ok && m && typeof UI !== 'undefined' && UI.face(cv, m)) cv.dataset.ok = '1'; };
   return {
+    set order3(f) { order3 = f; },
     update(r, aim) {
+      { const o = G.Order?.of(r) || 'go'; for (const b of od.children) b.classList.toggle('on', b.dataset.o === o); }
       const pu = typeof CRAWL !== 'undefined' ? CRAWL.policy?.lead?.() : null, P = r.party || [];
       const L = (r.bt && G.Battle.lead(r)) || P.find(p => p.merc && p.merc.uid === pu) || P[0];
       // 동료 목록
       const mates = P.map((p, i) => [p, i]).filter(([p]) => p !== L && p.merc), k1 = mates.map(([p]) => p.merc.uid).join();
       if (k1 !== ptKey) { ptKey = k1; pt.innerHTML = mates.map(([p, i]) => `<div class="pm" data-i="${i}"><canvas width="68" height="68"></canvas><b></b><div class="bar"><i></i></div></div>`).join(''); }
+      od.style.top = (86 + pt.offsetHeight + (pt.children.length ? 8 : 0)) + 'px';
       [...pt.children].forEach((row, j) => { const p = mates[j]?.[0]; if (!p) return; face(row.querySelector('canvas'), p.merc); const nb = row.querySelector('b'); if (nb.textContent !== p.merc.name) nb.textContent = p.merc.name;
         row.querySelector('i').style.width = (pct(p) * 100).toFixed(1) + '%'; row.classList.toggle('dead', !!p.dead); row.classList.toggle('door', !!p.door && !p.dead); row.classList.toggle('low', !p.dead && pct(p) < 0.35); });
       // 주인공 판

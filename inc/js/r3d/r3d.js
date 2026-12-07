@@ -56,6 +56,7 @@ function resize() {
 }
 // 숄더뷰: 바라볼 쪽 = 가까이 보이는 적이 있으면 그 가운데, 없으면 파티가 걷는 쪽. 앞장선 영웅 = 그쪽으로 가장 나간 사람
 const pilot = SHOULDER ? makePilot() : null, hud = SHOULDER ? makeHud() : null; // 숄더뷰: 직접 조종 · 화면 배치(동료 왼쪽 위 · 주인공 판 아래)
+if (hud && pilot) hud.order3 = k => pilot.order3(k);
 if (pilot) pilot.toScreen = (x, z) => { const b = cv.getBoundingClientRect(), [sx, sy] = toStage(x, z, 0); return [b.left + sx, b.top + sy]; }; // 스킬 표적을 화면 좌표로 (잠긴 마우스)
 const sh = { bd: 0, off: 0, sp: 0, yaw: 0, ax: 0, az: 0, px: NaN, pz: 0, ok: false };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));

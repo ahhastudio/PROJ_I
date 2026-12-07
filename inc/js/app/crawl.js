@@ -101,7 +101,7 @@ const CRAWL = (() => {
     // 따라오는 사람: 앞사람이 지나간 자리를 0.9칸 간격으로
     const last = trail[0]; if (!last || Math.hypot(last[0] - L.x, last[1] - L.y) > 0.15) { trail.unshift([L.x, L.y]); if (trail.length > 80) trail.pop(); }
     let gap = 0, j = 0; const k = 1 - Math.exp(-dt * 10);
-    if (trail.length > 1) R.party.forEach(p => { if (p === L) return; gap += 0.9; let acc = 0; while (j < trail.length - 1 && acc < gap) { acc += Math.hypot(trail[j][0] - trail[j + 1][0], trail[j][1] - trail[j + 1][1]); j++; } const T0 = trail[Math.min(j, trail.length - 1)] || [L.x, L.y]; p.x += (T0[0] - p.x) * k; p.y += (T0[1] - p.y) * k; }); // 앞사람이 아직 걷지 않았으면(층에 막 들어섬) 그대로 — 자국이 한 점뿐이라 모두 한 칸으로 끌려가 서로 밀어내며 떨렸다 (2026-11-30)
+    if (trail.length > 1 && G.Order?.of(R) !== 'wait') R.party.forEach(p => { if (p === L) return; /* 대기 명령: 따라오지 않고 그 자리에 */ gap += 0.9; let acc = 0; while (j < trail.length - 1 && acc < gap) { acc += Math.hypot(trail[j][0] - trail[j + 1][0], trail[j][1] - trail[j + 1][1]); j++; } const T0 = trail[Math.min(j, trail.length - 1)] || [L.x, L.y]; p.x += (T0[0] - p.x) * k; p.y += (T0[1] - p.y) * k; }); // 앞사람이 아직 걷지 않았으면(층에 막 들어섬) 그대로 — 자국이 한 점뿐이라 모두 한 칸으로 끌려가 서로 밀어내며 떨렸다 (2026-11-30)
     if (!cutscene) { if (!POL) track(L); if (!walk) near(L); } // 원정은 걸어서 방을 옮기지 않는다 (누르기 걷기 없음)
     if (busy() || st.here.auto) idleT = 0; else if ((idleT += dt) > 0.4) { idleT = 0; autoNext(); } // 전투 · 보상 · 장면이 끝나고 잠깐 뒤 저절로 다음 길
   }

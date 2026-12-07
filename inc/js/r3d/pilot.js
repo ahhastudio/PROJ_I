@@ -32,11 +32,14 @@ export function makePilot() {
     const p = aimPt(); return order({ swing: { x: p.x, y: p.y } }).ok; } // 근접: 보는 쪽으로 휘두른다 (가장 가까운 몸이 맞는다 — 아군도)
   addEventListener('keydown', ev => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey || typing(ev)) return; const k = ev.key.toLowerCase();
+    const OK = { z: 'go', x: 'me', c: 'wait', v: 'help' }[k]; if (OK && !ev.repeat && r && G.Order) { order3(OK); ev.preventDefault(); ev.stopImmediatePropagation(); return; } // 짧은 명령 (Z 가라 · X 나에게 · C 대기 · V 도와줘)
     if (k === 'e' && !ev.repeat && exploring()) { const d = nearDoor(); if (d) { d.el.click(); ev.preventDefault(); ev.stopImmediatePropagation(); return; } } // 문 앞에서 E = 들어가기
     if (MOVE.has(k) || k === 'q' || k === 'e') { keys.add(k); return; }
     if (k === ' ' && !ev.repeat && lead() && fire()) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
     if (/^[1-9]$/.test(k) && !ev.repeat && lead()) { const b = document.querySelectorAll('#rtbar button[data-k]')[+k - 1]; if (b) { b.click(); ev.preventDefault(); ev.stopImmediatePropagation(); } } // 스킬 고르기 (잠긴 마우스로는 단추를 못 누른다)
   }, true);
+  // 짧은 명령을 내린다: 파티 전체 (G.Order) · 주인공 머리 위에 외침
+  function order3(k) { G.Order.set(r, k); const h = lead() || hero(); if (h) G.fx(r, { k: 'text', x: h.x, y: h.y - 1.4, s: G.Order.N[k] + '!', col: '#ffe9a8', t: 1, sz: 1, pop: true }); }
   addEventListener('keyup', ev => keys.delete(ev.key.toLowerCase()), true);
   addEventListener('blur', () => { keys.clear(); drag = null; });
   // 시점: 전투 중 게임 화면을 누르면 마우스를 잠근다(포인터 잠금) — 그다음엔 마우스 움직임 = 시점 · Esc = 풀기 · 전투가 끝나면 풀린다. 잠그지 못하는 곳(터치)은 오른쪽 끌기
@@ -66,7 +69,7 @@ export function makePilot() {
       return turn;
     },
     // 꺾쇠를 붙일 적: 원거리는 쏠 곳의 적(보정 안에 든 적 — 없으면 null), 근접은 칠 적
-    exploring, nearDoor,
+    exploring, nearDoor, order3,
     aim: () => (lead() ? (ranged() ? aimPt()?.m || null : near()) : null),
     fire, locked,
     set toScreen(f) { toScreen = f; }, // 바닥 (x, z) → 화면 좌표(client px) — r3d가 준다
