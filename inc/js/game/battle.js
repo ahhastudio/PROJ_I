@@ -693,6 +693,8 @@ G.Battle = (() => {
         out.push({ e, tg, al }); }
       return out;
     },
+    // 전황: 싸우는 몸마다 지금 노리는 몸 { e, tg } (영웅 · 몬스터 · 소환수 — 화면의 전술 지도가 선으로)
+    targets(rt) { const bt = rt.bt; if (!bt) return []; const out = []; for (const id of bt.ids) { const e = BODY.get(id), u = bt.u[id]; if (!e || !u || gone(rt, e) || e.dead) continue; const tg = u.tg != null ? BODY.get(u.tg) : null; if (tg && !gone(rt, tg) && !tg.dead) out.push({ e, tg }); } return out; },
     cmd: rt => { const e = B.lead(rt), c = e && rt.bt.u[e.bid]?.cmd; return c ? { k: c.k, x: c.x ?? null, y: c.y ?? null, tg: c.tg ?? null, sk: c.sk || null } : null; },
   };
   // 죽음의 문턱 (위): 옛 맞는 쪽 함수(hurtMember)는 영웅의 체력이 0 아래로 가면 G.Res.onDown(죽음 방비 · 오크의 불굴 …)을 묻고, 거짓이면 쓰러뜨린다 — 이 루프가 도는 동안은 그 자리에서 문턱 · 데스블로를 정하고 늘 참을 돌려준다 (쓰러짐 · 사망 내성 · 전멸 굴림을 타지 않는다).

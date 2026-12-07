@@ -39,7 +39,7 @@ export function makeProps(scene, DG) {
   const _m = new THREE.Matrix4();
   function ground(r) {
     const dg = window.DEP_GROUND;
-    const fs = dg && r ? (r.mons || []).filter(m => m.hp > 0 && m.aggro && seenAt(r, m.x, m.y)).slice(0, 64) : []; depFoe.count = fs.length; depFoe.visible = fs.length > 0;
+    const fs = (dg || window.TAC_ON) && r ? (r.mons || []).filter(m => m.hp > 0 && m.aggro && seenAt(r, m.x, m.y)).slice(0, 64) : []; depFoe.count = fs.length; depFoe.visible = fs.length > 0;
     fs.forEach((m, i) => { const c = (G.Dnd?.cells ? G.Dnd.cells(m) : 1), o = (c - 1) / 2; depFoe.setMatrixAt(i, _m.makeScale(c, 1, c).setPosition(Math.round(m.x) + o, 0, Math.round(m.y) + o)); }); if (fs.length) depFoe.instanceMatrix.needsUpdate = true;
     if (dg) { depZ.count = Math.min(MAXT, dg.z.length); dg.z.slice(0, MAXT).forEach(([x, y], i) => depZ.setMatrixAt(i, _m.makeTranslation(x, 0, y))); depZ.instanceMatrix.needsUpdate = true;
       depMe.count = Math.min(16, dg.me.length); dg.me.slice(0, 16).forEach(([x, y], i) => depMe.setMatrixAt(i, _m.makeTranslation(x, 0.001, y))); depMe.instanceMatrix.needsUpdate = true;

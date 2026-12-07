@@ -89,7 +89,7 @@ function shoulderCam(r, dt) {
   const zk = (typeof DIVEUI !== 'undefined' && DIVEUI.zk) || 1, B = (num0('back', 2.3) + (sh.far = (sh.far || 0) + ((r.bt ? 0 : 1.2 + Math.min(2, sh.sp || 0)) - (sh.far || 0)) * (1 - Math.exp(-dt * 2)))) / zk, /* 전투 밖은 줄지어 걷는 동료가 카메라에 붙지 않게 더 뒤로 */ H = num0('ch', 1.6) / Math.sqrt(zk), SIDE = num0('side', 0.8) / Math.sqrt(zk), rx = -dz, rz = dx;
   _sp.set(sh.ax - dx * B + rx * SIDE, H, sh.az - dz * B + rz * SIDE); _sl.set(sh.ax + dx * 12 + rx * SIDE, 0.85, sh.az + dz * 12 + rz * SIDE);
   // 배치 중(DEP_GROUND)엔 대각선 위 체스판 시점: 원정의 시점 규칙(방 가운데 — DIVEUI.camAt)을 옛 쿼터뷰 방향에서 좁은 화각으로. 전투 시작을 누르면 어깨 뒤로 넘어간다
-  const dg = window.DEP_GROUND;
+  const dg = window.DEP_GROUND || (pilot?.tac ? { z: [] } : null); // 배치 · 전술 지도(Tab)는 같은 체스판 시점
   if (dg) { // 배치 칸 · 보이는 적 · 파티가 다 들어오게 맞춘다 (아래 파티 칸에 가리지 않게 조금 위로)
     const pts = dg.z.map(([x, y]) => [x, y]).concat(P.map(p => [X(p), Y(p)]), M.map(m => [X(m), Y(m)]), (r.mons || []).filter(m => m.hp > 0 && m.aggro && seen(m)).map(m => [X(m), Y(m)]));
     const gx = camDir.x, gz = camDir.z, gl = Math.hypot(gx, gz), fx = gx / gl, fz = gz / gl, rx = fz, rz = -fx, sinE = camDir.y; // 땅 위 카메라 쪽 · 오른쪽
@@ -183,19 +183,43 @@ function fadeNear(r, dt) {
     const tr = a.fade < 0.97; for (const q of a._fm) { if (q.transparent !== tr) { q.transparent = tr; q.depthWrite = !tr; q.needsUpdate = true; } q.opacity = tr ? a.fade : 1; }
   }
 }
+// 전술 지도 (Tab — 숄더뷰): 누가 누구를 노리나 선으로 (동료 = 영웅별 색 · 주인공 = 노란 점선 · 적 = 붉은 가는 선) · 동료를 끌어 적에게 놓으면 그 적을 노린다 (G.Order.focus — 주인공은 공격 명령)
+//   TAC_DRAG = false면 보기만 (오토배틀러를 강조할 때)
+const TAC_DRAG = Q.get('tacdrag') !== '0';
+const tac = { drag: null, r: null };
+const scr3 = e => { const A = actors.map.get(e); return toStage(A ? A.px : e._dx ?? e.x, A ? A.pz : e._dy ?? e.y, 0.1).map(v => v * DPR); };
+function pickAt(L, cx, cy, rad) { const b = cv.getBoundingClientRect(), x = (cx - b.left) * DPR, y = (cy - b.top) * DPR; let best = null, bd = rad * DPR; for (const e of L) { const [sx, sy] = scr3(e), d = Math.hypot(sx - x, sy - y); if (d < bd) { bd = d; best = e; } } return best; }
+function drawTac(r) {
+  tac.r = r; const L = r.bt ? G.Battle.lead(r) : null; ux.save(); ux.lineCap = 'round';
+  const line = (a, b, col, w, dash) => { const [x0, y0] = scr3(a), [x1, y1] = scr3(b); ux.setLineDash(dash ? [6 * DPR, 5 * DPR] : []); ux.strokeStyle = 'rgba(10,8,16,.5)'; ux.lineWidth = (w + 2.5) * DPR; ux.beginPath(); ux.moveTo(x0, y0); ux.lineTo(x1, y1); ux.stroke(); ux.strokeStyle = col; ux.lineWidth = w * DPR; ux.stroke();
+    ux.setLineDash([]); ux.beginPath(); ux.ellipse(x1, y1, 11 * DPR, 5.5 * DPR, 0, 0, Math.PI * 2); ux.stroke(); };
+  if (r.bt) for (const { e, tg } of G.Battle.targets(r)) { if (e.kind === 'mon') line(e, tg, 'rgba(255,90,70,.75)', 1.2); else { const i = r.party.indexOf(e); line(e, tg, e === L ? '#ffd45a' : AIM_C[i % AIM_C.length], e === L ? 2.2 : 2, e === L); } }
+  if (tac.drag) { const [x0, y0] = scr3(tac.drag.e); ux.setLineDash([]); ux.strokeStyle = '#fff4e0'; ux.lineWidth = 3 * DPR; ux.beginPath(); ux.moveTo(x0, y0); ux.lineTo(tac.drag.x, tac.drag.y); ux.stroke(); }
+  for (const p of r.party) if (!p.dead) { const [x, y] = scr3(p); ux.strokeStyle = p === L ? '#ffd45a' : 'rgba(255,244,224,.85)'; ux.lineWidth = 2 * DPR; ux.beginPath(); ux.ellipse(x, y, 16 * DPR, 8 * DPR, 0, 0, Math.PI * 2); ux.stroke(); }
+  ux.restore();
+}
+if (pilot && TAC_DRAG) { // 끌어 놓기 (전술 지도 · 전투 중)
+  const st0 = document.getElementById('stage'), on = () => pilot.tac && tac.r && tac.r.bt;
+  st0.addEventListener('pointerdown', ev => { if (!on() || ev.button !== 0) return; const e = pickAt(tac.r.party.filter(p => !p.dead), ev.clientX, ev.clientY, 34); if (!e) return; const b = cv.getBoundingClientRect(); tac.drag = { e, x: (ev.clientX - b.left) * DPR, y: (ev.clientY - b.top) * DPR }; ev.stopPropagation(); ev.preventDefault(); }, true);
+  addEventListener('pointermove', ev => { if (!tac.drag) return; const b = cv.getBoundingClientRect(); tac.drag.x = (ev.clientX - b.left) * DPR; tac.drag.y = (ev.clientY - b.top) * DPR; }, true);
+  addEventListener('pointerup', ev => { const d = tac.drag; if (!d) return; tac.drag = null; ev.stopPropagation(); const r = tac.r; if (!r?.bt) return;
+    const m = pickAt(r.mons.filter(o => o.hp > 0 && o.aggro), ev.clientX, ev.clientY, 44); if (!m) return;
+    if (d.e === G.Battle.lead(r)) G.Battle.order(G.S.w.fantasy, r, { atk: m.bid }); else G.Order.focus(r, d.e.bid, m); }, true);
+}
 R3D.draw = (r, dt) => {
-  resize(); const t = performance.now() / 1000;
+  resize(); const t = performance.now() / 1000, rdt = Math.min(0.1, Math.max(0, t - (R3D._t || t))); R3D._t = t; // rdt: 실제 시간 (전술 지도로 게임이 멈춰도 카메라 · 반투명은 움직인다)
   if (typeof settle === 'function') settle(r, dt); // 표시 위치(_dx · _dy)를 걸음에 맞춰 (쿼터뷰가 하던 일)
   if (r.map !== lastMap) { lastMap = r.map; actors.clear(); fx.clear(); camReady = false; sh.ok = false; sh.px = NaN; sh.seen = false; }
   if (window.DEP_DRAW) DEP_DRAW(); // 배치 칸 (main.js가 쿼터뷰 그리기 전에 하던 일)
   // 한 부분이 터져도 화면은 돈다 (그 부분만 콘솔에)
-  for (const [n, f] of [['level', () => level.build(r)], ['cam', () => frameCam(r, dt)], ['light', () => lights(r, t)], ['actors', () => { actors.update(r, dt); if (SHOULDER) fadeNear(r, dt); }], ['props', () => props.sync(r, t)], ['doors', () => doors.sync(r, t)]]) try { f(); } catch (err) { if (!R3D['e_' + n]) { R3D['e_' + n] = 1; console.error('r3d', n, err); } }
+  for (const [n, f] of [['level', () => level.build(r)], ['cam', () => frameCam(r, SHOULDER ? rdt : dt)], ['light', () => lights(r, t)], ['actors', () => { actors.update(r, dt); if (SHOULDER) fadeNear(r, rdt); }], ['props', () => props.sync(r, t)], ['doors', () => doors.sync(r, t)]]) try { f(); } catch (err) { if (!R3D['e_' + n]) { R3D['e_' + n] = 1; console.error('r3d', n, err); } }
   try { if (typeof runVis === 'function') runVis(r); } catch (err) { /* 2D 연출 대기열 비우기 */ }
   { const [jx, jy] = JU.step(dt); const tr = Math.abs(jx) + Math.abs(jy) > .3 ? `translate(${(jx / 3).toFixed(1)}px,${(jy / 3).toFixed(1)}px)` : ''; cv.style.transform = tr; }
   try { fx.queue(r); fx.tick(dt); } catch (err) { if (!R3D.e_fx) { R3D.e_fx = 1; console.error('r3d fx', err); } }
   ux.setTransform(1, 0, 0, 1, 0, 0); ux.clearRect(0, 0, CW, CH); fx.overlay(r, CW, CH, DPR, actors);
   if (hud) try { hud.update(r, pilot && r.bt ? pilot.aim() : null); } catch (err) { if (!R3D.e_hud) { R3D.e_hud = 1; console.error('r3d hud', err); } }
-  if (pilot && r.bt) try { drawReticle(r); } catch (err) { if (!R3D.e_ret) { R3D.e_ret = 1; console.error('r3d reticle', err); } }
+  if (pilot?.tac) try { drawTac(r); } catch (err) { if (!R3D.e_tac) { R3D.e_tac = 1; console.error('r3d tac', err); } }
+  if (pilot && r.bt && !pilot.tac) try { drawReticle(r); } catch (err) { if (!R3D.e_ret) { R3D.e_ret = 1; console.error('r3d reticle', err); } }
   try { if (window.DEP_GROUND && !r.bt) drawAims(r); } catch (err) { if (!R3D.e_aim) { R3D.e_aim = 1; console.error('r3d aims', err); } }
   post.render(dt);
   document.body.dataset.floor = 'ready';

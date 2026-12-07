@@ -7,13 +7,18 @@ G.Order = (() => {
   const TUNE = { NEAR: 3.5, GUARD: 5 };
   const of = rt => (rt && K.includes(rt.order) ? rt.order : 'go');
   const set = (rt, k) => { if (rt && K.includes(k)) rt.order = k; return of(rt); };
+  // 한 동료의 표적 지정 (전술 지도에서 끌어 놓기): 그 적이 쓰러질 때까지 명령보다 먼저. mon = null이면 푼다
+  const focus = (rt, bid, mon) => { if (!rt) return; rt.focusOf = rt.focusOf || {}; if (mon) rt.focusOf[bid] = mon.bid; else delete rt.focusOf[bid]; };
+  const focusOf = (rt, bid) => rt?.focusOf?.[bid] ?? null;
   function make(K0) {
     const { foes, canHit, route, go, walk, hold, idOf, lead, TUNE: BT } = K0;
     const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     // AI 동료 e의 이번 차례: true = 여기서 처리함(걷거나 섰다) · 몸 = 이 적을 노려라 · null = 평소대로
     function steer(f, rt, bt, e, u) {
-      const od = of(rt), L = lead(rt); if (od === 'go' || !e.merc || e === L) return null;
-      const fs = foes(rt).filter(o => o.hp > 0 && !o.down);
+      const L = lead(rt); if (!e.merc || e === L) return null;
+      const fs = foes(rt).filter(o => o.hp > 0 && !o.down), fb = focusOf(rt, e.bid);
+      if (fb != null) { const m = fs.find(o => o.bid === fb); if (m) return m; focus(rt, e.bid, null); } // 지정한 적이 쓰러졌으면 풀린다
+      const od = of(rt); if (od === 'go') return null;
       if (od === 'wait') { const at = fs.find(o => canHit(rt.map, e, e.x, e.y, o)); if (at) return at; hold(u, BT.IDLE); return true; }
       if (!L || L.dead) return null;
       if (od === 'me') {
@@ -26,5 +31,5 @@ G.Order = (() => {
     }
     return { steer };
   }
-  return { K, N, TUNE, of, set, make };
+  return { K, N, TUNE, of, set, focus, focusOf, make };
 })();
