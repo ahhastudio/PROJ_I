@@ -668,6 +668,14 @@ G.Battle = (() => {
       return G.Builds.slots(e.merc).filter(k => k && G.Skill.SK[k]?.run && !G.Skill.SK[k].rider && G.Guild.active(e.merc).includes(k)).map(k => { const nd = need(e, k), cd = G.Res.cdLeftOf ? G.Res.cdLeftOf(e.merc, k) : G.Skill.cdLeft(rt, e, k);
         return { k, need: nd, heal: !!G.Skill.SK[k].heal, r: nd === 'pt' ? areaR(k) : 0, rng: G.D.SK_RANGE[k] ?? null, cd: cd * TUNE.ROUND, full: (G.Res.cdOf ? G.Res.cdOf(k) : G.Skill.SK[k].cd || 0) * TUNE.ROUND, ok: !e.dead && G.Skill.cdLeft(rt, e, k) <= 0 && G.Res.can(e.merc, k, G.Skill.SK[k].res) }; });
     },
+    // 배치 미리보기: 전투 전에 AI 영웅마다 처음 노릴 적(target과 같은 셈) · 치유 스킬이 있으면 곁의 아군도. skip = 직접 조종 영웅의 uid (선을 긋지 않는다)
+    aims(rt, skip) {
+      const out = [];
+      for (const e of rt.party) { if (e.dead || !e.merc || e.merc.uid === skip) continue; let tg = null; try { tg = target(rt, e); } catch (err) { tg = null; }
+        const heal = G.Guild.active(e.merc).some(k => G.Skill.SK[k]?.heal), al = heal ? rt.party.filter(o => o !== e && !o.dead).reduce((a, o) => (!a || GR.dist(o, e) < GR.dist(a, e) ? o : a), null) : null;
+        out.push({ e, tg, al }); }
+      return out;
+    },
     cmd: rt => { const e = B.lead(rt), c = e && rt.bt.u[e.bid]?.cmd; return c ? { k: c.k, x: c.x ?? null, y: c.y ?? null, tg: c.tg ?? null, sk: c.sk || null } : null; },
   };
   // 죽음의 문턱 (위): 옛 맞는 쪽 함수(hurtMember)는 영웅의 체력이 0 아래로 가면 G.Res.onDown(죽음 방비 · 오크의 불굴 …)을 묻고, 거짓이면 쓰러뜨린다 — 이 루프가 도는 동안은 그 자리에서 문턱 · 데스블로를 정하고 늘 참을 돌려준다 (쓰러짐 · 사망 내성 · 전멸 굴림을 타지 않는다).

@@ -9,11 +9,12 @@ export function makePilot() {
   addEventListener('keydown', ev => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey || typing(ev)) return; const k = ev.key.toLowerCase();
     if (MOVE.has(k) || k === 'q' || k === 'e') { keys.add(k); return; }
-    if (k === ' ' && !ev.repeat) { const e = lead(); if (!e || e.dead) return;
-      const dx = Math.sin(yaw), dz = Math.cos(yaw); let best = null, bs = 1e9;
-      for (const m of r.mons || []) { if (m.dead || m.hp <= 0) continue; const vx = m.x - e.x, vz = m.y - e.y, d = Math.hypot(vx, vz), front = (vx * dx + vz * dz) / (d || 1), s = d * (1.6 - front); if (s < bs) { bs = s; best = m; } }
-      if (best) { order({ atk: best.bid }); ev.preventDefault(); ev.stopImmediatePropagation(); } }
+    if (k === ' ' && !ev.repeat) { const best = pick(); if (best) { order({ atk: best.bid }); ev.preventDefault(); ev.stopImmediatePropagation(); } }
   }, true);
+  // 조준: 카메라가 보는 쪽에 가깝고 가까운 적 (뒤쪽은 앞에 아무도 없을 때만) — Space가 이 적을 친다 · 화면이 조준 표시를 붙인다
+  function pick() { const e = lead(); if (!e || e.dead) return null; const dx = Math.sin(yaw), dz = Math.cos(yaw); let best = null, bs = 1e9;
+    for (const m of r.mons || []) { if (m.dead || m.hp <= 0 || !m.aggro) continue; const vx = m.x - e.x, vz = m.y - e.y, d = Math.hypot(vx, vz), front = (vx * dx + vz * dz) / (d || 1), s = d * (1.6 - front) + (front < 0.2 ? 50 : 0); if (s < bs) { bs = s; best = m; } }
+    return best; }
   addEventListener('keyup', ev => keys.delete(ev.key.toLowerCase()), true);
   addEventListener('blur', () => keys.clear());
   return {
@@ -27,6 +28,7 @@ export function makePilot() {
         for (const L of [0.9, 0.55, 0.3]) if (order({ move: { x: e.x + mx * L, y: e.y + mz * L } }).ok) break; }
       return turn;
     },
+    aim: () => (lead() ? pick() : null),
     get walking() { return ['w', 'a', 's', 'd'].some(k => keys.has(k)); },
   };
 }

@@ -555,6 +555,6 @@ const CRAWL = (() => {
       // ?step=N: 첫 단추를 N번 눌러 다음 창으로 (캡처용)
       let k = 0; const n = +q.get('step') || 0, tick = () => { if (k++ >= n) return; const b = $('reward')?.querySelector('.rw-cards button, .rw-go'); if (b) b.click(); setTimeout(tick, 250); }; setTimeout(tick, 400);
     },
-    get st() { return st; }, get between() { return cutscene; }, /* 방 사이를 걷는 중 (원정 카메라 — dive_ui.js camAt) */ refreshHP, set policy(p) { POL = p; }, // policy: 원정 모드의 자동 정책 (dive_ui.js) // refreshHP: 장비를 바꾼 뒤 최대 체력을 다시 (js/app/gear_ui.js)
+    get st() { return st; }, get between() { return cutscene; }, /* 방 사이를 걷는 중 (원정 카메라 — dive_ui.js camAt) */ refreshHP, set policy(p) { POL = p; }, get policy() { return POL; }, /* 3D 숄더뷰가 직접 조종 영웅(lead)을 읽는다 */ // policy: 원정 모드의 자동 정책 (dive_ui.js) // refreshHP: 장비를 바꾼 뒤 최대 체력을 다시 (js/app/gear_ui.js)
   };
 })();

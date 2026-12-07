@@ -80,9 +80,15 @@ function shoulderCam(r, dt) {
   const zk = (typeof DIVEUI !== 'undefined' && DIVEUI.zk) || 1, B = (num0('back', 3.2) + sh.sp) / zk, H = num0('ch', 1.9) / Math.sqrt(zk), SIDE = num0('side', 0.5);
   _sp.set(sh.ax - dx * B - dz * SIDE, H, sh.az - dz * B + dx * SIDE); _sl.set(sh.ax + dx * 3, 0.55, sh.az + dz * 3);
   // 배치 중(DEP_GROUND)엔 대각선 위 체스판 시점: 원정의 시점 규칙(방 가운데 — DIVEUI.camAt)을 옛 쿼터뷰 방향에서 좁은 화각으로. 전투 시작을 누르면 어깨 뒤로 넘어간다
-  const dg = window.DEP_GROUND, dc = dg && typeof DIVEUI !== 'undefined' && DIVEUI.on ? DIVEUI.camAt(r) : null;
-  if (dg) { let bx = 0, bz = 0; if (dc) { bx = dc[0]; bz = dc[1]; } else if (dg.z.length) { for (const [x, y] of dg.z) { bx += x; bz += y; } bx /= dg.z.length; bz /= dg.z.length; } else { bx = cx; bz = cz; }
-    const VH = num0('vh', 15) / zk, d = VH / 2 / Math.tan(FOV_B / 2 * Math.PI / 180); sh.bl.set(bx, 0, bz); sh.bp.copy(camDir).multiplyScalar(d).add(sh.bl); }
+  const dg = window.DEP_GROUND;
+  if (dg) { // 배치 칸 · 보이는 적 · 파티가 다 들어오게 맞춘다 (아래 파티 칸에 가리지 않게 조금 위로)
+    const pts = dg.z.map(([x, y]) => [x, y]).concat(P.map(p => [X(p), Y(p)]), M.map(m => [X(m), Y(m)]), (r.mons || []).filter(m => m.hp > 0 && m.aggro && seen(m)).map(m => [X(m), Y(m)]));
+    const gx = camDir.x, gz = camDir.z, gl = Math.hypot(gx, gz), fx = gx / gl, fz = gz / gl, rx = fz, rz = -fx, sinE = camDir.y; // 땅 위 카메라 쪽 · 오른쪽
+    let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const [x, y] of pts) { const a = x * rx + y * rz, b = x * fx + y * fz; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
+    const am = (a0 + a1) / 2, bm = (b0 + b1) / 2, half = Math.max((b1 - b0 + 2) * sinE, (a1 - a0 + 2) / (SW / SH)) / 2 * 1.1 / 0.78; // 0.78 = 파티 칸 위로 쓰는 화면 몫
+    const sh0 = half * 0.22 / sinE; // 아래 칸 몫만큼 보는 점을 카메라 쪽으로 (내용이 화면 위로 올라간다)
+    const bx = am * rx + (bm + sh0) * fx, bz = am * rz + (bm + sh0) * fz, d = Math.max(6, half / Math.tan(FOV_B / 2 * Math.PI / 180));
+    sh.bl.set(bx, 0, bz); sh.bp.copy(camDir).multiplyScalar(d).add(sh.bl); }
   const kb = 1 - Math.exp(-dt * 3); sh.bd += ((dg ? 1 : 0) - sh.bd) * (sh.bd === 0 && dg && !sh.seen ? 1 : kb); sh.seen = true; if (sh.bd < 1e-3) sh.bd = 0;
   const u = sh.bd * sh.bd * (3 - 2 * sh.bd); // 부드럽게
   level.setFront(1 - u);
@@ -127,6 +133,32 @@ function lights(r, t) {
   if (n) lamp.position.set(ax / n, 2.2, ay / n); if (SHOULDER) lamp.intensity = 6; // 카메라가 가까워 등불이 번쩍이던 것
 }
 
+// 배치 화면: AI 영웅마다 처음 노릴 적에게 선 (G.Battle.aims — 전투 AI와 같은 셈), 치유 스킬이 있으면 곁의 아군에게 초록 점선. 끄는 영웅은 진하게. 직접 조종 영웅은 긋지 않는다
+const AIM_C = ['#ffd45a', '#7ad0ff', '#ff8a7a', '#c49cff', '#9cff9a'];
+function drawAims(r) {
+  if (!G.Battle?.aims) return; const skip = typeof CRAWL !== 'undefined' ? CRAWL.policy?.lead?.() : null, dg = window.DEP_GROUND;
+  const drag = (dg.me || []).find(m => m[2]), at = e => toStage(e._dx ?? e.x, e._dy ?? e.y, 0.1).map(v => v * DPR);
+  const ring = (x, y, rr) => { ux.beginPath(); ux.ellipse(x, y, rr, rr * 0.5, 0, 0, Math.PI * 2); ux.stroke(); };
+  r.party.forEach((e, i) => e._aimC = AIM_C[i % AIM_C.length]);
+  for (const { e, tg, al } of G.Battle.aims(r, skip)) {
+    const on = drag && Math.round(e._dx ?? e.x) === drag[0] && Math.round(e._dy ?? e.y) === drag[1], [x0, y0] = at(e);
+    ux.save(); ux.lineCap = 'round'; ux.globalAlpha = drag && !on ? 0.35 : 0.9;
+    if (tg) { const [x1, y1] = at(tg); ux.strokeStyle = 'rgba(10,8,16,.55)'; ux.lineWidth = (on ? 6 : 4) * DPR; ux.beginPath(); ux.moveTo(x0, y0); ux.lineTo(x1, y1); ux.stroke();
+      ux.strokeStyle = e._aimC; ux.lineWidth = (on ? 3 : 1.6) * DPR; ux.stroke(); ring(x1, y1, (on ? 15 : 11) * DPR); }
+    if (al) { const [x1, y1] = at(al); ux.setLineDash([5 * DPR, 5 * DPR]); ux.strokeStyle = '#7dffb0'; ux.lineWidth = (on ? 2.6 : 1.4) * DPR; ux.beginPath(); ux.moveTo(x0, y0); ux.lineTo(x1, y1); ux.stroke(); ux.setLineDash([]); }
+    ux.restore(); }
+}
+// 조준점 (숄더뷰 · 전투 중 직접 조종): 화면의 보는 점에 작은 십자, Space가 칠 적(pilot.aim)의 몸 가운데에 꺾쇠 넷. 지금 지정한 적(공격 명령)이면 붉게
+function drawReticle(r) {
+  const e = G.Battle.lead(r); if (!e || e.dead) return; const sz = DPR;
+  { const [x, y] = toStage(look.x, look.z, 1.1).map(v => v * DPR); ux.save(); ux.strokeStyle = 'rgba(255,240,210,.8)'; ux.lineWidth = 1.5 * sz; ux.beginPath();
+    for (const [a, b, c, d] of [[-9, 0, -3, 0], [3, 0, 9, 0], [0, -9, 0, -3], [0, 3, 0, 9]]) { ux.moveTo(x + a * sz, y + b * sz); ux.lineTo(x + c * sz, y + d * sz); } ux.stroke(); ux.restore(); }
+  const m = pilot.aim(); if (!m) return; const A = actors.map.get(m), h = A ? A.H : 1, c = G.Battle.cmd(r), set = c && c.k === 'atk' && c.tg === m.bid;
+  const [x, y] = toStage(A ? A.px : m._dx ?? m.x, A ? A.pz : m._dy ?? m.y, h * 1.1).map(v => v * DPR), w = Math.max(14, 34 / Math.max(1, Math.hypot(cam.position.x - m.x, cam.position.z - m.y) / 4)) * sz, L = w * 0.4;
+  ux.save(); ux.strokeStyle = set ? '#ff6a5a' : '#ffe9b0'; ux.lineWidth = 2.2 * sz; ux.shadowColor = 'rgba(0,0,0,.6)'; ux.shadowBlur = 3 * sz; ux.beginPath();
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const cx = x + sx * w, cy = y + sy * w; ux.moveTo(cx, cy - sy * L); ux.lineTo(cx, cy); ux.lineTo(cx - sx * L, cy); }
+  ux.stroke(); ux.restore();
+}
 R3D.draw = (r, dt) => {
   resize(); const t = performance.now() / 1000;
   if (typeof settle === 'function') settle(r, dt); // 표시 위치(_dx · _dy)를 걸음에 맞춰 (쿼터뷰가 하던 일)
@@ -138,6 +170,8 @@ R3D.draw = (r, dt) => {
   { const [jx, jy] = JU.step(dt); const tr = Math.abs(jx) + Math.abs(jy) > .3 ? `translate(${(jx / 3).toFixed(1)}px,${(jy / 3).toFixed(1)}px)` : ''; cv.style.transform = tr; }
   try { fx.queue(r); fx.tick(dt); } catch (err) { if (!R3D.e_fx) { R3D.e_fx = 1; console.error('r3d fx', err); } }
   ux.setTransform(1, 0, 0, 1, 0, 0); ux.clearRect(0, 0, CW, CH); fx.overlay(r, CW, CH, DPR, actors);
+  if (pilot && r.bt) try { drawReticle(r); } catch (err) { if (!R3D.e_ret) { R3D.e_ret = 1; console.error('r3d reticle', err); } }
+  try { if (window.DEP_GROUND && !r.bt) drawAims(r); } catch (err) { if (!R3D.e_aim) { R3D.e_aim = 1; console.error('r3d aims', err); } }
   post.render(dt);
   document.body.dataset.floor = 'ready';
 };
