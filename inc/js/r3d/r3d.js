@@ -8,6 +8,7 @@ import { makePost, dprCap } from './post.js';
 import { makeActors, preload } from './actors3d.js';
 import { makeFx } from './fx3d.js';
 import { makeProps } from './props3d.js';
+import { makeDoors } from './doors3d.js';
 import { face } from './portrait3d.js';
 import { hall } from './hall3d.js';
 import { gachaStage } from './gacha3d.js';
@@ -128,7 +129,7 @@ const loader = new GLTFLoader(), load = f => new Promise((ok, no) => loader.load
 const [DG] = await Promise.all([load('dungeon.glb'), preload()]);
 const level = makeLevel(scene, DG), actors = makeActors(scene), fx = makeFx(scene, cam, ux, () => SH);
 actors.onDie = e => fx.onDeath(e);
-const props = makeProps(scene, DG);
+const props = makeProps(scene, DG), doors = makeDoors(scene, DG); // doors: 다음 방 고르기의 문 (상태대로)
 let lastMap = null;
 hookUI();
 
@@ -187,7 +188,7 @@ R3D.draw = (r, dt) => {
   if (r.map !== lastMap) { lastMap = r.map; actors.clear(); fx.clear(); camReady = false; sh.ok = false; sh.px = NaN; sh.seen = false; }
   if (window.DEP_DRAW) DEP_DRAW(); // 배치 칸 (main.js가 쿼터뷰 그리기 전에 하던 일)
   // 한 부분이 터져도 화면은 돈다 (그 부분만 콘솔에)
-  for (const [n, f] of [['level', () => level.build(r)], ['cam', () => frameCam(r, dt)], ['light', () => lights(r, t)], ['actors', () => { actors.update(r, dt); if (SHOULDER) fadeNear(r, dt); }], ['props', () => props.sync(r, t)]]) try { f(); } catch (err) { if (!R3D['e_' + n]) { R3D['e_' + n] = 1; console.error('r3d', n, err); } }
+  for (const [n, f] of [['level', () => level.build(r)], ['cam', () => frameCam(r, dt)], ['light', () => lights(r, t)], ['actors', () => { actors.update(r, dt); if (SHOULDER) fadeNear(r, dt); }], ['props', () => props.sync(r, t)], ['doors', () => doors.sync(r, t)]]) try { f(); } catch (err) { if (!R3D['e_' + n]) { R3D['e_' + n] = 1; console.error('r3d', n, err); } }
   try { if (typeof runVis === 'function') runVis(r); } catch (err) { /* 2D 연출 대기열 비우기 */ }
   { const [jx, jy] = JU.step(dt); const tr = Math.abs(jx) + Math.abs(jy) > .3 ? `translate(${(jx / 3).toFixed(1)}px,${(jy / 3).toFixed(1)}px)` : ''; cv.style.transform = tr; }
   try { fx.queue(r); fx.tick(dt); } catch (err) { if (!R3D.e_fx) { R3D.e_fx = 1; console.error('r3d fx', err); } }
@@ -201,5 +202,5 @@ R3D.draw = (r, dt) => {
 R3D.ready = true;
 // 죽음 감지: 불러오는 동안 표시를 남기고, 정상으로 떠날 때(pagehide) · 몇 초 잘 돈 뒤 지운다 — 페이지가 죽어 다시 열리면 head가 표시를 보고 옛 화면으로 연다
 try { sessionStorage.r3dBoot = '1'; addEventListener('pagehide', () => { try { delete sessionStorage.r3dBoot; } catch (e) {} }); setTimeout(() => { try { delete sessionStorage.r3dBoot; } catch (e) {} }, 15000); } catch (e) {}
-window.__r3d = { scene, cam, level, look, actors, fx, DG };
+window.__r3d = { scene, cam, level, look, actors, fx, DG, sh };
 R3D.hall = hall; R3D.gachaStage = gachaStage;

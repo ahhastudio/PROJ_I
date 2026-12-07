@@ -860,7 +860,7 @@ const DIVEUI = (() => {
     opts.forEach(x => { const n = N[x.to], d = doorSign(st, n, n.visited ? null : D.passInfo(st, x.ed || x.e, n)), el = document.createElement('div');
       el.className = `dv-door${d.cls}`; el.innerHTML = `<div class="ds-card">${d.html}</div><i class="ds-tip"></i>`;
       el.onpointerdown = stop; el.onpointerup = stop; el.onclick = ev => { ev.stopPropagation(); if (!d.shut) take([x.to]); };
-      fl.append(el); doorEls.push({ el, x: x.door[0], y: x.door[1] });
+      fl.append(el); const pi0 = n.visited ? null : D.passInfo(st, x.ed || x.e, n); doorEls.push({ el, x: x.door[0], y: x.door[1], kind: n.visited ? 'open' : pi0?.k || 'door', shut: !!d.shut }); // kind: 3D 문 그림 (js/r3d/doors3d.js)
       const cv = el.querySelector('canvas'), draw = () => { if (el.isConnected && !UI.face(cv, d.who.hero)) setTimeout(draw, 400); }; if (cv && d.who?.hero) draw(); }); // 넘는 영웅의 얼굴 (인형 그림이 늦으면 다시)
     const bar = document.createElement('div'); bar.id = 'dv-pick'; bar.onpointerdown = stop; bar.onpointerup = stop;
     const restBtn = () => { const ok = D.canCamp(st); /* 아무 방에서나 · 다치지 않아도 · 같은 방에서 또 — 물자만 있으면 (2026-11-30 사용자: 「야영은 아무 방에서나 가능하게하자」) */ return `<button class="pk-rest" data-r="1"${ok ? '' : ' disabled'}>${UI.px('tent')} 야영 · ${D.restCost(st)}</button>`; };
