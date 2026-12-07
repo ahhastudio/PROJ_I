@@ -26,6 +26,8 @@ body.shd .dv-ps, body.shd #rtbar { display:none !important; }
 #shd .msk button.off { filter:grayscale(.8) brightness(.6); }
 #shd .msk em { position:absolute; left:4px; top:2px; font-size:11px; line-height:1; font-style:normal; z-index:2; color:#fff4e0; text-shadow:0 1px 2px #000, 0 0 3px #000; }
 #shd .msk u { position:absolute; inset:0; z-index:2; display:grid; place-items:center; font-size:15px; text-decoration:none; z-index:1; text-shadow:0 1px 3px #000; }
+body.shd .dv-door.near .ds-card { outline:3px solid #ffd45a; box-shadow:0 0 18px rgba(255,212,90,.7); transform:scale(1.25); transform-origin:50% 100%; }
+body.shd .dv-door.near::after { content:"E"; position:absolute; left:50%; top:-26px; transform:translateX(-50%); width:22px; height:22px; border-radius:6px; background:#fff4e0; color:#1a1222; font:14px/22px "Jua",sans-serif; text-align:center; box-shadow:0 2px 0 rgba(0,0,0,.5); }
 `;
 export function makeHud() {
   const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);

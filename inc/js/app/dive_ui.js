@@ -973,5 +973,5 @@ const DIVEUI = (() => {
     if (run && run.over) return; // 끝난 뒤에는 탐사를 멈춘다 (결과 창 아래)
     CRAWL.frame(dt); doorTick(); l3Tick(); if (run) { boonSee(); cardTick(); if (CRAWL.st?.pend?.length && !CRAWL.view()?.fighting && !$('dv-inv') && !run.over) invWin('bag'); /* 짐이 넘쳤다: 무엇을 버릴지 */ unstick(); firstLine(); gateTick(); D.statTick(CRAWL.st, R); bar(); pcSide(); cdTick(); skillSee(); keySee(); waveSee(); logPoll(); autoBack(); grow(dt); fitZoom(dt); if ((run.memT = (run.memT || 0) + dt) > 2 && CRAWL.st) { run.memT = 0; D.remember(S, CRAWL.st); } miniPlan(); }
   }
-  return { world, attach, frame, zoom, camAt, chest: k => chestShow(k), get on() { return ON && on; }, get zk() { return zk; } };
+  return { doors: () => doorEls, /* 문 표지 { el, x, y } — 숄더뷰가 다가간 문을 고른다 */ world, attach, frame, zoom, camAt, chest: k => chestShow(k), get on() { return ON && on; }, get zk() { return zk; } };
 })();

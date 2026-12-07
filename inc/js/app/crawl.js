@@ -26,7 +26,7 @@ const CRAWL = (() => {
   let unl = [], lvSnap = null; const tally = { fights: 0, elites: 0, boss: false, bossFloor: 0 };
   const TI = (x, y) => FL.index(iso.w, x, y);
   const centerOf = id => FL.centerOf(st.map, id);
-  const lead = () => R.party.find(p => !p.dead) || R.party[0];
+  const lead = () => (POL?.lead && R.party.find(p => !p.dead && p.merc && p.merc.uid === POL.lead())) || R.party.find(p => !p.dead) || R.party[0]; // 원정: 직접 조종 영웅(왕관)이 앞장선다
 
   // 시험용 ?auto=N: 아직 안 지나간 첫 출구로 걸어가 첫 선택지 · 첫 장면 선택을 N번 (연기 시험 · 캡처용). 화면 루프로 돈다
   let autoN = 0, autoT = 0;
@@ -74,6 +74,14 @@ const CRAWL = (() => {
   }
   const trail = [];
   function go(pts, then) { walk = { pts, i: 0, then }; }
+  // 직접 걷기 (숄더뷰 — js/r3d/pilot.js): 방을 정리하고 문을 고르는 동안 앞장선 영웅을 (dx, dy) 쪽으로 — 지금 방 안 · 걸을 수 있는 칸만, 막히면 벽을 따라 미끄러진다. 따라오는 사람은 frame이 자국으로
+  const freeNow = () => !!(st && R && POL && !cutscene && !walk && !form && !FIGHT.on && !st.done && st.here.auto && !$('dv-dep') && !(POL.busy && POL.busy()));
+  function steer(dx, dy, dt) {
+    if (!freeNow()) return false; const L = lead(), v = 3.4 * dt, ok = (x, y) => { const k = TI(Math.round(x), Math.round(y)); return walkable(k) && (roomAt[k] === st.at || doorTiles.has(k)); };
+    const nx = L.x + dx * v, ny = L.y + dy * v;
+    if (ok(nx, ny)) { L.x = nx; L.y = ny; } else if (ok(nx, L.y)) L.x = nx; else if (ok(L.x, ny)) L.y = ny; else return false;
+    L._walk = true; clearTimeout(L._wt); L._wt = setTimeout(() => { L._walk = false; }, 120); return true;
+  }
   function frame(dt) {
     if (!R) return;
     if (FIGHT.frame(dt)) return;
@@ -555,6 +563,6 @@ const CRAWL = (() => {
       // ?step=N: 첫 단추를 N번 눌러 다음 창으로 (캡처용)
       let k = 0; const n = +q.get('step') || 0, tick = () => { if (k++ >= n) return; const b = $('reward')?.querySelector('.rw-cards button, .rw-go'); if (b) b.click(); setTimeout(tick, 250); }; setTimeout(tick, 400);
     },
-    get st() { return st; }, get between() { return cutscene; }, /* 방 사이를 걷는 중 (원정 카메라 — dive_ui.js camAt) */ refreshHP, set policy(p) { POL = p; }, get policy() { return POL; }, /* 3D 숄더뷰가 직접 조종 영웅(lead)을 읽는다 */ // policy: 원정 모드의 자동 정책 (dive_ui.js) // refreshHP: 장비를 바꾼 뒤 최대 체력을 다시 (js/app/gear_ui.js)
+    get st() { return st; }, get between() { return cutscene; }, steer, get free() { return freeNow(); }, /* 숄더뷰 직접 걷기 */ /* 방 사이를 걷는 중 (원정 카메라 — dive_ui.js camAt) */ refreshHP, set policy(p) { POL = p; }, get policy() { return POL; }, /* 3D 숄더뷰가 직접 조종 영웅(lead)을 읽는다 */ // policy: 원정 모드의 자동 정책 (dive_ui.js) // refreshHP: 장비를 바꾼 뒤 최대 체력을 다시 (js/app/gear_ui.js)
   };
 })();

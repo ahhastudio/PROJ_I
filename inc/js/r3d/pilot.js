@@ -8,6 +8,11 @@ export function makePilot() {
   const stage = document.getElementById('stage'), locked = () => document.pointerLockElement === stage;
   const SENS = 0.0035; // 마우스 감도 (라디안 / px)
   const lead = () => r && r.bt && G.Battle.lead(r);
+  const crawl = () => typeof CRAWL !== 'undefined' ? CRAWL : null, exploring = () => !!(r && !r.bt && crawl()?.free);
+  const hero = () => { const u = crawl()?.policy?.lead?.(); return r && (r.party.find(p => !p.dead && p.merc && p.merc.uid === u) || r.party.find(p => !p.dead)); };
+  // 다가간 문 (탐험): 앞장선 영웅에게서 1.6칸 안의 가장 가까운 문 표지
+  function nearDoor() { if (!exploring() || typeof DIVEUI === 'undefined' || !DIVEUI.doors) return null; const e = hero(); if (!e) return null; let best = null, bd = 1.6;
+    for (const d of DIVEUI.doors()) { const k = Math.hypot(d.x - e.x, d.y - e.y); if (k < bd) { bd = k; best = d; } } return best; }
   const order = c => G.Battle.order(G.S.w.fantasy, r, c);
   const typing = ev => /input|textarea|select/i.test(ev.target?.tagName || '');
   const skillPicked = () => !!document.querySelector('#rtbar button.on');
@@ -27,6 +32,7 @@ export function makePilot() {
     const p = aimPt(); return order({ swing: { x: p.x, y: p.y } }).ok; } // 근접: 보는 쪽으로 휘두른다 (가장 가까운 몸이 맞는다 — 아군도)
   addEventListener('keydown', ev => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey || typing(ev)) return; const k = ev.key.toLowerCase();
+    if (k === 'e' && !ev.repeat && exploring()) { const d = nearDoor(); if (d) { d.el.click(); ev.preventDefault(); ev.stopImmediatePropagation(); return; } } // 문 앞에서 E = 들어가기
     if (MOVE.has(k) || k === 'q' || k === 'e') { keys.add(k); return; }
     if (k === ' ' && !ev.repeat && lead() && fire()) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
     if (/^[1-9]$/.test(k) && !ev.repeat && lead()) { const b = document.querySelectorAll('#rtbar button[data-k]')[+k - 1]; if (b) { b.click(); ev.preventDefault(); ev.stopImmediatePropagation(); } } // 스킬 고르기 (잠긴 마우스로는 단추를 못 누른다)
@@ -34,8 +40,8 @@ export function makePilot() {
   addEventListener('keyup', ev => keys.delete(ev.key.toLowerCase()), true);
   addEventListener('blur', () => { keys.clear(); drag = null; });
   // 시점: 전투 중 게임 화면을 누르면 마우스를 잠근다(포인터 잠금) — 그다음엔 마우스 움직임 = 시점 · Esc = 풀기 · 전투가 끝나면 풀린다. 잠그지 못하는 곳(터치)은 오른쪽 끌기
-  addEventListener('pointerdown', ev => { if (!lead()) return; if (ev.button === 2) { drag = ev.clientX; ev.preventDefault(); return; }
-    if (ev.button === 0 && !locked() && !window.DEP_GROUND && ev.pointerType === 'mouse' && stage.contains(ev.target) && !ev.target.closest('button, #rtbar, #dv-dep')) stage.requestPointerLock?.()?.catch?.(() => {}); }, true);
+  addEventListener('pointerdown', ev => { if (!lead() && !exploring()) return; if (ev.button === 2) { drag = ev.clientX; ev.preventDefault(); return; }
+    if (ev.button === 0 && !locked() && !window.DEP_GROUND && ev.pointerType === 'mouse' && stage.contains(ev.target) && !ev.target.closest('button, #rtbar, #dv-dep, .dv-door, #dv-pick')) stage.requestPointerLock?.()?.catch?.(() => {}); }, true);
   // 전투 시작 단추를 누른 그 누르기로 잠근다 (브라우저는 사용자의 누르기 안에서만 잠금을 허락한다 — 따로 한 번 더 누르지 않게)
   addEventListener('click', ev => { if (ev.target.closest?.('#dv-dep .dp-go') && !locked()) stage.requestPointerLock?.()?.catch?.(() => {}); }, true);
   addEventListener('pointermove', ev => { if (locked()) { turnM -= ev.movementX * SENS; return; } if (drag == null) return; turnM -= (ev.clientX - drag) * 0.006; drag = ev.clientX; }, true);
@@ -48,7 +54,10 @@ export function makePilot() {
   return {
     // 매 프레임: 걷기 명령 · 카메라 돌림 몫(라디안)을 돌려준다. lk = 조준점(보는 점 { x, z })
     tick(rt, dt, camYaw, lk) {
-      r = rt; yaw = camYaw; if (lk) look = lk; const turn = ((keys.has('q') ? 1 : 0) - (keys.has('e') ? 1 : 0)) * dt * 1.8 + turnM; turnM = 0;
+      r = rt; yaw = camYaw; if (lk) look = lk; const turn = ((keys.has('q') ? 1 : 0) - (keys.has('e') && !exploring() ? 1 : 0)) * dt * 1.8 + turnM; turnM = 0;
+      { const nd = nearDoor(); for (const d of (typeof DIVEUI !== 'undefined' && DIVEUI.doors ? DIVEUI.doors() : [])) d.el.classList.toggle('near', d === nd); } // 다가간 문 표지는 크게 · E
+      if (exploring()) { const f = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), s = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+        if (f || s) { const dx = Math.sin(yaw), dz = Math.cos(yaw), rx = -dz, rz = dx; let mx = dx * f + rx * s, mz = dz * f + rz * s; const n = Math.hypot(mx, mz); crawl().steer(mx / n, mz / n, dt); } return turn; }
       const e = lead(); acc += dt; if (!r.bt && locked()) document.exitPointerLock?.(); if (!e || e.dead) return turn;
       const f = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), s = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
       if ((f || s) && acc > 0.09) { acc = 0;
@@ -57,6 +66,7 @@ export function makePilot() {
       return turn;
     },
     // 꺾쇠를 붙일 적: 원거리는 쏠 곳의 적(보정 안에 든 적 — 없으면 null), 근접은 칠 적
+    exploring, nearDoor,
     aim: () => (lead() ? (ranged() ? aimPt()?.m || null : near()) : null),
     fire, locked,
     set toScreen(f) { toScreen = f; }, // 바닥 (x, z) → 화면 좌표(client px) — r3d가 준다

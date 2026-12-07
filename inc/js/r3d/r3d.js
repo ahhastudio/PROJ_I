@@ -70,7 +70,7 @@ function shoulderCam(r, dt) {
   let want = null;
   // 전투 중 직접 조종: 처음 1초만 적 쪽으로 돌리고, 그 뒤 카메라는 플레이어 몫 (오른쪽 끌기 · Q/E — 조준이 카메라라서)
   if (r.bt && me && pilot) sh.btT = (sh.btT || 0) + dt; else sh.btT = 0;
-  const free = sh.btT > 1;
+  const free = sh.btT > 1 || !!pilot?.exploring(); // 탐험 중 직접 걷기도 카메라는 플레이어 몫
   if (free) { /* 플레이어가 돌린다 */ }
   else if (M.length) { let mx = 0, mz = 0; for (const m of M) { mx += X(m); mz += Y(m); } want = Math.atan2(mx / M.length - cx, mz / M.length - cz); }
   else if (me && pilot?.walking) { /* 직접 조종: 걷는 쪽으로 카메라를 돌리지 않는다 (자판이 카메라 기준이라 빙빙 돈다) */ }
@@ -170,11 +170,12 @@ function drawReticle(r) {
 const _fv = new THREE.Vector3();
 function fadeNear(r, dt) {
   const L = r.bt ? G.Battle.lead(r) : null, pu = typeof CRAWL !== 'undefined' ? CRAWL.policy?.lead?.() : null;
+  const me = L || r.party.find(p => p.merc && p.merc.uid === pu), mA = me && actors.map.get(me), dMe = mA ? Math.hypot(mA.px - cam.position.x, mA.pz - cam.position.z) : 0;
   for (const a of actors.map.values()) {
     if (a.mon) continue; let want = 1;
     if (sh.bd === 0 && a.e !== L && !(a.e.merc && a.e.merc.uid === pu)) {
       const d = Math.hypot(a.px - cam.position.x, a.pz - cam.position.z); _fv.set(a.px, a.H * 0.55, a.pz).project(cam);
-      if (d < 2.6 || (Math.abs(_fv.x) < 0.3 && Math.abs(_fv.y) < 0.45 && d < 7)) want = 0.28; }
+      if (d < 2.6 || (Math.abs(_fv.x) < 0.3 && Math.abs(_fv.y) < 0.45 && d < 7) || (dMe && d < dMe + 0.4 && Math.abs(_fv.x) < 0.75)) want = 0.28; } // 주인공보다 카메라에 가까운 동료(뒤따르는 줄)도
     a.fade = (a.fade ?? 1) + (want - (a.fade ?? 1)) * (1 - Math.exp(-dt * 10));
     if (!a._fm) { a._fm = new Set(); a.obj.traverse(m => { if (m.isMesh) for (const q of [].concat(m.material)) a._fm.add(q); }); }
     const tr = a.fade < 0.97; for (const q of a._fm) { if (q.transparent !== tr) { q.transparent = tr; q.depthWrite = !tr; q.needsUpdate = true; } q.opacity = tr ? a.fade : 1; }
