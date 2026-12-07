@@ -66,12 +66,16 @@ function shoulderCam(r, dt) {
   const pu = typeof CRAWL !== 'undefined' && CRAWL.policy?.lead?.(), me = (r.bt && G.Battle.lead(r)) || P.find(p => p.merc && p.merc.uid === pu) || null;
   const M = (r.mons || []).filter(m => !m.dead && m.hp > 0 && seen(m) && Math.hypot(X(m) - cx, Y(m) - cz) < 10);
   let want = null;
-  if (M.length) { let mx = 0, mz = 0; for (const m of M) { mx += X(m); mz += Y(m); } want = Math.atan2(mx / M.length - cx, mz / M.length - cz); }
+  // 전투 중 직접 조종: 처음 1초만 적 쪽으로 돌리고, 그 뒤 카메라는 플레이어 몫 (오른쪽 끌기 · Q/E — 조준이 카메라라서)
+  if (r.bt && me && pilot) sh.btT = (sh.btT || 0) + dt; else sh.btT = 0;
+  const free = sh.btT > 1;
+  if (free) { /* 플레이어가 돌린다 */ }
+  else if (M.length) { let mx = 0, mz = 0; for (const m of M) { mx += X(m); mz += Y(m); } want = Math.atan2(mx / M.length - cx, mz / M.length - cz); }
   else if (me && pilot?.walking) { /* 직접 조종: 걷는 쪽으로 카메라를 돌리지 않는다 (자판이 카메라 기준이라 빙빙 돈다) */ }
   else if (sh.px === sh.px) { const vx = cx - sh.px, vz = cz - sh.pz; if (vx * vx + vz * vz > 1e-6) want = Math.atan2(vx, vz); }
   sh.px = cx; sh.pz = cz;
   if (want != null) sh.yaw = sh.ok ? sh.yaw + wrap(want - sh.yaw) * (1 - Math.exp(-dt * 2.4)) : want;
-  if (pilot) sh.off += pilot.tick(r, dt, sh.yaw + sh.off) * dt * 1.8;
+  if (pilot) sh.off += pilot.tick(r, dt, sh.yaw + sh.off, { x: look.x, z: look.z });
   const Y0 = sh.yaw + sh.off, dx = Math.sin(Y0), dz = Math.cos(Y0);
   let L = P[0], best = -1e9, rear = 1e9; for (const p of P) { const d = (X(p) - cx) * dx + (Y(p) - cz) * dz; if (d > best) { best = d; L = p; } rear = Math.min(rear, d); }
   if (me && !me.dead) { L = me; best = (X(me) - cx) * dx + (Y(me) - cz) * dz; }

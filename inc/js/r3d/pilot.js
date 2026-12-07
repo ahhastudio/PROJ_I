@@ -1,26 +1,46 @@
-// 숄더뷰 직접 조종 (시험 — ?cam=shoulder): 왕관 영웅(직접 조종 — fight.js · G.Battle.lead) 하나를 자판으로.
-// 전투 중 WASD = 카메라 기준으로 걷기(짧은 이동 명령을 잇는다 — 손을 떼면 잠깐 서 있다가 AI로) · Space = 앞쪽 가까운 적 공격 · Q / E = 카메라 돌리기
+// 숄더뷰 직접 조종 (?cam=shoulder): 왕관 영웅(직접 조종 — fight.js · G.Battle.lead) 하나를 FPS식으로.
+// 전투 중: WASD = 카메라 기준으로 걷기(짧은 이동 명령을 잇는다 — 손을 떼면 잠깐 서 있다가 AI로) · 오른쪽 끌기 · Q / E = 카메라 돌리기
+//   왼쪽 누르기 · Space = 조준점으로 쏘기 (원거리 — G.Battle shoot: 처음 닿는 몸이 맞는다, 아군도) / 근접은 보는 쪽으로 휘두르기 (G.Battle swing: 부채꼴의 가장 가까운 몸 — 아군도). 스킬 단추를 고른 동안의 누르기는 예전대로 (fight.js)
 const MOVE = new Set(['w', 'a', 's', 'd']);
+const ASSIST = 0.16; // 조준 보정 (라디안 ≈ 9°): 조준점 쪽으로 이만큼 안에 든 적이 있으면 그 몸 가운데로 쏜다
 export function makePilot() {
-  const keys = new Set(); let r = null, yaw = 0, acc = 0;
+  const keys = new Set(); let r = null, yaw = 0, acc = 0, look = { x: 0, z: 0 }, drag = null, turnM = 0;
   const lead = () => r && r.bt && G.Battle.lead(r);
   const order = c => G.Battle.order(G.S.w.fantasy, r, c);
   const typing = ev => /input|textarea|select/i.test(ev.target?.tagName || '');
+  const skillPicked = () => !!document.querySelector('#rtbar button.on');
+  const ang = (e, x, y) => Math.atan2(x - e.x, y - e.y), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  // 쏠 곳: 조준점(보는 점) 방향, 그 방향 가까이에 적이 있으면 그 몸으로 (보정) — 화면이 그 적에 꺾쇠를 붙인다
+  function aimPt() { const e = lead(); if (!e || e.dead) return null; const a0 = ang(e, look.x, look.z); let best = null, bd = ASSIST;
+    for (const m of r.mons || []) { if (m.hp <= 0 || !m.aggro || Math.hypot(m.x - e.x, m.y - e.y) > 16) continue; const d = Math.abs(wrap(ang(e, m.x, m.y) - a0)); if (d < bd) { bd = d; best = m; } }
+    return best ? { x: best.x, y: best.y, m: best } : { x: e.x + Math.sin(a0) * 10, y: e.y + Math.cos(a0) * 10, m: null }; }
+  // 근접이 칠 적: 보는 쪽에 가깝고 가까운 적
+  function near() { const e = lead(); if (!e) return null; const dx = Math.sin(yaw), dz = Math.cos(yaw); let best = null, bs = 1e9;
+    for (const m of r.mons || []) { if (m.hp <= 0 || !m.aggro) continue; const vx = m.x - e.x, vz = m.y - e.y, d = Math.hypot(vx, vz), front = (vx * dx + vz * dz) / (d || 1), s = d * (1.6 - front) + (front < 0.2 ? 50 : 0); if (s < bs) { bs = s; best = m; } }
+    return best; }
+  const ranged = () => { const e = lead(); return !!e && (G.Dnd?.rng ? G.Dnd.rng(e) >= 2 : false); };
+  // 쏘기 (원거리) · 조준한 적 치기 (근접): 했으면 true
+  function fire() { const e = lead(); if (!e || e.dead) return false;
+    if (ranged()) { const p = aimPt(); return order({ shoot: { x: p.x, y: p.y } }).ok; }
+    const p = aimPt(); return order({ swing: { x: p.x, y: p.y } }).ok; } // 근접: 보는 쪽으로 휘두른다 (가장 가까운 몸이 맞는다 — 아군도)
   addEventListener('keydown', ev => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey || typing(ev)) return; const k = ev.key.toLowerCase();
     if (MOVE.has(k) || k === 'q' || k === 'e') { keys.add(k); return; }
-    if (k === ' ' && !ev.repeat) { const best = pick(); if (best) { order({ atk: best.bid }); ev.preventDefault(); ev.stopImmediatePropagation(); } }
+    if (k === ' ' && !ev.repeat && lead() && fire()) { ev.preventDefault(); ev.stopImmediatePropagation(); }
   }, true);
-  // 조준: 카메라가 보는 쪽에 가깝고 가까운 적 (뒤쪽은 앞에 아무도 없을 때만) — Space가 이 적을 친다 · 화면이 조준 표시를 붙인다
-  function pick() { const e = lead(); if (!e || e.dead) return null; const dx = Math.sin(yaw), dz = Math.cos(yaw); let best = null, bs = 1e9;
-    for (const m of r.mons || []) { if (m.dead || m.hp <= 0 || !m.aggro) continue; const vx = m.x - e.x, vz = m.y - e.y, d = Math.hypot(vx, vz), front = (vx * dx + vz * dz) / (d || 1), s = d * (1.6 - front) + (front < 0.2 ? 50 : 0); if (s < bs) { bs = s; best = m; } }
-    return best; }
   addEventListener('keyup', ev => keys.delete(ev.key.toLowerCase()), true);
-  addEventListener('blur', () => keys.clear());
+  addEventListener('blur', () => { keys.clear(); drag = null; });
+  // 오른쪽 끌기 = 카메라 돌리기 (전투 중)
+  addEventListener('pointerdown', ev => { if (ev.button === 2 && lead()) { drag = ev.clientX; ev.preventDefault(); } }, true);
+  addEventListener('pointermove', ev => { if (drag == null) return; turnM -= (ev.clientX - drag) * 0.006; drag = ev.clientX; }, true);
+  addEventListener('pointerup', ev => { if (ev.button === 2) drag = null; }, true);
+  addEventListener('contextmenu', ev => { if (lead()) ev.preventDefault(); }, true);
+  // 왼쪽 누르기: 전투 바닥 누르기(FIGHT.tap)를 가로챈다 — 스킬을 고른 동안만 예전대로
+  if (typeof FIGHT !== 'undefined') { const tap0 = FIGHT.tap; FIGHT.tap = ev => { if (ev.button === 2) return; if (lead() && !skillPicked() && fire()) return; tap0(ev); }; }
   return {
-    // 매 프레임: 걷기 명령 · 카메라 돌림(라디안/초 몫)을 돌려준다
-    tick(rt, dt, camYaw) {
-      r = rt; yaw = camYaw; const turn = (keys.has('q') ? 1 : 0) - (keys.has('e') ? 1 : 0);
+    // 매 프레임: 걷기 명령 · 카메라 돌림 몫(라디안)을 돌려준다. lk = 조준점(보는 점 { x, z })
+    tick(rt, dt, camYaw, lk) {
+      r = rt; yaw = camYaw; if (lk) look = lk; const turn = ((keys.has('q') ? 1 : 0) - (keys.has('e') ? 1 : 0)) * dt * 1.8 + turnM; turnM = 0;
       const e = lead(); acc += dt; if (!e || e.dead) return turn;
       const f = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0), s = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
       if ((f || s) && acc > 0.09) { acc = 0;
@@ -28,7 +48,9 @@ export function makePilot() {
         for (const L of [0.9, 0.55, 0.3]) if (order({ move: { x: e.x + mx * L, y: e.y + mz * L } }).ok) break; }
       return turn;
     },
-    aim: () => (lead() ? pick() : null),
+    // 꺾쇠를 붙일 적: 원거리는 쏠 곳의 적(보정 안에 든 적 — 없으면 null), 근접은 칠 적
+    aim: () => (lead() ? (ranged() ? aimPt()?.m || null : near()) : null),
+    fire,
     get walking() { return ['w', 'a', 's', 'd'].some(k => keys.has(k)); },
   };
 }

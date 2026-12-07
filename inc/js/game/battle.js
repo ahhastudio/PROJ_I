@@ -454,15 +454,26 @@ G.Battle = (() => {
     try { G.Skill.tick(f, rt, e, 0, seen, S.free ? 'free' : S.bonus ? 2 : undefined); } finally { aimAt = null; e.plan = null; if (pt) { R[k] = r0; S.when = w0; } }
     return S.free ? !!e.freeDone?.[k] : S.bonus ? e.lastBonus === k : e.lastSk === k;
   }
+  // 조준 규칙 (FPS식 — 직접 조종 영웅): js/game/aim.js (G.Aim) — 이 루프의 안쪽 도구를 넘겨 만든다
+  const AIM = G.Aim.make({ mid, rad, upright, foes, period, rem, hold, heroHit, blow, idOf, say, BODY, TUNE, MELEE_R, EPS, areaR, gone, loosen: () => { loose = true; } });
   // 조종 영웅의 경계 (decide 대신 — 명령이 있을 때)
   function obey(f, rt, bt, e, u) {
     const c = u.cmd;
+    if (c.k === 'swing') { if (bt.t > c.t) { u.cmd = c.was || null; return; } if (u.atk > EPS || u.lock > EPS) return;
+      AIM.cleave(f, rt, bt, e, u, c.x, c.y); u.cmd = c.was && c.was.k !== 'atk' ? c.was : { k: 'hold', t: bt.t + 0.8 }; return; }
+    if (c.k === 'shoot') { // 공격 시계가 차면 쏜다 (1초 안에 못 쏘면 버린다) — 쏜 뒤엔 하던 명령으로
+      if (bt.t > c.t) { u.cmd = c.was || null; return; }
+      if (u.atk > EPS || u.lock > EPS) return;
+      AIM.shoot(f, rt, bt, e, u, c.x, c.y); u.cmd = c.was && c.was.k !== 'atk' ? c.was : { k: 'hold', t: bt.t + 0.8 }; return;
+    }
     if (c.k === 'sk') {
       const back = () => { u.cmd = c.was || null; if (u.cmd?.k === 'move') u.cmd.n = 0; }, no = () => { say({ k: 'deny', id: e.bid, sk: c.sk }); back(); };
       const tg = c.tg != null ? BODY.get(c.tg) : null, S = G.Skill.SK[c.sk];
       if ((c.tg != null && (!tg || !upright(rt, tg))) || G.Skill.cdLeft(rt, e, c.sk) > 0 || !G.Res.can(e.merc, c.sk, S.res)) return no();
       if (!skNear(rt, e, c)) { const p = skAt(c), path = c.n++ < 4 && moveOf(e) > 0 ? route(rt, bt, e, u, p[0], p[1]) : null; if (!path) return no(); go(rt, bt, e, u, path, false, false); return walk(f, rt, bt, e, u); } // 사거리 밖: 다가간다 (unit이 사거리에 들면 세운다)
+      const ffP = AIM.areaAt(e, c, c.need === 'pt' ? skAt(c) : null), hp0 = ffP ? new Map(foes(rt).map(o => [o, o.hp])) : null; // 범위 스킬의 아군 피해 (G.Aim)
       if (!useSk(f, rt, e, c)) return no();
+      if (ffP) AIM.splash(f, rt, bt, e, c.sk, ffP, hp0);
       loose = true; e.acted = true; u.sk = Math.max(u.sk, TUNE.SK_GAP); hold(u, TUNE.CAST); say({ k: 'cast', id: e.bid, sk: c.sk, lock: TUNE.CAST });
       return back();
     }
@@ -616,6 +627,7 @@ G.Battle = (() => {
     if ((bt.leg -= dt) <= EPS) { const n = Math.max(0, ...foes(rt).map(o => o.stat?.legN || 0)); bt.leg += TUNE.ROUND / Math.max(1, n); if (n) { mend(rt, () => { G.MonAct.legendary(f, rt, null); G.MonAct.flush(); }); loose = true; settle(rt); } }
     // 3. 유닛 (명단 차례, 시작 위치를 틱마다 하나씩 민다 — 같은 틱의 선후가 한쪽에 쏠리지 않게)
     for (let i = 0, n = bt.ids.length; i < n; i++) { const id = bt.ids[(bt.n + i) % n], u = bt.u[id], e = BODY.get(id); if (!u) continue; mend(rt, () => unit(f, rt, bt, e, u)); if (u.w0 != null && !u.path) { say({ k: 'halt', id, x: e.x, y: e.y, dur: bt.t + dt - u.w0 }); u.w0 = null; } } // 걷기를 멈췄으면 halt
+    if (bt.shots?.length) mend(rt, () => AIM.land(f, rt, bt)); // 날아간 탄 · 휘두른 근접 (G.Aim)
     settle(rt); bt.n++; bt.t = bt.n * dt;
     // 4. 끝 판정: 전원이 죽었으면 진다 (문턱의 영웅은 아직 싸운다) · 적이 없으면 승리 (에테르로 빠진 적은 아직 싸우는 중이다). 다음 무리는 없다 — 한 전투의 적은 처음부터 다 서 있다
     if (rt.party.every(p => p.dead)) finish(f, rt, false); else if (!rt.mons.some(o => o.aggro && !o.flee)) finish(f, rt, true);
@@ -650,6 +662,8 @@ G.Battle = (() => {
     order(f, rt, c) {
       const bt = rt.bt, e = B.lead(rt), u = e && bt.u[e.bid], no = why => ({ ok: false, why }); if (!u || gone(rt, e) || e.dead) return no('down');
       if (c.auto) { u.cmd = null; return { ok: true }; }
+      if (c.swing) { const { x, y } = c.swing; u.cmd = { k: 'swing', x, y, t: bt.t + 1, was: u.cmd?.k === 'swing' || u.cmd?.k === 'shoot' ? u.cmd.was : u.cmd }; u.path = null; return { ok: true }; } // 근접 휘두르기 (보는 쪽 부채꼴의 가장 가까운 몸 — 아군도)
+      if (c.shoot) { if (DN.rng(e) < 2) return no('melee'); const { x, y } = c.shoot; u.cmd = { k: 'shoot', x, y, t: bt.t + 1, was: u.cmd?.k === 'shoot' ? u.cmd.was : u.cmd }; u.path = null; return { ok: true }; } // 조준 사격 (원거리 영웅만 — 근접은 부르는 쪽이 공격 명령으로)
       if (c.move) { const { x, y } = c.move; if (!GR.pass(rt.map, Math.round(x), Math.round(y))) return no('wall'); u.cmd = { k: 'move', x, y, n: 0 }; u.path = null; return { ok: true }; }
       if (c.atk != null) { const tg = BODY.get(c.atk); if (!tg || tg.kind !== 'mon' || !upright(rt, tg)) return no('target'); u.cmd = { k: 'atk', tg: c.atk }; u.path = null; return { ok: true }; }
       const k = c.sk, S = G.Skill.SK[k]; if (!S?.run || S.rider || !G.Guild.active(e.merc).includes(k)) return no('skill');

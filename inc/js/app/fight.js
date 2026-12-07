@@ -125,6 +125,9 @@ const FIGHT = (() => {
           if (a.kind === 'mon') G.Foe.shot(R, a, tg); // 몬스터: 옛 쏘는 그림 (같은 기술의 이펙트 · 화살 · 빛줄기)
           else if (a.merc) { const k = BASIC_FX[a.def?.proj]; if (k && G.SkillFx?.TABLE[k]) G.SkillFx.play(R, a, k, tg); else if (a.def?.proj) G.fx(R, { k: 'proj', key: a.def.proj, x: a.x, y: a.y, x2: tg.x, y2: tg.y, t: e.wind }); } });
         break; }
+      case 'slash': if (a) { const tg = e.tg != null ? bodyOf(e.tg) : null; G.J.windup(a, tg || { x: e.x2, y: e.y2, kind: 'pt' }, e.wind * 1000 / rtX(), false); } break; // 조종 영웅의 근접 휘두르기 (맞을 몸이 없으면 헛스윙)
+      case 'shot': if (a) { const ms = Math.max(60, e.t * 1000 / rtX()), to = { x: e.x2, y: e.y2, kind: 'pt' }; G.J.windup(a, to, 120, true); // 조종 영웅의 조준 사격 (G.Battle shoot): 그 방향으로 날아가 닿은 자리까지
+        launch(ms, () => { const k = BASIC_FX[a.def?.proj]; if (k && G.SkillFx?.TABLE[k]) G.SkillFx.play(R, a, k, to); else G.fx(R, { k: 'proj', key: a.def?.proj || 'arrow', x: e.x, y: e.y, x2: e.x2, y2: e.y2, t: e.t }); }); } break;
       case 'cast': if (a) { R.castBy = a; say(`${n} · ${G.D.MSKILLS[e.sk]?.n || e.sk}`); } break; // castBy: 치유 집계의 주인 (dive.js statTick)
       case 'hit': { const tg = bodyOf(e.tg); if (!a || !tg) break; if (e.kill) say(`${n} → ${nm(tg)} · 처치`); else if (e.crit) say(`${n} → ${nm(tg)} · 치명타 ${e.dmg}`); break; }
       case 'door': if (a && e.on) say(`${n} · 죽음의 문턱`); break; // 죽음의 문턱 (표시는 몸의 피 흘림 · 파티 칸)
