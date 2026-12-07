@@ -50,25 +50,25 @@ export function makeLevel(scene, DG) {
         const hi = back || SHOULDER, h = hi ? WALL_H : LOW_H, ex = i + dx * 0.5, ez = j + dy * 0.5, ry = dx ? Math.PI / 2 : 0;
         const F = SHOULDER && !back ? '|F' : ''; // 숄더뷰의 카메라 쪽 높은 벽: 따로 묶어 체스판 시점(배치)에선 낮춘다 — setFront
         add('Wall_Modular' + F, mat4(ex, h, ez, ry, S, h, S));
-        if (hi && SHOULDER) add('Wall_Modular' + F, mat4(ex, h * 3, ez, ry, S, h, S)); // 숄더뷰: 벽을 두 단으로 (낮은 시점에서 천장이 낮아 보이던 것 — 한 장을 늘리면 돌 무늬가 늘어난다)
-        for (const k of [-0.5, 0.5]) { const cx = dx ? ex : i + k, cz = dx ? j + k : ez, ck = cx + ',' + cz; if (!cols.has(ck)) { cols.add(ck); add((hi ? '#colB' : '#colF') + F, mat4(cx, 0, cz, 0, 0.2, hi ? (SHOULDER ? 1 : 0.5) : 0.08, 0.2)); } }
+        if (hi && SHOULDER) add('Wall_Modular|T', mat4(ex, h * 3, ez, ry, S, h, S)); // 윗단은 따로 (체스판 시점에서 내려 숨긴다 — setFront) // 숄더뷰: 벽을 두 단으로 (낮은 시점에서 천장이 낮아 보이던 것 — 한 장을 늘리면 돌 무늬가 늘어난다)
+        for (const k of [-0.5, 0.5]) { const cx = dx ? ex : i + k, cz = dx ? j + k : ez, ck = cx + ',' + cz; if (!cols.has(ck)) { cols.add(ck); add((hi ? '#colB' : '#colF') + (SHOULDER && hi ? '|C' : F), mat4(cx, 0, cz, 0, 0.2, hi ? (SHOULDER ? 1 : 0.5) : 0.08, 0.2)); } }
         if (hi && hs(i * 3 + dx, j * 7 + dy) < 0.22) { const nx = -dx, nz = -dy, tx = ex + nx * 0.14, tz = ez + nz * 0.14; add('#torch' + F, mat4(tx, SHOULDER ? 1.15 : 0.85, tz, dx ? (dx < 0 ? -Math.PI / 2 : Math.PI / 2) : (dy < 0 ? Math.PI : 0), 0.55, 0.55, 0.55)); torches.push(new THREE.Vector3(tx + nx * 0.3, SHOULDER ? 1.6 : 1.3, tz + nz * 0.3)); }
       }
     }
     // 기둥: 뒤 · 앞 같은 자리면 뒤(높은 것)만
     if (put.has('#colF')) put.set('#colF', put.get('#colF').filter(M => { const p = new THREE.Vector3().setFromMatrixPosition(M); return !(put.get('#colB') || []).some(B => new THREE.Vector3().setFromMatrixPosition(B).distanceToSquared(p) < 1e-4); }));
-    front = new THREE.Group(); frontT = new THREE.Group(); group.add(front, frontT); setFront(frontK);
+    front = new THREE.Group(); frontT = new THREE.Group(); top = new THREE.Group(); colG = new THREE.Group(); group.add(front, frontT, top, colG); setFront(frontK);
     for (const [name0, Ms] of put) {
-      if (!Ms.length) continue; const isF = name0.endsWith('|F'), name = isF ? name0.slice(0, -2) : name0, dst = !isF ? group : name === '#torch' ? frontT : front;
+      if (!Ms.length) continue; const isF = name0.endsWith('|F'), isT = name0.endsWith('|T'), isC = name0.endsWith('|C'), name = isF || isT || isC ? name0.slice(0, -2) : name0, dst = isC ? colG : isT ? top : !isF ? group : name === '#torch' ? frontT : front;
       if (name === '#water') { const im = new THREE.InstancedMesh(WATER_G, WATER_M, Ms.length); Ms.forEach((M, k) => im.setMatrixAt(k, M)); group.add(im); continue; }
       const piece = name === '#torch' ? 'Torch' : name.startsWith('#col') ? 'Column' : name, ps = partsOf(piece, name === '#torch');
       for (const pt of ps) { const im = new THREE.InstancedMesh(pt.geo, pt.mat, Ms.length); Ms.forEach((M, k) => im.setMatrixAt(k, _m.multiplyMatrices(M, pt.local))); im.receiveShadow = true; im.frustumCulled = false; dst.add(im); }
     }
     scene.add(group); return true;
   }
-  let front = null, frontT = null, frontK = 1;
+  let front = null, frontT = null, top = null, colG = null, frontK = 1;
   // 카메라 쪽 높은 벽의 높이 배율 (1 = 높게 · 낮은 벽 높이까지) — 숄더뷰가 체스판 시점으로 넘어갈 때
-  function setFront(k) { frontK = k; if (!front) return; front.scale.y = LOW_H / WALL_H + (1 - LOW_H / WALL_H) * k; frontT.visible = k > 0.6; }
+  function setFront(k) { frontK = k; if (!front) return; front.scale.y = LOW_H / WALL_H + (1 - LOW_H / WALL_H) * k; frontT.visible = k > 0.6; top.scale.y = 0.34 + 0.66 * k; top.visible = k > 0.02; colG.scale.y = 0.5 + 0.5 * k; }
   return { build, torches, setFront, get group() { return group; } };
 }
 const WATER_G = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), WATER_M = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x2a5a8a).multiplyScalar(0.9) });

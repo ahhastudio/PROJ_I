@@ -89,7 +89,8 @@ function shoulderCam(r, dt) {
   const zk = (typeof DIVEUI !== 'undefined' && DIVEUI.zk) || 1, B = (num0('back', 2.3) + (sh.far = (sh.far || 0) + ((r.bt ? 0 : 1.2 + Math.min(2, sh.sp || 0)) - (sh.far || 0)) * (1 - Math.exp(-dt * 2)))) / zk, /* 전투 밖은 줄지어 걷는 동료가 카메라에 붙지 않게 더 뒤로 */ H = num0('ch', 1.6) / Math.sqrt(zk), SIDE = num0('side', 0.8) / Math.sqrt(zk), rx = -dz, rz = dx;
   _sp.set(sh.ax - dx * B + rx * SIDE, H, sh.az - dz * B + rz * SIDE); _sl.set(sh.ax + dx * 12 + rx * SIDE, 0.85, sh.az + dz * 12 + rz * SIDE);
   // 배치 중(DEP_GROUND)엔 대각선 위 체스판 시점: 원정의 시점 규칙(방 가운데 — DIVEUI.camAt)을 옛 쿼터뷰 방향에서 좁은 화각으로. 전투 시작을 누르면 어깨 뒤로 넘어간다
-  const dg = window.DEP_GROUND || (pilot?.tac ? { z: [] } : null); // 배치 · 전술 지도(Tab)는 같은 체스판 시점
+  const fm = typeof CRAWL !== 'undefined' ? CRAWL.forming : null; // 적이 있는 방에 들어서 자리 잡는 동안부터 체스판 시점
+  const dg = window.DEP_GROUND || (fm ? { z: fm } : null) || (pilot?.tac ? { z: [] } : null); // 배치 · 전술 지도(Tab)는 같은 체스판 시점
   if (dg) { // 배치 칸 · 보이는 적 · 파티가 다 들어오게 맞춘다 (아래 파티 칸에 가리지 않게 조금 위로)
     const pts = dg.z.map(([x, y]) => [x, y]).concat(P.map(p => [X(p), Y(p)]), M.map(m => [X(m), Y(m)]), (r.mons || []).filter(m => m.hp > 0 && m.aggro && seen(m)).map(m => [X(m), Y(m)]));
     const gx = camDir.x, gz = camDir.z, gl = Math.hypot(gx, gz), fx = gx / gl, fz = gz / gl, rx = fz, rz = -fx, sinE = camDir.y; // 땅 위 카메라 쪽 · 오른쪽
