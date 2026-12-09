@@ -165,7 +165,8 @@ function drawAims(r) {
 // 조준점 (숄더뷰 · 전투 중 직접 조종): 화면의 보는 점에 작은 십자, Space가 칠 적(pilot.aim)의 몸 가운데에 꺾쇠 넷. 지금 지정한 적(공격 명령)이면 붉게
 function drawReticle(r) {
   const e = G.Battle.lead(r); if (!e || e.dead) return; const sz = DPR;
-  { const x = CW / 2, y = CH / 2; // 조준점 = 화면 한가운데 (어깨 너머 시점이 보는 점) ux.save(); ux.strokeStyle = 'rgba(255,244,220,.95)'; ux.lineWidth = 2 * sz; ux.shadowColor = 'rgba(0,0,0,.9)'; ux.shadowBlur = 3 * sz; ux.beginPath(); ux.arc(x, y, 1.6 * sz, 0, Math.PI * 2);
+  { const x = CW / 2, y = CH / 2; // 조준점 = 화면 한가운데 (어깨 너머 시점이 보는 점)
+    ux.save(); ux.strokeStyle = 'rgba(255,244,220,.95)'; ux.lineWidth = 2 * sz; ux.shadowColor = 'rgba(0,0,0,.9)'; ux.shadowBlur = 3 * sz; ux.beginPath(); ux.arc(x, y, 1.6 * sz, 0, Math.PI * 2);
     for (const [a, b, c, d] of [[-9, 0, -3, 0], [3, 0, 9, 0], [0, -9, 0, -3], [0, 3, 0, 9]]) { ux.moveTo(x + a * sz, y + b * sz); ux.lineTo(x + c * sz, y + d * sz); } ux.stroke(); ux.restore(); }
   const m = pilot.aim(); if (!m) return; const A = actors.map.get(m), h = A ? A.H : 1, c = G.Battle.cmd(r), set = c && c.k === 'atk' && c.tg === m.bid;
   const [x, y] = toStage(A ? A.px : m._dx ?? m.x, A ? A.pz : m._dy ?? m.y, h * 1.1).map(v => v * DPR), w = Math.max(14, 34 / Math.max(1, Math.hypot(cam.position.x - m.x, cam.position.z - m.y) / 4)) * sz, L = w * 0.4;
